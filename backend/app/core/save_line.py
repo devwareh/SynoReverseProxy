@@ -166,6 +166,8 @@ class SaveLine:
             change = self._find(change_id)
             if change.status in (SAVING, CHECKING):
                 raise LineError("Your NAS is already saving this change, so it can't be cancelled.")
+            if change.awaited:
+                raise LineError("Another program waits for this change, so it can't be cancelled here.")
             self._changes.remove(change)
             self._changed()
 

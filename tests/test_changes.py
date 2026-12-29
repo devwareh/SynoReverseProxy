@@ -129,6 +129,20 @@ def test_other_api_users_wait_for_their_turn(connected, nas, gate):
     assert gate.most_at_once == 1
 
 
+def test_the_page_cant_cancel_what_another_api_user_waits_for(connected, nas, gate):
+    _add(connected, "create", rule=_rule("a.example.com"))
+    gate.wait_for(1)
+    answers = []
+    caller = threading.Thread(target=lambda: answers.append(connected.post("/rules", json=_rule("b.example.com"))), daemon=True)
+    caller.start()
+    _until(lambda: len(_changes(connected)) == 2)
+    refused = connected.delete(f"/changes/{_changes(connected)[1]['id']}")
+    gate.let_through(10)
+    caller.join(5)
+    assert answers and answers[0].status_code == 200, "It never got an answer"
+    assert refused.status_code == 409 and "Another program" in refused.json()["detail"]["message"]
+
+
 def test_the_rest_of_the_app_works_during_a_save(connected, nas, gate):
     rule_id = nas.add_rule()
     _add(connected, "update", rule_id, rule=_rule("a.example.com"))
