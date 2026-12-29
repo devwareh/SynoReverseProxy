@@ -10,6 +10,7 @@ jest.mock("../utils/api", () => ({
     update: jest.fn(),
     delete: jest.fn(),
     bulkDelete: jest.fn(),
+    setEnabled: jest.fn(),
     export: jest.fn(),
     import: jest.fn(),
     validate: jest.fn(),
@@ -364,6 +365,16 @@ describe("useRules async mutation operations", () => {
     rulesAPI.update.mockResolvedValue({ data: { success: true } });
     await act(async () => { await result.current.updateRule("r1", { description: "right" }); });
     expect(result.current.operations.map((op) => op.status)).toEqual(["succeeded"]);
+  });
+
+  test("that also holds for a switch of several rules", async () => {
+    const { result } = renderHook(() => useRules());
+    await waitFor(() => expect(rulesAPI.getAll).toHaveBeenCalled());
+    rulesAPI.setEnabled.mockRejectedValueOnce({ response: { status: 409, data: { detail: "refused" } } });
+    await act(async () => { await result.current.setRulesEnabled(["a", "b"], true); });
+    rulesAPI.setEnabled.mockResolvedValue({ data: { success: true } });
+    await act(async () => { await result.current.setRulesEnabled(["a"], false); });
+    expect(result.current.operations.map((op) => [op.kind, op.status])).toEqual([["turn-off", "succeeded"]]);
   });
 
   test("the list is refreshed after an import whose answer got lost", async () => {

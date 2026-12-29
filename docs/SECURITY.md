@@ -8,7 +8,7 @@ This app can change which services of your network are reachable from outside. I
 - Passwords are stored as bcrypt hashes, in a file that only the app's user can read. They need at least 8 characters and at most 72 bytes, the most that bcrypt looks at.
 - There is no default login. The first person to open a new installation chooses it, so do that right after installing.
 - After 5 failed logins within 5 minutes, a visitor has to wait. This counts per address and username.
-- Docker on a NAS can show every visitor with the same address, and behind it a visitor can claim any other. So there is also a limit of 50 failed logins per username and per address. Someone who uses that up keeps others from logging in with that name for up to 5 minutes. Open sessions go on.
+- Docker on a NAS can show every visitor with the same address, and behind it a visitor can claim any other. So there is also a limit of 50 failed logins per username and per address. Someone who keeps using that up can keep others from logging in: with that name, or from that address, which can be everyone. Open sessions go on.
 - Changing the password ends all sessions, on every device.
 - A damaged login file locks the app. It doesn't bring back the setup page.
 

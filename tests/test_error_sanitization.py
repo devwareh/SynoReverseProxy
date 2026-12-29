@@ -48,7 +48,7 @@ def test_no_request_reveals_the_error_text(connected, nas, monkeypatch, caplog, 
 
     monkeypatch.setattr(requests.Session, "request", fail)
     answer = connected.request(method.upper(), path, **({"json": body} if body is not None else {}))
-    assert answer.status_code == 502
+    assert answer.status_code in (502, 504)
     assert not any(secret in answer.text for secret in SECRETS)
     assert "192.168.1.2" not in answer.text
     assert not any(secret in caplog.text for secret in SECRETS)

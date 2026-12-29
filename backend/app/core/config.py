@@ -114,7 +114,7 @@ class Settings:
         self.synology_ssl_verify = env_bool('SYNOLOGY_SSL_VERIFY', False)
 
         # Web UI Authentication Configuration
-        self.app_username = os.getenv('APP_USERNAME') or 'admin'
+        self.app_username = env_str('APP_USERNAME')  # None: keep the saved name, or "admin" for a new login
         self.app_password = os.getenv('APP_PASSWORD') or None  # Blank or unset: the setup wizard asks for one
         # Only an explicit yes turns the login off. A blank username or password never does.
         self.app_auth_disabled = env_bool('APP_DISABLE_AUTH', False)
@@ -131,6 +131,9 @@ class Settings:
         if self.app_password:
             from app.core.web_auth import sync_web_auth_from_env
             sync_web_auth_from_env(self.app_username, self.app_password)
+        else:
+            from app.core.web_auth import mark_login_as_chosen_here
+            mark_login_as_chosen_here()
 
     def require_nas(self) -> None:
         """Raise when the app has no NAS login to work with.

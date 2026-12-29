@@ -128,6 +128,18 @@ class TestLoginFromTheEnvironment:
         _restart(monkeypatch, "pat", "from the env")
         assert web_auth.verify_web_credentials("pat", "from the env")
 
+    @pytest.mark.parametrize("old_version", [True, False])
+    def test_only_a_password_keeps_the_username(self, monkeypatch, old_version):
+        if old_version:  # A file from 1.6.2 that has run without APP_PASSWORD since
+            web_auth.save_web_auth("pat", web_auth.hash_password("forgotten one"))
+            _restart(monkeypatch)
+        else:
+            complete_setup("pat", "forgotten one")
+        _restart(monkeypatch, None, "from the env")
+        assert web_auth.verify_web_credentials("pat", "from the env")
+        _restart(monkeypatch, None, "from the env")
+        assert web_auth.verify_web_credentials("pat", "from the env")
+
     def test_the_old_default_never_replaces_a_login(self, monkeypatch):
         """The compose file of 1.6.2 passes admin/admin when nobody chose anything."""
         complete_setup("pat", "long enough")

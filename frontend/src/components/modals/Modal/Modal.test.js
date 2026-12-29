@@ -20,10 +20,12 @@ test("Escape closes nested windows one at a time, the front one first", () => {
   fireEvent.keyDown(document.body, { key: "Escape" });
   expect(screen.queryByText("inner text")).not.toBeInTheDocument();
   expect(screen.getByText("outer text")).toBeInTheDocument();
+  expect(document.body).toHaveStyle({ overflow: "hidden" });
 
   fireEvent.keyDown(document.body, { key: "Escape" });
   expect(screen.queryByText("outer text")).not.toBeInTheDocument();
   expect(isAnyModalOpen()).toBe(false);
+  expect(document.body).not.toHaveStyle({ overflow: "hidden" });
 });
 
 const WithField = () => {

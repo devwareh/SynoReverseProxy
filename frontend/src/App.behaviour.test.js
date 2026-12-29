@@ -188,6 +188,17 @@ describe("the rule form", () => {
       expect(screen.getByDisplayValue("Half typed")).toBeInTheDocument();
       expect(rulesAPI.create).not.toHaveBeenCalled();
     });
+
+    test("another form can be saved without waiting for the first check", async () => {
+      const finish = await submitAndWait();
+      rulesAPI.update.mockResolvedValue({ data: { success: true } });
+      rulesAPI.validate.mockResolvedValue({ data: { valid: true, errors: [], conflicts: [] } });
+      fireEvent.click(within(card("Plain site")).getByRole("button", { name: "Edit rule" }));
+      fireEvent.submit(await screen.findByRole("button", { name: "Update Rule" }));
+      await waitFor(() => expect(rulesAPI.update).toHaveBeenCalled());
+      await finish();
+      expect(rulesAPI.create).not.toHaveBeenCalled();
+    });
   });
 
   test("a rule that is off is saved with the profile it has while it is on", async () => {

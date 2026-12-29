@@ -19,7 +19,7 @@ _CONFIRMED_FOR = 60
 _REFUSED_PAUSE = 60
 
 _confirmed: Dict[str, Any] = {"sid": None, "at": 0.0}
-_refused: Dict[str, Any] = {"error": None, "at": 0.0}
+_refused: Dict[str, Any] = {"error": None, "at": 0.0, "with_token": False}
 
 
 def mark_confirmed(sid: str) -> None:
@@ -36,9 +36,9 @@ def forget_confirmed() -> None:
     _confirmed.update(sid=None, at=0.0)
 
 
-def mark_refused(error: SynologyAuthError) -> None:
-    """The NAS refused the automatic login."""
-    _refused.update(error=error, at=time.monotonic())
+def mark_refused(error: SynologyAuthError, with_token: bool = False) -> None:
+    """The NAS refused a login that nobody typed a code for."""
+    _refused.update(error=error, at=time.monotonic(), with_token=with_token)
 
 
 def recent_refusal() -> Optional[SynologyAuthError]:
@@ -46,6 +46,18 @@ def recent_refusal() -> Optional[SynologyAuthError]:
     if _refused["error"] and time.monotonic() - _refused["at"] < _REFUSED_PAUSE:
         return _refused["error"]
     return None
+
+
+def recent_refusal_without_token() -> Optional[SynologyAuthError]:
+    """Like recent_refusal, for a login that doesn't use the saved device token.
+
+    400 for a login with the token can mean that DSM no longer knows the token. The
+    login without it may work then, and is how the app gets a new one.
+    """
+    refusal = recent_refusal()
+    if refusal and _refused["with_token"] and refusal.error_code == 400:
+        return None
+    return refusal
 
 
 def reset() -> None:

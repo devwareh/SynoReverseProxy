@@ -26,9 +26,10 @@ class FakeNas:
         self.requests = []          # (method, api, api method, query, body)
         self.fail = {}              # (api, method) -> error code, for every call
         self.login_error = None
+        self.refuse_tokens = False
         self.raw_answer = None      # (status, headers, body) instead of DSM's API
         self.before_answer = None   # Called with (api, method)
-        self.after_change = None    # Called with (api, method), before the answer is sent
+        self.after_change = None    # Called with (api, method). "drop the connection" sends no answer
         self.ignore_updates = False # Says success, but changes nothing
 
     # -- server ---------------------------------------------------------
@@ -43,7 +44,12 @@ class FakeNas:
                 query = dict(parse_qsl(urlsplit(self.path).query, keep_blank_values=True))
                 length = int(self.headers.get("Content-Length") or 0)
                 body = dict(parse_qsl(self.rfile.read(length).decode(), keep_blank_values=True))
-                status, headers, content = nas._answer(self.command, urlsplit(self.path).path, query, body)
+                answer = nas._answer(self.command, urlsplit(self.path).path, query, body)
+                if answer is None:
+                    self.connection.close()
+                    self.close_connection = True
+                    return
+                status, headers, content = answer
                 self.send_response(status)
                 for name, value in headers.items():
                     self.send_header(name, value)
@@ -105,7 +111,8 @@ class FakeNas:
             self.before_answer(api, method)
         result = self._call(api, method, params) if path == "/webapi/entry.cgi" else None
         if self.after_change and method in ("create", "update", "delete"):
-            self.after_change(api, method)
+            if self.after_change(api, method) == "drop the connection":
+                return None
         if result is None:
             return 404, {}, b"<html>Not found</html>"
         return 200, {"Content-Type": "application/json"}, json.dumps(result).encode()
@@ -134,6 +141,8 @@ class FakeNas:
         if (params.get("account"), params.get("passwd")) != (self.username, self.password):
             return self._error(400)
         device_id = params.get("device_id")
+        if device_id and self.refuse_tokens:
+            return self._error(400)
         if self.otp and not (device_id in self.devices and self.devices[device_id] == params.get("device_name")):
             if "otp_code" not in params:
                 return self._error(403)

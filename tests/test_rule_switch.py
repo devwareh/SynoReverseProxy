@@ -1,5 +1,6 @@
 """Turning rules off and on without deleting them (issue 33)."""
 import copy
+import threading
 import time
 
 import pytest
@@ -172,7 +173,7 @@ def test_a_form_that_was_open_while_the_rule_was_switched(connected, nas):
 
     _switch(connected, True, rule_id)
     assert _acl(nas, rule_id) == other
-    assert connected.put(f"/rules/{rule_id}", json={**form, "acl": off}).status_code == 200
+    assert connected.put(f"/rules/{rule_id}", json={**form, "acl": off}).status_code == 400
     assert _acl(nas, rule_id) == other
 
 
@@ -251,6 +252,39 @@ def _slow_changes(nas, monkeypatch):
     """DSM applies a change and answers after the time limit."""
     monkeypatch.setattr("app.core.nas_http.NAS_CHANGE_TIMEOUT", (5, 0.2))
     nas.after_change = lambda api, method: api.endswith("ReverseProxy") and time.sleep(0.4)
+
+
+def _restarting_web_server(nas):
+    """DSM applies a change, cuts the connection and is back a moment later."""
+    def cut(*_):
+        nas.raw_answer = (503, {}, b"")
+        threading.Timer(0.1, setattr, (nas, "raw_answer", None)).start()
+        return "drop the connection"
+
+    nas.after_change = cut
+
+
+def test_a_cut_connection_isnt_a_failure(connected, nas):
+    rules = [nas.add_rule(fqdn=f"{n}.example.com") for n in "ab"]
+    nas.add_profile(OFF_NAME, [{"access": False, "address": ""}])
+    _restarting_web_server(nas)
+    assert _switch(connected, False, *rules).status_code == 200
+    nas.after_change = None
+    assert [e["enabled"] for e in connected.get("/rules").json()["data"]["entries"]] == [False, False]
+
+    _restarting_web_server(nas)
+    imported = connected.post("/rules/import", json=[{
+        "description": "c", "backend": {"fqdn": "localhost", "port": 1}, "frontend": {"fqdn": "c.example.com", "port": 443}
+    }]).json()
+    assert (imported["created"], imported["failed"]) == (1, 0)
+
+
+def test_the_off_profile_isnt_a_choice_in_the_form(connected, nas):
+    rule_id, other = nas.add_rule(), nas.add_rule(fqdn="b.example.com")
+    _switch(connected, False, other)
+    form = {"description": "x", "backend_fqdn": "localhost", "backend_port": 81, "frontend_fqdn": "a.example.com"}
+    answer = connected.put(f"/rules/{rule_id}", json={**form, "acl": _acl(nas, other)})
+    assert answer.status_code == 400 and "power button" in answer.json()["detail"]["message"]
 
 
 def test_a_slow_create_says_that_it_may_have_worked(connected, nas, monkeypatch):

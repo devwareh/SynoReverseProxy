@@ -25,6 +25,18 @@ const Modal = ({
 }) => {
   const modalRef = useRef(null);
 
+  // Comes before the effect below, whose cleanup looks at the stack. Kept apart from the listener below, whose dependencies change on most renders:
+  // adding the modal again each time would change the order of the stack.
+  const stackKeyRef = useRef({});
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const key = stackKeyRef.current;
+    openModals.push(key);
+    return () => {
+      openModals.splice(openModals.indexOf(key), 1);
+    };
+  }, [isOpen]);
+
   useEffect(() => {
     if (!isOpen) return undefined;
     const previouslyFocused = document.activeElement;
@@ -65,18 +77,6 @@ const Modal = ({
       first.focus();
     }
   };
-
-  // Kept apart from the listener below, whose dependencies change on most renders:
-  // adding the modal again each time would change the order of the stack.
-  const stackKeyRef = useRef({});
-  useEffect(() => {
-    if (!isOpen) return undefined;
-    const key = stackKeyRef.current;
-    openModals.push(key);
-    return () => {
-      openModals.splice(openModals.indexOf(key), 1);
-    };
-  }, [isOpen]);
 
   useEffect(() => {
     if (!closeOnEscape || !isOpen) return undefined;

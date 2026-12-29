@@ -17,7 +17,7 @@ from typing import Any, Dict, List, Optional
 
 from app.core.config import DATA_DIR
 from app.core.nas_errors import nas_error_detail
-from app.core.nas_http import NasRequestError
+from app.core.nas_http import NasRequestError, check_unconfirmed
 from app.core.synology import SynoReverseProxyManager, get_entries, get_entry_id
 from app.utils.files import write_private_file
 
@@ -200,11 +200,12 @@ def _set_acl(mgr: SynoReverseProxyManager, rule_id: str, acl: Optional[str]) -> 
         result = mgr.update_rule(rule_id, rule)
         if not result.get("success"):
             raise SwitchError(nas_error_detail(result, "change the rule")["message"])
+        entry = _get_entry(mgr, rule_id)
     except NasRequestError as exc:
         if not exc.maybe_done:
             raise
-        # The answer didn't arrive in time. The check below shows whether it worked.
-    if ((_get_entry(mgr, rule_id).get("frontend") or {}).get("acl") or None) != acl:
+        entry = check_unconfirmed(lambda: _get_entry(mgr, rule_id))
+    if ((entry.get("frontend") or {}).get("acl") or None) != acl:
         raise SwitchError("The NAS accepted the change, but the rule still has its old access profile.")
 
 
@@ -264,8 +265,11 @@ def update_rule(mgr: SynoReverseProxyManager, rule_id: str, rule: Dict[str, Any]
         wanted = rule["frontend"].get("acl") or None
         off_uuid = off_profile_uuid(mgr, [{"frontend": {"acl": current or wanted}}])
         is_off = bool(off_uuid) and current == off_uuid
-        if off_uuid and wanted == off_uuid:
-            wanted = current
+        if off_uuid and wanted == off_uuid and not is_off:
+            raise SwitchError(
+                f"The profile \"{OFF_PROFILE_NAME}\" is for rules that are turned off. Choose another one, "
+                "and use the power button to turn the rule off."
+            )
         if wanted != current:
             check_profile(mgr, wanted)
 

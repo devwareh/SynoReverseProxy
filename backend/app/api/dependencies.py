@@ -40,7 +40,7 @@ def _reject_foreign_site(request: Request) -> None:
     to the address of the app, so the name has to be one that the user has listed.
     """
     host = (request.url.hostname or "").lower()
-    listed = {urlsplit(origin).hostname for origin in cors_origins()}
+    listed = {urlsplit(origin).hostname for origin in cors_origins()} - {None}
     if not _is_local_name(host) and host not in listed:
         raise HTTPException(
             status_code=403,
@@ -125,7 +125,7 @@ def _renew(session_data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
     try:
         renewed = get_new_session(device_id=device_id, device_name=session_data.get('device_name'))
     except SynologyAuthError as exc:
-        nas_session.mark_refused(exc)
+        nas_session.mark_refused(exc, with_token=True)
         raise _login_refused(exc)
     nas_session.mark_confirmed(renewed['sid'])
     return renewed

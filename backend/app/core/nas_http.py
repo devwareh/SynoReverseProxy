@@ -5,7 +5,8 @@ them may leave this module. They are turned into NasRequestError, whose text is
 written for the user.
 """
 import logging
-from typing import Any, Dict, Optional
+import time
+from typing import Any, Callable, Dict, Optional, TypeVar
 from urllib.parse import urljoin, urlsplit
 
 import requests
@@ -68,6 +69,45 @@ def _explain(exc: Exception, url: str) -> str:
     return f"The address {where} can't be used. Check SYNOLOGY_NAS_URL."
 
 
+_UNCONFIRMED = (
+    "The NAS didn't confirm the change. It may still have been made: "
+    "reload the rules before you try again."
+)
+
+
+def _was_sent(exc: Exception) -> bool:
+    """Whether the NAS may have got the request before the connection failed.
+
+    DSM restarts its web server after a change to a rule, which can cut off the answer.
+    """
+    if isinstance(exc, (requests.exceptions.ReadTimeout, requests.exceptions.ChunkedEncodingError)):
+        return True
+    never_connected = (requests.exceptions.ConnectTimeout, requests.exceptions.SSLError, requests.exceptions.ProxyError)
+    return (
+        isinstance(exc, requests.exceptions.ConnectionError)
+        and not isinstance(exc, never_connected)
+        and "failed to establish a new connection" not in str(exc).lower()
+        and "failed to resolve" not in str(exc).lower()
+    )
+
+
+_T = TypeVar("_T")
+# Seconds to wait before each look at what became of an unconfirmed change
+CHECK_PAUSES = (1, 3, 6)
+
+
+def check_unconfirmed(look: Callable[[], _T]) -> _T:
+    """Call ``look`` until the NAS answers again, for a short while."""
+    for pause in CHECK_PAUSES[:-1]:
+        time.sleep(pause)
+        try:
+            return look()
+        except NasRequestError:
+            pass
+    time.sleep(CHECK_PAUSES[-1])
+    return look()
+
+
 def nas_request(
     http,
     method: str,
@@ -96,11 +136,8 @@ def nas_request(
             )
         except requests.exceptions.RequestException as exc:
             _logger.warning("NAS request failed: %s", redact(exc))
-            if is_change and isinstance(exc, requests.exceptions.ReadTimeout):
-                raise NasRequestError(
-                    "The NAS is taking very long. The change may still have been made: "
-                    "reload the rules before you try again.", maybe_done=True
-                ) from None
+            if is_change and _was_sent(exc):
+                raise NasRequestError(_UNCONFIRMED, maybe_done=True) from None
             raise NasRequestError(_explain(exc, url)) from None
 
         location = resp.headers.get("Location") if resp.status_code in _REDIRECTS else None
@@ -122,6 +159,8 @@ def nas_request(
 
     if resp.status_code >= 400:
         _logger.warning("NAS answered HTTP %s", resp.status_code)
+        if is_change and resp.status_code in (502, 503, 504):
+            raise NasRequestError(_UNCONFIRMED, maybe_done=True)
         if resp.status_code in (401, 403):
             raise NasRequestError(
                 f"The NAS refused access (HTTP {resp.status_code}). If DSM uses an access control "

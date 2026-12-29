@@ -117,7 +117,7 @@ def _first_login(request: FirstLoginRequest, client_request: Request):
 
     if not request.otp_code:
         # The web UI asks on every page load. Don't let that add up to a blocked address.
-        refusal = nas_session.recent_refusal()
+        refusal = nas_session.recent_refusal_without_token()
         known = LOGIN_ERRORS.get(refusal.error_code) if refusal else None
         if known and not known.requires_otp:
             raise _error(known.http_status, known.label, known.message, requires_otp=False)

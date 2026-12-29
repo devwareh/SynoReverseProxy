@@ -183,6 +183,8 @@ class TestLoginSwitchedOff:
         assert nas.requests == []
         for host in ("192.168.1.2:8889", "nas.local:8889", "nas:8889", "localhost:8889"):
             assert anonymous.get("/rules", headers={"Host": host}).status_code == 401, "Reaches the NAS check"
+        monkeypatch.setenv("CORS_ORIGINS", "no-scheme.example.com")
+        assert anonymous.get("/rules", headers={"Host": "nas:8889", "Origin": "null"}).status_code == 403
         monkeypatch.setenv("CORS_ORIGINS", "https://proxy.example.com")
         assert anonymous.get("/rules", headers={"Host": "proxy.example.com"}).status_code == 401
 

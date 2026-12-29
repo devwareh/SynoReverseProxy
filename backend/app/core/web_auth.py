@@ -124,7 +124,21 @@ def save_web_auth(username: str, password_hash: str, env_login: Optional[Dict[st
     write_private_file(WEB_AUTH_FILE, json.dumps(auth_data, indent=2).encode('utf-8'))
 
 
-def sync_web_auth_from_env(username: str, password: str) -> None:
+def mark_login_as_chosen_here() -> None:
+    """Note in a file from 1.6.2 or older that its login didn't come from APP_PASSWORD.
+
+    Someone who forgets the password and sets APP_PASSWORD then gets in.
+    """
+    try:
+        with _auth_file_lock:
+            stored = load_web_auth()
+            if stored and "env_login" not in stored:
+                save_web_auth(stored["username"], stored["password_hash"], NO_ENV_LOGIN)
+    except (OSError, WebAuthFileError):
+        pass  # Not needed for anything now, and reported when it is
+
+
+def sync_web_auth_from_env(username: Optional[str], password: str) -> None:
     """Take over APP_USERNAME/APP_PASSWORD on first start and whenever they change.
 
     A password changed in the web UI must survive a restart, so the environment
@@ -138,8 +152,8 @@ def sync_web_auth_from_env(username: str, password: str) -> None:
         _logger.error("The web login can't be saved in the config folder: %s", exc.strerror)
 
 
-def _apply_env_login(username: str, password: str) -> None:
-    is_old_default = (username, password) == ("admin", "admin")
+def _apply_env_login(username: Optional[str], password: str) -> None:
+    is_old_default = username in (None, "admin") and password == "admin"
     try:
         stored = load_web_auth()
     except WebAuthFileError as exc:
@@ -149,6 +163,7 @@ def _apply_env_login(username: str, password: str) -> None:
         _logger.warning("Replacing the damaged web login file with APP_USERNAME and APP_PASSWORD.")
         stored = {}
 
+    username = username or stored.get("username") or "admin"
     applied = stored.get("env_login") or {}
     if applied:
         unchanged = (
