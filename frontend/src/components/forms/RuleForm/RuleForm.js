@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { FiPlus, FiTrash2 } from "react-icons/fi";
-import { Input, Select, Checkbox as CheckboxComponent, Button } from "../../common";
+import { Input, Select, Checkbox, Button } from "../../common";
 import {
   DEFAULT_RULE_FIELDS,
   HEADER_PRESETS,
@@ -13,13 +13,6 @@ import { toErrorString } from "../../../utils/errors";
 import { getUsualPort, isHeaderList, parseAddress } from "../../../utils/ruleFields";
 import "./RuleForm.css";
 
-const CONNECTION_FIELDS = [
-  "proxy_connect_timeout",
-  "proxy_read_timeout",
-  "proxy_send_timeout",
-  "proxy_http_version",
-  "proxy_intercept_errors",
-];
 
 const toText = (headers) => JSON.stringify(headers || [], null, 2);
 
@@ -59,20 +52,53 @@ const Section = ({ id, title, summary, startOpen, children }) => {
   );
 };
 
-/** What the folded section holds: the settings that aren't the usual ones. */
+/** The settings of the connection that aren't the usual ones. Empty when all of them are. */
 const describeConnection = (fields) => {
   const isOwn = (name) => String(fields[name]) !== String(DEFAULT_RULE_FIELDS[name]);
-  const parts = [
+  return [
     isOwn("proxy_connect_timeout") && `connect ${fields.proxy_connect_timeout} s`,
     isOwn("proxy_read_timeout") && `read ${fields.proxy_read_timeout} s`,
     isOwn("proxy_send_timeout") && `send ${fields.proxy_send_timeout} s`,
     isOwn("proxy_http_version") && "HTTP 1.0",
     isOwn("proxy_intercept_errors") && "intercepts errors",
-  ].filter(Boolean);
-  return parts.length > 0 ? parts.join(", ") : "Standard: 60 second timeouts, HTTP 1.1";
+  ].filter(Boolean).join(", ");
 };
 
-const NO_ERRORS = { fields: {}, messages: [] };
+/** Protocol, host and port. `end`: "frontend" or "backend". */
+const AddressFields = ({ end, fields, errors, onChange, onProtocol, onHost, hostExample, portExample }) => (
+  <div className="rule-form-address">
+    <Select
+      label="Protocol"
+      name={`${end}_protocol`}
+      value={fields[`${end}_protocol`]}
+      onChange={onProtocol}
+      options={PROTOCOL_OPTIONS}
+    />
+    <Input
+      label="Host"
+      name={`${end}_fqdn`}
+      value={fields[`${end}_fqdn`]}
+      onChange={onHost}
+      error={errors[`${end}_fqdn`]}
+      required
+      placeholder={hostExample}
+      autoCapitalize="none"
+      spellCheck="false"
+    />
+    <Input
+      label="Port"
+      name={`${end}_port`}
+      type="number"
+      placeholder={portExample}
+      value={fields[`${end}_port`]}
+      onChange={onChange}
+      error={errors[`${end}_port`]}
+      required
+      min="1"
+      max="65535"
+    />
+  </div>
+);
 
 /**
  * @param {Function} props.onHeadersInvalid - Called with true while the header text can't be read, and with false afterwards.
@@ -86,12 +112,12 @@ const RuleForm = ({
   onCancel,
   onOpenAclManager,
   onHeadersInvalid,
-  aclVersion = 0,
-  editingRule = null,
-  isOff = false,
-  copyOf = null,
-  loading = false,
-  errors = NO_ERRORS,
+  aclVersion,
+  editingRule,
+  isOff,
+  copyOf,
+  loading,
+  errors,
 }) => {
   const formRef = useRef(null);
   const [showJsonView, setShowJsonView] = useState(false);
@@ -114,6 +140,7 @@ const RuleForm = ({
       .finally(() => { if (!cancelled) setAclLoading(false); });
     return () => { cancelled = true; };
   }, [aclVersion]);
+
   const headers = fields.customize_headers || [];
   const [headersText, setHeadersText] = useState(() => toText(headers));
   const [headersError, setHeadersError] = useState(null);
@@ -201,7 +228,7 @@ const RuleForm = ({
     const text = e.target.value;
     setHeadersText(text);
     const problem = findHeaderProblem(text);
-    onHeadersInvalid?.(Boolean(problem));
+    onHeadersInvalid(Boolean(problem));
     if (problem) return; // still typing; it is judged when the user leaves the field
     setHeadersError(null);
     setHeaders(JSON.parse(text));
@@ -210,7 +237,7 @@ const RuleForm = ({
   const undoHeadersText = () => {
     setHeadersText(toText(headers));
     setHeadersError(null);
-    onHeadersInvalid?.(false);
+    onHeadersInvalid(false);
   };
 
   const handleSubmit = (e) => {
@@ -243,7 +270,7 @@ const RuleForm = ({
   }, [isCopy]);
 
   const title = editingRule ? `Edit ${editingRule.name || "rule"}` : copyOf ? `Copy of ${copyOf}` : "New rule";
-  const hasOwnConnection = CONNECTION_FIELDS.some((name) => String(fields[name]) !== String(DEFAULT_RULE_FIELDS[name]));
+  const connection = describeConnection(fields);
   const canUseHsts = Number(fields.frontend_protocol) === 1;
 
   return (
@@ -276,38 +303,16 @@ const RuleForm = ({
           <p className="form-help">
             The address people open. It has to point to your NAS, and HTTPS needs a certificate in DSM.
           </p>
-          <div className="rule-form-address">
-            <Select
-              label="Protocol"
-              name="frontend_protocol"
-              value={fields.frontend_protocol}
-              onChange={handleFrontendProtocol}
-              options={PROTOCOL_OPTIONS}
-            />
-            <Input
-              label="Host"
-              name="frontend_fqdn"
-              value={fields.frontend_fqdn}
-              onChange={handleHost("frontend")}
-              error={errors.fields.frontend_fqdn}
-              required
-              placeholder="app.example.com"
-              autoCapitalize="none"
-              spellCheck="false"
-            />
-            <Input
-              label="Port"
-              name="frontend_port"
-              type="number"
-              value={fields.frontend_port}
-              onChange={handleChange}
-              error={errors.fields.frontend_port}
-              required
-              min="1"
-              max="65535"
-            />
-          </div>
-          <CheckboxComponent
+          <AddressFields
+            end="frontend"
+            fields={fields}
+            errors={errors.fields}
+            onChange={handleChange}
+            onProtocol={handleFrontendProtocol}
+            onHost={handleHost("frontend")}
+            hostExample="app.example.com"
+          />
+          <Checkbox
             name="frontend_hsts"
             checked={fields.frontend_hsts}
             onChange={handleChange}
@@ -333,17 +338,12 @@ const RuleForm = ({
               options={
                 aclLoading
                   ? [{ value: fields.acl || "", label: "Loading profiles…" }]
-                  : [
-                      { value: "", label: "None, not limited" },
-                      ...profileOptions,
-                    ]
+                  : [{ value: "", label: "None, not limited" }, ...profileOptions]
               }
             />
-            {onOpenAclManager && (
-              <Button variant="secondary" onClick={onOpenAclManager}>
-                Manage profiles
-              </Button>
-            )}
+            <Button variant="secondary" onClick={onOpenAclManager}>
+              Manage profiles
+            </Button>
           </div>
           {chosenProfile && <p className="form-help">{describeAccess(chosen.entries, chosen.allowOthers)}</p>}
           {aclFetchError && (
@@ -356,38 +356,16 @@ const RuleForm = ({
         <fieldset className="rule-form-group">
           <legend>Backend</legend>
           <p className="form-help">The service on your network that answers</p>
-          <div className="rule-form-address">
-            <Select
-              label="Protocol"
-              name="backend_protocol"
-              value={fields.backend_protocol}
-              onChange={handleChange}
-              options={PROTOCOL_OPTIONS}
-            />
-            <Input
-              label="Host"
-              name="backend_fqdn"
-              value={fields.backend_fqdn}
-              onChange={handleHost("backend")}
-              error={errors.fields.backend_fqdn}
-              required
-              placeholder="localhost"
-              autoCapitalize="none"
-              spellCheck="false"
-            />
-            <Input
-              label="Port"
-              name="backend_port"
-              type="number"
-              placeholder="8080"
-              value={fields.backend_port}
-              onChange={handleChange}
-              error={errors.fields.backend_port}
-              required
-              min="1"
-              max="65535"
-            />
-          </div>
+          <AddressFields
+            end="backend"
+            fields={fields}
+            errors={errors.fields}
+            onChange={handleChange}
+            onProtocol={handleChange}
+            onHost={handleHost("backend")}
+            hostExample="localhost"
+            portExample="8080"
+          />
         </fieldset>
 
         <Section
@@ -466,13 +444,7 @@ const RuleForm = ({
           <div className="header-presets">
             {!showJsonView && (
               <>
-                <Button
-                  id="add-header"
-                  variant="secondary"
-                  size="small"
-                  onClick={addHeader}
-                  icon={<FiPlus />}
-                >
+                <Button id="add-header" variant="secondary" size="small" onClick={addHeader} icon={<FiPlus />}>
                   Add header
                 </Button>
                 {HEADER_PRESETS.map((preset) => (
@@ -513,8 +485,8 @@ const RuleForm = ({
         <Section
           id="connection-section"
           title="Connection"
-          summary={describeConnection(fields)}
-          startOpen={hasOwnConnection}
+          summary={connection || "Standard: 60 second timeouts, HTTP 1.1"}
+          startOpen={Boolean(connection)}
         >
           <div className="rule-form-timeouts">
             {[
@@ -544,7 +516,7 @@ const RuleForm = ({
           <p className="form-help">
             Timeouts are in seconds. Raise the read timeout if long uploads or slow pages break off.
           </p>
-          <CheckboxComponent
+          <Checkbox
             name="proxy_intercept_errors"
             checked={fields.proxy_intercept_errors}
             onChange={handleChange}
