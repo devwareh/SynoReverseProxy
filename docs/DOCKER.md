@@ -52,6 +52,8 @@ services:
     ports: ["127.0.0.1:18888:18888"]
 ```
 
+Docker Compose reads that file by itself, but not when you name files with `-f`, as for building from source. Then add `-f docker-compose.override.yml` too.
+
 ## Environment Variables
 
 ### Required Variables
@@ -78,7 +80,7 @@ services:
 
 | Variable | Description | Default |
 | -------- | ----------- | ------- |
-| `APP_USERNAME` | Pre-set web UI username (skips setup wizard) | - |
+| `APP_USERNAME` | Pre-set web UI username. The setup wizard then only asks for the password | - |
 | `APP_PASSWORD` | Pre-set web UI password (skips setup wizard) | - |
 | `APP_DISABLE_AUTH` | No web login at all. Only use this when something else keeps strangers out | `false` |
 | `APP_SESSION_EXPIRY_SECS` | Web session lifetime in seconds | `3600` (1 hour) |
@@ -92,7 +94,7 @@ services:
 | `APP_RATE_LIMIT_ENABLED` | Enable login rate limiting | `true` |
 | `APP_RATE_LIMIT_MAX_ATTEMPTS` | Max failed login attempts before lockout | `5` |
 | `APP_RATE_LIMIT_WINDOW` | Rate-limit window in seconds | `300` (5 min) |
-| `CORS_ORIGINS` | Other websites that may use the API with your login (comma-separated URLs) | - |
+| `CORS_ORIGINS` | Other websites that may use the API with your login (comma-separated URLs). With `APP_DISABLE_AUTH`, also the address of this app if it has a public name | - |
 | `ENVIRONMENT` | `development` lets development servers on private addresses use the API | `production` |
 | `FORWARDED_ALLOW_IPS` | Who may tell the backend the visitor's address. Never use `*` | Docker's addresses |
 | `LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING` or `ERROR` | `INFO` |

@@ -54,7 +54,8 @@ services:
       - BACKEND_PORT=${BACKEND_PORT:-18888}
       # Who may say on whose behalf a request comes: the web UI's container. It is needed
       # to count failed logins per visitor. Docker gives containers an address from
-      # 172.16.0.0/12 unless told otherwise. Never use * here.
+      # 172.16.0.0/12 unless told otherwise. If yours come from 192.168.x.x or 10.x.x.x,
+      # name that network here, or all visitors share one count. Never use * here.
       - FORWARDED_ALLOW_IPS=${FORWARDED_ALLOW_IPS:-127.0.0.1,172.16.0.0/12}
     # The image brings its own health check
     restart: unless-stopped

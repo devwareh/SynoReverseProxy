@@ -13,17 +13,19 @@ Your rules, your web login and your NAS connection stay as they are. Things to k
        ports: ["127.0.0.1:18888:18888"]
    ```
 
+   If you had removed the `#` in front of `build:` in `docker-compose.yml` to build from source: that now has its own file. See [Building from source](DOCKER.md#method-1-docker-compose-recommended).
+
 2. **`ENVIRONMENT` now defaults to `production`.** Web pages at other addresses can't use the API with your login any more. This only matters if you have such a page. List its address in `CORS_ORIGINS`.
 
 3. **`/auth/first-login` needs a web login first.** The web UI already works that way. A script has to call `POST /auth/login` before.
 
 4. **The NAS may ask for a 2FA code once more.** Older versions registered the container's random name as the trusted device. The new version uses the fixed name `SynoReverseProxy`, so this doesn't happen again with later updates.
 
-5. **`APP_PASSWORD` takes effect whenever you change it.** Before, it only counted at the very first start. If you changed the password in the web UI, that password stays valid until you change `APP_PASSWORD`.
+5. **`APP_PASSWORD` takes effect whenever you change it.** Before, it only counted at the very first start. The first start after the upgrade keeps the login you have now, whatever `APP_PASSWORD` says. A password that you change in the web UI stays valid until you change `APP_PASSWORD`.
 
 6. **No more `admin`/`admin`.** The old Compose file set this login when you chose none. If you still use it, the app keeps working and asks you to change the password. New installations show the setup page.
 
-7. **Blank `APP_USERNAME` or `APP_PASSWORD` never turns the login off.** If you want no login, set `APP_DISABLE_AUTH=true`.
+7. **Blank `APP_USERNAME` or `APP_PASSWORD` never turns the login off.** If you want no login, set `APP_DISABLE_AUTH=true`. If the app then has a public name, such as `proxy.example.com`, add `https://proxy.example.com` to `CORS_ORIGINS`.
 
 8. **A damaged `config/.web_auth.json` locks the app** instead of offering the setup page to whoever opens it first. Delete the file to set up a new login.
 

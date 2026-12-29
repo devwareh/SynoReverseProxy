@@ -7,10 +7,17 @@ Usage, with the environment of the backend:
 """
 import argparse
 import logging
+import os
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "backend"))
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "backend"))
+if not (ROOT / "backend" / "config").exists():
+    # start.sh was never used, so config and data are the folders of the Docker setup.
+    # Without this, the app would create new ones inside backend.
+    for name in ("config", "data", "logs"):
+        os.environ.setdefault(f"SYNO_{name.upper()}_DIR", str(ROOT / name))
 
 from app.core.auth import SynologyAuthError, get_new_session  # noqa: E402
 from app.core.config import NasNotConfiguredError, get_settings  # noqa: E402
