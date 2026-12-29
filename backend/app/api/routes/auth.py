@@ -115,6 +115,13 @@ def _first_login(request: FirstLoginRequest, client_request: Request):
             "requires_otp": False
         }
 
+    if not request.otp_code:
+        # The web UI asks on every page load. Don't let that add up to a blocked address.
+        refusal = nas_session.recent_refusal()
+        known = LOGIN_ERRORS.get(refusal.error_code) if refusal else None
+        if known and not known.requires_otp:
+            raise _error(known.http_status, known.label, known.message, requires_otp=False)
+
     # Rate limit by client IP to prevent OTP brute-force
     rate_limit_id = f"first_login:{_client_ip(client_request)}"
     if not check_rate_limit(rate_limit_id):
@@ -134,7 +141,9 @@ def _first_login(request: FirstLoginRequest, client_request: Request):
 
         known = LOGIN_ERRORS.get(error_code)
         if known:
-            if known.requires_otp and not request.otp_code:
+            if not known.requires_otp:
+                nas_session.mark_refused(auth_err)
+            if error_code in (403, 406) and not request.otp_code:
                 # The web UI asks without a code first, to learn whether one is needed.
                 # That is no failed attempt.
                 release_attempt(rate_limit_id)
@@ -178,20 +187,33 @@ def web_login(request: LoginRequest, response: Response, client_request: Request
     Authenticates user with username/password and creates a session.
     Sets an HTTP-only cookie with the session ID.
     """
-    rate_limit_id = f"{_client_ip(client_request)}:{request.username[:128]}"
-    if not check_rate_limit(rate_limit_id):
-        raise _error(429, "Too many attempts", "Too many failed login attempts. Please try again later.")
+    # The address alone isn't enough: Docker on a NAS can show every visitor with the
+    # address of its gateway, and behind that the address can be made up. The two wider
+    # limits hold then. The last one also keeps a flood of made-up names from using up
+    # the processor.
+    address, username = _client_ip(client_request), request.username[:128]
+    limits = [(f"{address}:{username}", 1), (f"user:{username}", 10), (f"address:{address}", 10)]
+    taken = []
+    for identifier, allowance in limits:
+        if not check_rate_limit(identifier, allowance):
+            for other in taken:
+                release_attempt(other)
+            raise _error(429, "Too many attempts", "Too many failed login attempts. Please try again later.")
+        taken.append(identifier)
 
     try:
         accepted = verify_web_credentials(request.username, request.password)
     except WebAuthFileError:
-        release_attempt(rate_limit_id)
+        for identifier in taken:
+            release_attempt(identifier)
         raise _login_file_error()
     if not accepted:
         raise _error(401, "Invalid credentials", "Username or password is incorrect.")
 
     # Clear failed attempts on successful login
-    clear_failed_attempts(rate_limit_id)
+    clear_failed_attempts(f"{address}:{username}")
+    clear_failed_attempts(f"user:{username}")
+    release_attempt(f"address:{address}")
 
     session_id = create_session(request.username, request.remember_me)
     response.set_cookie(
@@ -274,7 +296,7 @@ def change_password(
     if get_settings().app_auth_disabled:
         raise _error(400, "Login disabled", "The login is switched off (APP_DISABLE_AUTH), so there is no password.")
     if not get_session_username(session_id):
-        raise _error(401, "Not authenticated", "Please log in to change your password.")
+        raise _error(401, "authentication_required", "Please log in to change your password.")
 
     # Validate new password (8 characters min, 72 bytes max)
     problem = password_problem(request.new_password)

@@ -3,8 +3,10 @@ import threading
 import time
 
 import pytest
+from fastapi.testclient import TestClient
 
 from app.core import config, web_auth
+from app.main import app
 from tests.conftest import WEB_PASSWORD, WEB_USER
 
 
@@ -44,6 +46,16 @@ class TestLogin:
         ends = sorted(s["expires_at"] - time.time() for s in web_auth._sessions.values())
         assert ends == pytest.approx([120, 7200], abs=5)
 
+    @pytest.mark.parametrize("https", [False, True])
+    def test_the_cookie_is_protected(self, anonymous, monkeypatch, https):
+        monkeypatch.setenv("APP_USE_HTTPS", str(https))
+        monkeypatch.setattr(config, "_settings", None)
+        web_auth.save_web_auth(WEB_USER, web_auth.hash_password(WEB_PASSWORD))
+        answer = anonymous.post("/auth/login", json={"username": WEB_USER, "password": WEB_PASSWORD})
+        flags = {part.strip().lower() for part in answer.headers["set-cookie"].split(";")}
+        assert {"httponly", "samesite=lax", "path=/"} <= flags
+        assert ("secure" in flags) is https
+
     def test_works_without_nas_settings(self, anonymous, monkeypatch):
         """A missing NAS password must show up as a message in the UI, not as a failed login."""
         monkeypatch.delenv("SYNOLOGY_PASSWORD")
@@ -60,6 +72,18 @@ class TestRateLimit:
         codes = [_login(anonymous, password="nope").status_code for _ in range(6)]
         assert codes == [401] * 5 + [429]
         assert _login(anonymous).status_code == 429
+
+    @pytest.mark.parametrize("same_name", [True, False])
+    def test_made_up_addresses_or_names_dont_help(self, monkeypatch, same_name):
+        """Behind Docker's gateway, a visitor can claim any address."""
+        web_auth.save_web_auth(WEB_USER, web_auth.hash_password(WEB_PASSWORD))
+        codes = []
+        for number in range(60):
+            address = f"10.0.0.{number}" if same_name else "10.0.0.1"
+            visitor = TestClient(app, client=(address, 1))
+            name = WEB_USER if same_name else f"name{number}"
+            codes.append(visitor.post("/auth/login", json={"username": name, "password": "wrong"}).status_code)
+        assert codes == [401] * 50 + [429] * 10
 
     def test_a_success_clears_the_count(self, anonymous):
         for _ in range(4):
@@ -149,6 +173,18 @@ class TestLoginSwitchedOff:
         anonymous.post("/auth/first-login", json={})
         assert anonymous.get("/rules", headers={"Origin": "https://evil.example"}).status_code == 403
         assert anonymous.get("/rules", headers={"Origin": "http://testserver:8889"}).status_code == 200
+
+
+    def test_a_website_cant_pretend_to_be_the_app(self, anonymous, nas, monkeypatch):
+        """DNS rebinding: its own name leads to the address of the app."""
+        site = {"Host": "evil.example:8889", "Origin": "http://evil.example:8889"}
+        assert anonymous.get("/rules", headers=site).status_code == 403
+        assert anonymous.get("/rules", headers={"Host": "evil.example"}).status_code == 403
+        assert nas.requests == []
+        for host in ("192.168.1.2:8889", "nas.local:8889", "nas:8889", "localhost:8889"):
+            assert anonymous.get("/rules", headers={"Host": host}).status_code == 401, "Reaches the NAS check"
+        monkeypatch.setenv("CORS_ORIGINS", "https://proxy.example.com")
+        assert anonymous.get("/rules", headers={"Host": "proxy.example.com"}).status_code == 401
 
 
 def test_a_blank_password_doesnt_switch_the_login_off(anonymous, monkeypatch):

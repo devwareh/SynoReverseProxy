@@ -97,12 +97,12 @@ class TestLoginFromTheEnvironment:
         session = web_auth.create_session("pat")
 
         _restart(monkeypatch, "pat", "first password")
-        assert web_auth.validate_session(session), "An ordinary restart keeps everyone logged in"
+        assert web_auth.get_session_username(session), "An ordinary restart keeps everyone logged in"
 
         _restart(monkeypatch, "chris", "second password")
         assert web_auth.verify_web_credentials("chris", "second password")
         assert not web_auth.verify_web_credentials("pat", "first password")
-        assert not web_auth.validate_session(session)
+        assert not web_auth.get_session_username(session)
 
     def test_a_password_changed_in_the_ui_survives_a_restart(self, monkeypatch):
         _restart(monkeypatch, "pat", "from the env")
@@ -121,6 +121,51 @@ class TestLoginFromTheEnvironment:
         # From here on a change of the variable counts
         _restart(monkeypatch, "pat", "changed again")
         assert web_auth.verify_web_credentials("pat", "changed again")
+
+    def test_a_password_set_after_the_setup_page_counts(self, monkeypatch):
+        """Someone who forgot the password sets APP_PASSWORD."""
+        complete_setup("pat", "forgotten one")
+        _restart(monkeypatch, "pat", "from the env")
+        assert web_auth.verify_web_credentials("pat", "from the env")
+
+    def test_the_old_default_never_replaces_a_login(self, monkeypatch):
+        """The compose file of 1.6.2 passes admin/admin when nobody chose anything."""
+        complete_setup("pat", "long enough")
+        _restart(monkeypatch, "admin", "admin")
+        assert web_auth.verify_web_credentials("pat", "long enough")
+
+        web_auth.WEB_AUTH_FILE.write_bytes(b"{")
+        _restart(monkeypatch, "admin", "admin")
+        assert web_auth.WEB_AUTH_FILE.read_bytes() == b"{", "Stays locked"
+
+    def test_an_unreadable_file_isnt_replaced(self, monkeypatch):
+        web_auth.save_web_auth("pat", "hash")
+        before = web_auth.WEB_AUTH_FILE.read_bytes()
+
+        def denied(_):
+            raise web_auth.WebAuthFileError("unreadable")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(web_auth, "load_web_auth", lambda: denied(None))
+            _restart(patch, "pat", "from the env")
+        assert web_auth.WEB_AUTH_FILE.read_bytes() == before
+
+    def test_a_read_only_config_folder_doesnt_stop_the_start(self, monkeypatch):
+        web_auth.WEB_AUTH_FILE.write_text(json.dumps({
+            "username": "pat", "password_hash": web_auth.hash_password("saved password")
+        }))
+
+        def read_only(*_):
+            raise PermissionError(13, "Permission denied")
+
+        monkeypatch.setattr(web_auth, "write_private_file", read_only)
+        _restart(monkeypatch, "admin", "admin")
+        assert web_auth.verify_web_credentials("pat", "saved password")
+
+    def test_a_reset_ends_the_old_sessions(self, monkeypatch):
+        session = web_auth.create_session("pat", remember_me=True)
+        complete_setup("pat", "long enough")
+        assert web_auth.get_session_username(session) is None
 
     def test_upgrade_without_variables(self, monkeypatch):
         web_auth.WEB_AUTH_FILE.write_text(json.dumps({
