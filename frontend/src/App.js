@@ -405,7 +405,6 @@ function App() {
     return () => window.removeEventListener('auth:logout', handleExpired);
   }, [logout]);
 
-  const profileChanges = useMemo(() => changes.filter(isProfileChange), [changes]);
 
   if (authLoading) {
     return (
@@ -686,7 +685,7 @@ function App() {
           <AclManager
             onClose={closeAclManager}
             draft={profileDraft}
-            changes={profileChanges}
+            changes={changes}
             onChange={line.add}
             savedCount={savedProfiles}
             onDirtyChange={setIsProfileDirty}

@@ -21,7 +21,7 @@ function AclProfileList({ profiles, changes = [], rules = [], rulesKnown = true,
   const newOnes = changes.filter((change) => change.kind === "profile-create" && isUnfinished(change.status));
 
   const describeDelete = ({ UUID, name }) => {
-    const users = rulesUsing(rules, UUID);
+    const users = rulesUsing(rules, changes, UUID);
     if (rulesKnown && users.length === 0) return { message: `No rule uses "${name}". This cannot be undone.` };
     return {
       warning: `${rulesKnown ? listNames(users) : "Every rule that uses it"} will then be open to anyone who can reach your NAS.`,
@@ -50,7 +50,7 @@ function AclProfileList({ profiles, changes = [], rules = [], rulesKnown = true,
       <ul className="acl-profile-list">
         {profiles.map((profile) => {
           const { entries, allowOthers } = splitEntries(profile.rules || []);
-          const users = rulesUsing(rules, profile.UUID);
+          const users = rulesUsing(rules, changes, profile.UUID);
           // Belongs to this app: it blocks the rules that are turned off
           const isOwn = isOffProfile(profile);
           const change = changeOf(profile.UUID);

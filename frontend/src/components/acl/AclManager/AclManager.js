@@ -18,7 +18,7 @@ const NEW_PROFILE = { uuid: null, name: "", rules: [] };
  * The window with the access profiles: a list, or the form for one of them.
  *
  * @param {Function} props.onChange - Puts a change in the line. Returns { success, error }.
- * @param {Object[]} props.changes - The changes of access profiles that are in the line.
+ * @param {Object[]} props.changes - The changes in the line, of rules and of profiles.
  * @param {number} props.savedCount - Goes up when a profile was saved, so that the list is loaded again.
  * @param {Object} [props.draft] - What was entered before, for a change that didn't work: { uuid, name, rules, error }
  * @param {Function} props.onDirtyChange - Told whether the form holds changes that aren't saved.
@@ -184,7 +184,7 @@ function AclManager({ onClose, onChange, changes = [], savedCount = 0, draft = n
             onSave={handleSave}
             onCancel={() => leaveForm(showList)}
             onDirtyChange={setDirty}
-            usedBy={isNew ? [] : rulesUsing(rules, editingProfile.uuid)}
+            usedBy={isNew ? [] : rulesUsing(rules, changes, editingProfile.uuid)}
             initialName={editingProfile.name || ""}
             initialRules={editingProfile.rules || []}
           />

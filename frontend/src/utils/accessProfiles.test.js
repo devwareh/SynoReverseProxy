@@ -1,4 +1,4 @@
-import { describeAccess, findOverruling, splitEntries } from "./accessProfiles";
+import { rulesUsing, describeAccess, findOverruling, splitEntries } from "./accessProfiles";
 
 const allow = (address) => ({ access: true, address });
 const deny = (address) => ({ access: false, address });
@@ -19,6 +19,19 @@ test.each([
   ["Only 10.0.0.1 and 2 others can open it.", [allow("10.0.0.1"), allow("10.0.0.2"), allow("fd00::1")], false],
 ])("%s", (sentence, entries, allowOthers) => {
   expect(describeAccess(entries, allowOthers)).toBe(sentence);
+});
+
+test("the last change of a rule says whether it will use a profile", () => {
+  const change = (kind, ids, acl, status = "waiting") =>
+    ({ id: `${kind}-${acl}`, kind, ids, status, payload: kind === "delete" ? {} : { rule: { description: ids[0] || "New", acl } } });
+  const rules = [{ UUID: "now", description: "now", frontend: { acl: "p1" } }];
+  const names = (...changes) => rulesUsing(rules, changes, "p1");
+  expect(names()).toEqual(["now"]);
+  expect(names(change("create", [], "p1"), change("update", ["a"], "p1", "failed"))).toEqual(["now", "New"]);
+  expect(names(change("update", ["a"], "p1", "saving"), change("update", ["a"], "p1"))).toEqual(["now", "a"]);
+  expect(names(change("update", ["a"], "p1", "saving"), change("update", ["a"], null))).toEqual(["now"]);
+  expect(names(change("update", ["a"], "p1", "saving"), change("delete", ["a"]))).toEqual(["now"]);
+  expect(names(change("update", ["now"], null))).toEqual(["now"]);
 });
 
 test("finds the line that decides before a contradicting one", () => {

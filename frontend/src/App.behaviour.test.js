@@ -910,6 +910,19 @@ describe("the line of changes", () => {
     expect(screen.getAllByText("Created: Wiki")).toHaveLength(2);
   });
 
+  test("deleting an access profile warns about a rule that only waits to use it", async () => {
+    setUp();
+    aclAPI.getAll.mockResolvedValue({ data: { data: { entries: [
+      { UUID: "p1", name: "Family", rules: [{ access: true, address: "10.0.0.0/8" }, { access: false, address: "" }] },
+    ] } } });
+    await screen.findByRole("row", { name: "Photos" });
+    await nas.put({ kind: "update", ids: ["r-nas"], rule: { description: "Photos", acl: "p1" } });
+    await nas.put({ kind: "create", rule: { description: "Wiki", acl: "p1" } });
+    fromMenu("Access profiles");
+    fireEvent.click(await screen.findByRole("button", { name: "Delete Family" }));
+    expect(await question()).toHaveTextContent("Photos and Wiki will then be open to anyone who can reach your NAS.");
+  });
+
   test("a reload shows the line as it stands", async () => {
     const { unmount } = setUp();
     await screen.findByRole("row", { name: "Photos" });

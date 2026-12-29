@@ -1,4 +1,5 @@
-import { getAclWhenOn } from "./ruleFields";
+import { isUnfinished } from "./operationText";
+import { getAclWhenOn, getRuleId } from "./ruleFields";
 
 // The server blocks a rule that is turned off with this profile, and refuses it otherwise
 const OFF_PROFILE_NAME = "SynoReverseProxy Off";
@@ -83,9 +84,23 @@ export const describeAccess = (allEntries, allowOthers) => {
   return main.length === 0 ? "Nobody can open it." : `Only ${listAddresses(main)} can open it${apart}.`;
 };
 
-/** The names of the rules that use a profile, also the ones that are off for now. */
-export const rulesUsing = (rules, profileId) =>
-  rules.filter((rule) => getAclWhenOn(rule) === profileId).map((rule) => rule.description || "Unnamed Rule");
+/**
+ * The names of the rules that use a profile, also the ones that are off for now, and the
+ * ones that will use it once the waiting changes are saved.
+ */
+export const rulesUsing = (rules, changes, profileId) => {
+  const now = rules.filter((rule) => getAclWhenOn(rule) === profileId);
+  const known = new Set(now.map(getRuleId));
+  // Of several changes of one rule, the last one counts
+  const planned = new Map();
+  changes.forEach((change) => {
+    if (!isUnfinished(change.status)) return;
+    if (change.kind === "delete") change.ids.forEach((id) => planned.delete(id));
+    else if (change.payload?.rule) planned.set(change.ids[0] || change.id, change.payload.rule);
+  });
+  const soon = [...planned].filter(([id, rule]) => rule.acl === profileId && !known.has(id)).map(([, rule]) => rule);
+  return [...now, ...soon].map((rule) => rule.description || "Unnamed Rule");
+};
 
 export const listNames = (names) => {
   if (names.length > 4) return `${names.slice(0, 3).join(", ")} and ${names.length - 3} more rules`;
