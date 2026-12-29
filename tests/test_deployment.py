@@ -171,3 +171,26 @@ class TestCompose:
         for name in ("backend", "frontend"):
             dockerfile = Path(name, "Dockerfile").read_text()
             assert "HEALTHCHECK" in dockerfile and "$$" not in dockerfile
+
+    def test_the_backend_is_only_reachable_through_the_web_ui(self, services):
+        assert "ports" not in services["backend"]
+
+    @pytest.mark.parametrize("peer, forwarded, visitor", [
+        ("172.20.0.3", "192.168.1.20", "192.168.1.20"),
+        ("172.20.0.3", "6.6.6.6, 192.168.1.20", "192.168.1.20"),            # Made up by the visitor
+        ("172.20.0.3", "192.168.1.20, 172.20.0.1", "192.168.1.20"),         # Through DSM's reverse proxy
+        ("192.168.1.20", "6.6.6.6", "192.168.1.20"),                        # Not through the web UI
+    ])
+    def test_who_the_visitor_is(self, services, peer, forwarded, visitor):
+        """Without this, one person's failed logins locked out everyone."""
+        from starlette.applications import Starlette
+        from starlette.responses import PlainTextResponse
+        from starlette.routing import Route
+        from starlette.testclient import TestClient
+        from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
+
+        (line,) = [v for v in services["backend"]["environment"] if v.startswith("FORWARDED_ALLOW_IPS")]
+        trusted = re.search(r":-(.*)}", line).group(1)
+        app = Starlette(routes=[Route("/", lambda request: PlainTextResponse(request.client.host))])
+        client = TestClient(ProxyHeadersMiddleware(app, trusted_hosts=trusted), client=(peer, 1234))
+        assert client.get("/", headers={"X-Forwarded-For": forwarded}).text == visitor

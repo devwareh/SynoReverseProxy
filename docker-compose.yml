@@ -3,8 +3,12 @@ services:
     image: ghcr.io/devwareh/syno-reverse-proxy-backend:latest
     # To build from source, see docker-compose.build.yml
     container_name: syno-reverse-proxy-backend
-    ports:
-      - "${BACKEND_PORT:-18888}:${BACKEND_PORT:-18888}"
+    # Not reachable from outside: the web UI passes requests on to it, and shows the API
+    # documentation under /docs. To open the port anyway, for example for a script, add
+    # this in docker-compose.override.yml:
+    #   services:
+    #     backend:
+    #       ports: ["127.0.0.1:18888:18888"]
     volumes:
       - ./data:/app/data
       - ./logs:/app/logs
@@ -46,8 +50,12 @@ services:
       # User/Group IDs for file ownership (optional, defaults to root if not set)
       - PUID=${PUID:-}
       - PGID=${PGID:-}
-      # Backend port (must match the port mapping above)
+      # Backend port inside the Docker network
       - BACKEND_PORT=${BACKEND_PORT:-18888}
+      # Who may say on whose behalf a request comes: the web UI's container. It is needed
+      # to count failed logins per visitor. Docker gives containers an address from
+      # 172.16.0.0/12 unless told otherwise. Never use * here.
+      - FORWARDED_ALLOW_IPS=${FORWARDED_ALLOW_IPS:-127.0.0.1,172.16.0.0/12}
     # The image brings its own health check
     restart: unless-stopped
     networks:
