@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { rulesAPI } from '../utils/api';
 import { toErrorString } from '../utils/errors';
+import { getAclWhenOn, getRuleId } from '../utils/ruleFields';
 
 const AMBIGUOUS_ERROR_CODES = new Set([117, 4154]);
 const ASYNC_MUTATION_UX_ENABLED = process.env.REACT_APP_ASYNC_MUTATION_UX !== 'false';
@@ -50,10 +51,6 @@ function isAmbiguousError(errorInfo) {
   );
 }
 
-function getRuleId(rule) {
-  return rule?.UUID || rule?.uuid || rule?.id || null;
-}
-
 const UPDATE_VERIFY_ACCESSORS = {
   description: (rule) => rule?.description,
   frontend_fqdn: (rule) => rule?.frontend?.fqdn,
@@ -69,7 +66,7 @@ const UPDATE_VERIFY_ACCESSORS = {
   proxy_http_version: (rule) => rule?.proxy_http_version,
   proxy_intercept_errors: (rule) => rule?.proxy_intercept_errors,
   customize_headers: (rule) => rule?.customize_headers,
-  acl: (rule) => rule?.frontend?.acl,
+  acl: getAclWhenOn,
 };
 
 const NUMBER_FIELDS = new Set([
@@ -254,7 +251,11 @@ function useRules({ enabled = true } = {}) {
       autoClearing: false,
       retryPayload,
     };
-    setOperationsSafe((prev) => [operation, ...prev]);
+    // Retrying an older failed change would now undo this one
+    const isOutdated = (op) =>
+      Boolean(targetRuleId) && op.targetRuleId === targetRuleId && op.status === 'failed' &&
+      (op.kind === kind || kind === 'delete' || (kind.startsWith('turn-') && op.kind.startsWith('turn-')));
+    setOperationsSafe((prev) => [operation, ...prev.filter((op) => !isOutdated(op))]);
     return operation.id;
   }, [setOperationsSafe]);
 
@@ -728,7 +729,9 @@ function useRules({ enabled = true } = {}) {
       return { success: true, data: res.data };
     } catch (err) {
       const errorMsg = toErrorString(err);
-      setError(errorMsg);
+      // A long import can go on after the connection timed out
+      const refreshed = await fetchRules({ silent: true });
+      if (refreshed.success) setError(errorMsg);
       return { success: false, error: errorMsg };
     } finally {
       setLoading(false);

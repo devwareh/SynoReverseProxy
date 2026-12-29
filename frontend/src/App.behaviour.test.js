@@ -1,5 +1,5 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import App from "./App";
 import { AuthProvider } from "./contexts/AuthContext";
 import { aclAPI, authAPI, rulesAPI } from "./utils/api";
@@ -41,8 +41,10 @@ const sessionExpired = {
   },
 };
 
-const setUp = ({ loggedIn = true } = {}) => {
-  authAPI.checkSetup.mockResolvedValue({ data: { setup_required: false } });
+const setUp = ({ loggedIn = true, setupRequired = () => false } = {}) => {
+  authAPI.checkSetup.mockImplementation(async () => (
+    { data: { setup_required: setupRequired(), needs_username: true, needs_password: true } }
+  ));
   if (loggedIn) authAPI.checkAuth.mockResolvedValue({ data: { success: true, username: "pat" } });
   else authAPI.checkAuth.mockRejectedValue({ response: { status: 401 } });
   authAPI.logout.mockResolvedValue({ data: { success: true } });
@@ -88,6 +90,37 @@ describe("logging in", () => {
     expect(await screen.findByText(/anyone can guess/i)).toBeInTheDocument();
   });
 
+  test("the admin / admin warning ends with the logout", async () => {
+    setUp({ loggedIn: false });
+    typeInto(await screen.findByLabelText("Username"), "admin");
+    typeInto(screen.getByLabelText("Password"), "admin");
+    authAPI.login.mockResolvedValue({ data: { success: true, username: "admin", default_login: true } });
+    authAPI.checkAuth.mockResolvedValue({ data: { success: true, username: "admin" } });
+    fireEvent.click(screen.getByRole("button", { name: /log in/i }));
+    expect(await screen.findByText(/anyone can guess/)).toBeInTheDocument();
+    act(() => { window.dispatchEvent(new CustomEvent("auth:logout")); });
+    authAPI.login.mockResolvedValue({ data: { success: true, username: "admin", default_login: false } });
+    typeInto(await screen.findByLabelText("Username"), "admin");
+    typeInto(screen.getByLabelText("Password"), "a new password");
+    fireEvent.click(screen.getByRole("button", { name: /log in/i }));
+    await screen.findByText("Photos");
+    expect(screen.queryByText(/anyone can guess/)).not.toBeInTheDocument();
+  });
+
+  test("setup that was finished in another tab leads to the login page", async () => {
+    let required = true;
+    setUp({ loggedIn: false, setupRequired: () => required });
+    authAPI.completeSetup.mockRejectedValue({
+      response: { status: 400, data: { detail: { error: "Setup not required", message: "Admin account already exists." } } },
+    });
+    typeInto(await screen.findByLabelText(/Username/), "pat");
+    typeInto(screen.getByLabelText(/^Password/), "long enough");
+    typeInto(screen.getByLabelText(/Confirm/), "long enough");
+    required = false;
+    fireEvent.submit(screen.getByLabelText(/Confirm/));
+    expect(await screen.findByRole("button", { name: /log in/i })).toBeInTheDocument();
+  });
+
   test("a failed login doesn't write the password to the console", async () => {
     const consoleError = jest.spyOn(console, "error").mockImplementation(() => {});
     setUp({ loggedIn: false });
@@ -127,6 +160,90 @@ describe("the rule form", () => {
     fireEvent.submit(save);
     await waitFor(() => expect(save).not.toBeInTheDocument());
     expect(rulesAPI.create).toHaveBeenCalledTimes(1);
+  });
+
+  describe("while the NAS is still checking the rule", () => {
+    const submitAndWait = async () => {
+      setUp();
+      await screen.findByText("Plain site");
+      let finish;
+      rulesAPI.validate.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+      fireEvent.click(within(card("Photos")).getByRole("button", { name: "Duplicate rule" }));
+      fireEvent.submit(await screen.findByRole("button", { name: "Create rule" }));
+      await waitFor(() => expect(rulesAPI.validate).toHaveBeenCalled());
+      return () => act(async () => finish({ data: { valid: true, errors: [], conflicts: [] } }));
+    };
+
+    test("Cancel means cancel", async () => {
+      const finish = await submitAndWait();
+      screen.getAllByRole("button", { name: "Cancel" }).forEach((button) => fireEvent.click(button));
+      await finish();
+      expect(rulesAPI.create).not.toHaveBeenCalled();
+    });
+
+    test("another rule that was opened stays open", async () => {
+      const finish = await submitAndWait();
+      fireEvent.click(within(card("Plain site")).getByRole("button", { name: "Edit rule" }));
+      const box = await screen.findByDisplayValue("Plain site");
+      typeInto(box, "Half typed");
+      await finish();
+      expect(screen.getByDisplayValue("Half typed")).toBeInTheDocument();
+      expect(rulesAPI.create).not.toHaveBeenCalled();
+    });
+  });
+
+  test("a rule that is off is saved with the profile it has while it is on", async () => {
+    setUp();
+    rulesAPI.update.mockResolvedValue({ data: { success: true } });
+    rulesAPI.getById.mockResolvedValue({ data: { data: { entry: {
+      ...RULES[1], enabled: false, acl_when_on: "family", frontend: { ...RULES[1].frontend, acl: "off-profile" },
+    } } } });
+    await screen.findByText("Photos");
+    fireEvent.click(within(card("Photos")).getByRole("button", { name: "Edit rule" }));
+    fireEvent.submit(await screen.findByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(rulesAPI.update).toHaveBeenCalled());
+    expect(rulesAPI.update.mock.calls[0][1].acl).toBe("family");
+  });
+
+  test("a half-filled form survives a login that ran out, but not another user", async () => {
+    setUp();
+    await screen.findByText("Photos");
+    fireEvent.keyDown(document.body, { key: "n" });
+    typeInto(await screen.findByLabelText("Name"), "Half typed");
+
+    const loginAs = async (username) => {
+      act(() => { window.dispatchEvent(new CustomEvent("auth:logout")); });
+      typeInto(await screen.findByLabelText("Username"), username);
+      typeInto(screen.getByLabelText("Password"), "correct horse");
+      authAPI.checkAuth.mockResolvedValue({ data: { success: true, username } });
+      authAPI.login.mockResolvedValue({ data: { success: true, username } });
+      fireEvent.click(screen.getByRole("button", { name: /log in/i }));
+      await screen.findByText("Photos");
+    };
+    await loginAs("pat");
+    expect(await screen.findByDisplayValue("Half typed")).toBeInTheDocument();
+    await loginAs("chris");
+    await waitFor(() => expect(screen.queryByDisplayValue("Half typed")).not.toBeInTheDocument());
+  });
+
+  test.each(["[null]", '[{"name": 5, "value": "x"}]', "[1]"])("odd JSON in the headers doesn't break it: %s", async (json) => {
+    setUp();
+    await screen.findByText("Photos");
+    fireEvent.click(within(card("Photos")).getByRole("button", { name: "Duplicate rule" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Edit as JSON" }));
+    typeInto(screen.getByLabelText("Custom headers as JSON"), json);
+    fireEvent.click(screen.getByRole("button", { name: "Edit as list" }));
+    fireEvent.submit(screen.getByRole("button", { name: "Create rule" }));
+    await waitFor(() => expect(rulesAPI.validate).toHaveBeenCalled());
+  });
+
+  test("Escape in the search box keeps the form", async () => {
+    setUp();
+    await screen.findByText("Photos");
+    fireEvent.keyDown(document.body, { key: "n" });
+    await screen.findByRole("button", { name: "Create rule" });
+    fireEvent.keyDown(screen.getByPlaceholderText(/search/i), { key: "Escape" });
+    expect(screen.getByRole("button", { name: "Create rule" })).toBeInTheDocument();
   });
 
   test("Escape closes the window in front, not the form behind it", async () => {

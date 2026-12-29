@@ -31,6 +31,15 @@ command_exists() {
 mkdir -p "$PROJECT_ROOT/logs"
 PID_FILE="$PROJECT_ROOT/logs/servers.pid"
 
+while read -r pid; do
+    case "$(ps -p "$pid" -o command= 2>/dev/null)" in
+        *"uvicorn app.main:app"*|*"npm start"*|*"react-scripts"*)
+            echo -e "${RED}Already running. Stop it first: ./scripts/stop.sh${NC}"
+            exit 1
+            ;;
+    esac
+done < <(cat "$PID_FILE" 2>/dev/null)
+
 # Function to cleanup on exit
 cleanup() {
     echo ""

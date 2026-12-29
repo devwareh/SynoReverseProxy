@@ -35,7 +35,7 @@ class TestWebSessions:
         web_auth.save_web_auth("pat", web_auth.hash_password("old password"))
         sessions = [web_auth.create_session("pat", remember_me=r) for r in (False, True)]
         assert web_auth.update_password("old password", "new password")
-        assert not any(web_auth.validate_session(s) for s in sessions)
+        assert not any(web_auth.get_session_username(s) for s in sessions)
         assert web_auth.load_web_sessions() == {}
 
     def test_a_damaged_file_means_no_sessions(self):

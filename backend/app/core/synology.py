@@ -24,6 +24,15 @@ def get_entries(result: Dict[str, Any]) -> List[Dict[str, Any]]:
     return (result.get("data") or {}).get("entries") or []
 
 
+def _merge(old: Dict[str, Any], new: Dict[str, Any]) -> Dict[str, Any]:
+    """``old`` with the values of ``new``, also inside nested objects."""
+    merged = dict(old)
+    for name, value in new.items():
+        before = merged.get(name)
+        merged[name] = _merge(before, value) if isinstance(before, dict) and isinstance(value, dict) else value
+    return merged
+
+
 class SynoReverseProxyManager:
     """Manager for interacting with Synology Reverse Proxy API.
 
@@ -68,6 +77,7 @@ class SynoReverseProxyManager:
             params=self._get_params(api=api, method=method, version="1"),
             data=data,
             verify=self.ssl_verify,
+            is_change=data is not None,
         )
 
     def _call(self, api: str, method: str, data: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -125,12 +135,10 @@ class SynoReverseProxyManager:
         # Include UUID and _key in the entry data - Synology API requires both.
         # "No access profile" is spelled out as null, like DSM's own page does, so
         # that removing the profile from a rule can't be taken for "unchanged".
-        entry = {
-            **rule_dict,
-            "frontend": {"acl": None, **(rule_dict.get("frontend") or {})},
-            "UUID": rule_id,
-            "_key": _key,
-        }
+        # Everything this app doesn't know about stays as DSM has it.
+        entry = _merge(existing_entry, rule_dict)
+        entry.setdefault("frontend", {})["acl"] = (rule_dict.get("frontend") or {}).get("acl")
+        entry.update(UUID=rule_id, _key=_key)
         return self._call(REVERSE_PROXY_API, "update", {"entry": json.dumps(entry)})
 
     def delete_rule(self, rule_id: str) -> Dict[str, Any]:

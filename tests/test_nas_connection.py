@@ -54,6 +54,21 @@ class TestFirstLogin:
         assert answer.json()["detail"]["requires_otp"] is False
         assert text in _message(answer)
 
+    def test_an_old_code_in_the_settings_is_tried_once(self, client, nas, monkeypatch):
+        nas.otp = "123456"
+        monkeypatch.setenv("SYNOLOGY_OTP_CODE", "999999")
+        monkeypatch.setattr(config, "_settings", None)
+        for _ in range(8):
+            assert client.post("/auth/first-login", json={}).json()["detail"]["requires_otp"] is True
+        assert [login[4].get("otp_code") for login in nas.logins] == ["999999"] + [None] * 7
+        assert client.post("/auth/first-login", json={"otp_code": "123456"}).status_code == 200
+
+    def test_page_loads_dont_repeat_a_refused_login(self, client, nas):
+        nas.login_error = 400
+        answers = [client.post("/auth/first-login", json={}) for _ in range(5)]
+        assert {a.status_code for a in answers} == {401}
+        assert len(nas.logins) == 1
+
     def test_no_second_login_while_the_session_works(self, client, nas):
         nas.issue_device_ids = False  # Some accounts get no device token
         assert client.post("/auth/first-login", json={}).status_code == 200
@@ -166,6 +181,12 @@ class TestUnreachableNas:
         assert connected.get("/rules").status_code == 200
         assert nas.logins == []
 
+    def test_a_typo_in_the_port(self, client, monkeypatch):
+        self._set_url(monkeypatch, "http://192.168.1.2:50O0")
+        answer = client.post("/auth/first-login", json={})
+        assert answer.status_code == 502
+        assert "Check SYNOLOGY_NAS_URL" in _message(answer)
+
     def test_placeholder_settings(self, client, monkeypatch):
         monkeypatch.delenv("SYNOLOGY_NAS_URL")
         monkeypatch.setattr(config, "_settings", None)
@@ -213,6 +234,17 @@ class TestRequests:
         nas.raw_answer = (302, {"Location": "http://elsewhere.example/webapi/entry.cgi"}, b"")
         with pytest.raises(NasRequestError, match="elsewhere.example"):
             nas_request(requests.Session(), "post", f"{nas.url}/webapi/entry.cgi", data={"passwd": "x"})
+
+    def test_no_redirect_from_https_to_http(self):
+        class Http:
+            def post(self, *_, **__):
+                answer = requests.Response()
+                answer.status_code = 302
+                answer.headers["Location"] = "http://nas:5000/webapi/entry.cgi"
+                return answer
+
+        with pytest.raises(NasRequestError, match="http://nas:5000"):
+            nas_request(Http(), "post", "https://nas:5001/webapi/entry.cgi", data={"passwd": "x"})
 
     def test_endless_redirects(self, nas):
         nas.raw_answer = (302, {"Location": "/webapi/entry.cgi"}, b"")

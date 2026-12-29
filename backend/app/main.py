@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 # Import config first to ensure .env is loaded
-from app.core.config import NasNotConfiguredError, env_str, get_settings
+from app.core.config import NasNotConfiguredError, cors_origins, env_str, get_settings
 from app.core.logs import configure_logging
 from app.core.nas_http import NasRequestError
 from app.core.version import APP_VERSION, VERSION_INFO
@@ -51,7 +51,7 @@ app = FastAPI(
 # Anything but "development" counts as production, so that a typo is on the safe side
 is_development = env_str("ENVIRONMENT", "production").strip().lower() == "development"
 
-allowed_origins = [origin.strip() for origin in env_str("CORS_ORIGINS", "").split(",") if origin.strip()]
+allowed_origins = cors_origins()
 
 allow_origin_regex = None
 if is_development:
@@ -85,7 +85,7 @@ app.add_middleware(
 def nas_request_error(_: Request, exc: NasRequestError) -> JSONResponse:
     """The NAS couldn't be reached. The text of the exception is written for the user."""
     return JSONResponse(
-        status_code=502, content={"detail": {"error": "nas_unavailable", "message": str(exc)}}
+        status_code=504 if exc.maybe_done else 502, content={"detail": {"error": "nas_unavailable", "message": str(exc)}}
     )
 
 

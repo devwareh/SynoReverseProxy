@@ -20,16 +20,6 @@ const api = axios.create({
   withCredentials: true, // Include cookies in requests
 });
 
-// Request interceptor
-api.interceptors.request.use(
-  (config) => {
-    return config;
-  },
-  (error) => {
-    return Promise.reject(error);
-  }
-);
-
 // Response interceptor for error handling
 api.interceptors.response.use(
   (response) => response,

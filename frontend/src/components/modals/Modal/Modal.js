@@ -43,14 +43,15 @@ const Modal = ({
     if (isOpen) {
       const previousFocus = document.activeElement;
 
-      // Start in the first field when there is one, otherwise on the first control
+      // Start in the first field, or on the first button if there is no field. The
+      // close button comes last, so that Enter doesn't close what was just opened.
       const timer = setTimeout(() => {
-        if (modalRef.current) {
-          const target =
-            modalRef.current.querySelector("input, select, textarea") ||
-            modalRef.current.querySelector('button, [href], [tabindex]:not([tabindex="-1"])');
-          target?.focus();
-        }
+        const modal = modalRef.current;
+        if (!modal || modal.contains(document.activeElement)) return;
+        const first = [".modal-body", ".modal-footer", ".modal-header"]
+          .map((part) => modal.querySelector(part)?.querySelector(FOCUSABLE))
+          .find(Boolean);
+        first?.focus();
       }, 100);
 
       // Prevent body scroll

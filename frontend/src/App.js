@@ -72,6 +72,11 @@ function App() {
   // Counts how often a rule was loaded into the form. The form keeps some text of
   // its own, so it has to start afresh each time.
   const [formSession, setFormSession] = useState(0);
+  const formSessionRef = useRef(0);
+  const startFormSession = useCallback(() => {
+    formSessionRef.current += 1;
+    setFormSession(formSessionRef.current);
+  }, []);
   const [submitting, setSubmitting] = useState(false);
   const submittingRef = useRef(false);
   const importInputRef = useRef(null);
@@ -83,6 +88,16 @@ function App() {
   const [confirmDialog, setConfirmDialog] = useState(null);
   const [showChangePassword, setShowChangePassword] = useState(false);
   const { showAclManager, aclVersion, openAclManager, closeAclManager } = useAclManager();
+
+  // Stays on screen until the user has logged out, for example by changing the password
+  const defaultLoginNoticeRef = useRef(null);
+
+  const resetForm = useCallback(() => {
+    setFields(DEFAULT_RULE_FIELDS);
+    setEditingRule(null);
+    setShowForm(false);
+    startFormSession();
+  }, [startFormSession]);
 
   // Prevents duplicate probe calls while one is already in-flight
   const authProbeInProgress = useRef(false);
@@ -195,19 +210,25 @@ function App() {
     });
   }, [rules]);
 
-  // Leave nothing of one user's work on screen for the next one
+  // A login can run out while a form is half filled. Keep the form for the same user,
+  // but leave nothing of one user's work on screen for another one.
+  const lastUserRef = useRef(null);
   useEffect(() => {
-    if (isAuthenticated) return;
-    setFields(DEFAULT_RULE_FIELDS);
-    setEditingRule(null);
-    setShowForm(false);
-    setSearchTerm("");
+    if (isAuthenticated) {
+      if (lastUserRef.current !== null && lastUserRef.current !== user) {
+        resetForm();
+        setSearchTerm("");
+      }
+      lastUserRef.current = user;
+      return;
+    }
+    removeNotification(defaultLoginNoticeRef.current);
     setConfirmDialog(null);
     setShowChangePassword(false);
     setShowFirstLogin(false);
     setOtpCode("");
     setIsReauth(false);
-  }, [isAuthenticated]);
+  }, [isAuthenticated, user, resetForm, removeNotification]);
 
   // Handlers
   const handleFirstLogin = async () => {
@@ -229,18 +250,12 @@ function App() {
     }
   };
 
-  const resetForm = useCallback(() => {
-    setFields(DEFAULT_RULE_FIELDS);
-    setEditingRule(null);
-    setShowForm(false);
-  }, []);
-
   const openNewForm = useCallback(() => {
     setFields(DEFAULT_RULE_FIELDS);
     setEditingRule(null);
-    setFormSession((n) => n + 1);
+    startFormSession();
     setShowForm(true);
-  }, []);
+  }, [startFormSession]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -257,7 +272,11 @@ function App() {
   };
 
   const submitRule = async (payload) => {
+    const session = formSessionRef.current;
     const validation = await validateRule(payload, editingRule?.id);
+    // The check asks the NAS. Meanwhile the form may have been cancelled, or another
+    // rule loaded into it.
+    if (session !== formSessionRef.current) return;
     if (!validation.valid) {
       const errorMessages = [
         ...(validation.errors || []),
@@ -286,11 +305,11 @@ function App() {
     const result = await getRuleById(ruleId);
     if (result.success && result.data) {
       setFields(ruleToFields(result.data));
-      setFormSession((n) => n + 1);
+      startFormSession();
       setEditingRule({ id: ruleId });
       setShowForm(true);
     }
-  }, [getRuleById]);
+  }, [getRuleById, startFormSession]);
 
   const handleDelete = useCallback((ruleId, description) => {
     setConfirmDialog({
@@ -397,12 +416,12 @@ function App() {
     const result = await getRuleById(ruleId);
     if (result.success && result.data) {
       setFields(ruleToCopyFields(result.data));
-      setFormSession((n) => n + 1);
+      startFormSession();
       setEditingRule(null);
       setShowForm(true);
       showNotification("Rule duplicated! Please review and save.", "success");
     }
-  }, [getRuleById, showNotification]);
+  }, [getRuleById, showNotification, startFormSession]);
 
   const handleExport = async () => {
     const result = await exportRules();
@@ -506,6 +525,7 @@ function App() {
   // Keyboard shortcuts
   useKeyboardShortcuts({
     'ctrl+k': (e) => {
+      if (isAnyModalOpen()) return;
       e.preventDefault();
       // Focus search input
       const searchInput = document.querySelector('.search-input');
@@ -517,20 +537,27 @@ function App() {
       e.preventDefault();
       openNewForm();
     },
-    'Escape': () => {
+    'Escape': (e) => {
+      if (e.target?.matches?.('.search-input')) return;
       // An open modal closes itself; the form behind it must stay
       if (showForm && !isAnyModalOpen()) resetForm();
     },
   }, [showForm, isAuthenticated]);
 
 
+  const handleLogout = () => {
+    resetForm();
+    setSearchTerm("");
+    logout();
+  };
+
   // Handle logout event from API interceptor
   useEffect(() => {
-    const handleLogout = () => {
+    const handleExpired = () => {
       logout();
     };
-    window.addEventListener('auth:logout', handleLogout);
-    return () => window.removeEventListener('auth:logout', handleLogout);
+    window.addEventListener('auth:logout', handleExpired);
+    return () => window.removeEventListener('auth:logout', handleExpired);
   }, [logout]);
 
   // Show login if not authenticated
@@ -557,13 +584,13 @@ function App() {
       <>
         <SkipLink />
         <Login
-          onDefaultLogin={() =>
-            showNotification(
+          onDefaultLogin={() => {
+            defaultLoginNoticeRef.current = showNotification(
               "This app still uses the login admin / admin, which anyone can guess. Please change the password now.",
               "error",
               0
-            )
-          }
+            );
+          }}
         />
       </>
     );
@@ -582,7 +609,7 @@ function App() {
                 <Button variant="quiet" onClick={() => setShowChangePassword(true)}>
                   Change password
                 </Button>
-                <Button variant="quiet" onClick={logout}>
+                <Button variant="quiet" onClick={handleLogout}>
                   Log out
                 </Button>
               </>

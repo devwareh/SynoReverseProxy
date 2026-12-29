@@ -99,6 +99,11 @@ def load_web_auth() -> Dict[str, Any]:
     return data
 
 
+# Recorded for a login that was chosen in the setup wizard. Whatever APP_USERNAME and
+# APP_PASSWORD are set to later is a change, so it takes effect.
+NO_ENV_LOGIN = {"username": "", "password_hash": ""}
+
+
 def save_web_auth(username: str, password_hash: str, env_login: Optional[Dict[str, str]] = None):
     """Save web authentication credentials to file.
 
@@ -125,39 +130,55 @@ def sync_web_auth_from_env(username: str, password: str) -> None:
     A password changed in the web UI must survive a restart, so the environment
     only wins when it differs from the environment login that was applied last.
     """
-    with _auth_file_lock:
-        try:
-            stored = load_web_auth()
-        except WebAuthFileError:
-            _logger.warning("Replacing the damaged web login file with APP_USERNAME and APP_PASSWORD.")
-            stored = {}
+    try:
+        with _auth_file_lock:
+            _apply_env_login(username, password)
+    except OSError as exc:
+        # A saved login keeps working, so don't stop the app from starting
+        _logger.error("The web login can't be saved in the config folder: %s", exc.strerror)
 
-        applied = stored.get("env_login") or {}
-        if applied:
-            unchanged = (
-                applied.get("username") == username
-                and verify_password(password, applied.get("password_hash", ""))
-            )
-            if unchanged:
-                return
 
-        if stored and not applied:
-            # Written by version 1.6.2 or older, which didn't record the environment login.
-            if stored["username"] != username or not verify_password(password, stored["password_hash"]):
-                _logger.warning(
-                    "APP_USERNAME or APP_PASSWORD differs from the saved web login. The saved login "
-                    "stays in use, because it may have been changed in the web UI. From now on, "
-                    "changing APP_PASSWORD changes the login."
-                )
-            env_login = {"username": username, "password_hash": hash_password(password)}
-            save_web_auth(stored["username"], stored["password_hash"], env_login)
+def _apply_env_login(username: str, password: str) -> None:
+    is_old_default = (username, password) == ("admin", "admin")
+    try:
+        stored = load_web_auth()
+    except WebAuthFileError as exc:
+        # Unreadable can be over in a moment, and the password in there may be newer
+        if str(exc) == "unreadable" or is_old_default:
+            return
+        _logger.warning("Replacing the damaged web login file with APP_USERNAME and APP_PASSWORD.")
+        stored = {}
+
+    applied = stored.get("env_login") or {}
+    if applied:
+        unchanged = (
+            applied.get("username") == username
+            and verify_password(password, applied.get("password_hash", ""))
+        )
+        if unchanged:
             return
 
-        password_hash = hash_password(password)
-        save_web_auth(username, password_hash, {"username": username, "password_hash": password_hash})
-        if applied:
-            delete_all_sessions()
-            _logger.warning("The web login was changed to the new APP_USERNAME and APP_PASSWORD.")
+    if stored and not applied:
+        # Written by version 1.6.2 or older, which didn't record the environment login.
+        if stored["username"] != username or not verify_password(password, stored["password_hash"]):
+            _logger.warning(
+                "APP_USERNAME or APP_PASSWORD differs from the saved web login. The saved login "
+                "stays in use, because it may have been changed in the web UI. From now on, "
+                "changing APP_PASSWORD changes the login."
+            )
+        env_login = {"username": username, "password_hash": hash_password(password)}
+        save_web_auth(stored["username"], stored["password_hash"], env_login)
+        return
+    if stored and is_old_default:
+        # What the compose file of 1.6.2 sets when nobody chose anything
+        _logger.warning("APP_USERNAME and APP_PASSWORD are admin/admin. The saved login stays in use.")
+        return
+
+    password_hash = hash_password(password)
+    save_web_auth(username, password_hash, {"username": username, "password_hash": password_hash})
+    delete_all_sessions()
+    if applied:
+        _logger.warning("The web login was changed to the new APP_USERNAME and APP_PASSWORD.")
 
 
 def uses_default_login() -> bool:
@@ -237,20 +258,12 @@ def save_web_sessions():
         _logger.error("Failed to save web sessions", exc_info=True)
 
 
-def _drop_expired_sessions() -> bool:
+def _drop_expired_sessions() -> None:
     """Remove expired sessions from memory. The caller holds the lock."""
     now = time.time()
     expired = [sid for sid, info in _sessions.items() if info.get('expires_at', 0) <= now]
     for session_id in expired:
         del _sessions[session_id]
-    return bool(expired)
-
-
-def cleanup_expired_sessions():
-    """Remove expired sessions from memory and disk."""
-    with _sessions_lock:
-        if _drop_expired_sessions():
-            save_web_sessions()
 
 
 def delete_all_sessions():
@@ -283,11 +296,6 @@ def create_session(username: str, remember_me: bool = False) -> str:
     return session_id
 
 
-def validate_session(session_id: str) -> bool:
-    """Validate if a session exists and is not expired."""
-    return get_session_username(session_id) is not None
-
-
 def get_session_username(session_id: str) -> Optional[str]:
     """Get the username of a session, or None if it doesn't exist or has expired."""
     if not session_id:
@@ -310,7 +318,7 @@ def delete_session(session_id: str):
             save_web_sessions()
 
 
-def check_rate_limit(identifier: str) -> bool:
+def check_rate_limit(identifier: str, allowance: int = 1) -> bool:
     """Take one of the allowed attempts for ``identifier``.
 
     Checking and counting happen in one step, before the password is verified.
@@ -320,6 +328,7 @@ def check_rate_limit(identifier: str) -> bool:
 
     Args:
         identifier: IP address or username to check
+        allowance: How many times APP_RATE_LIMIT_MAX_ATTEMPTS to allow
 
     Returns:
         True if within rate limit, False if exceeded
@@ -335,10 +344,10 @@ def check_rate_limit(identifier: str) -> bool:
     with _failed_attempts_lock:
         if len(_failed_attempts) >= _MAX_TRACKED_IDENTIFIERS:
             # The key contains a username the caller picked, so forget what has aged out
-            for key in [k for k, times in _failed_attempts.items() if times[-1] <= window_start]:
+            for key in [k for k, times in _failed_attempts.items() if not times or times[-1] <= window_start]:
                 del _failed_attempts[key]
         recent = [t for t in _failed_attempts.get(identifier, []) if t > window_start]
-        if len(recent) >= settings.app_rate_limit_max_attempts:
+        if len(recent) >= settings.app_rate_limit_max_attempts * allowance:
             _failed_attempts[identifier] = recent
             return False
         recent.append(now)

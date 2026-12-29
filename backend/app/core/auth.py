@@ -11,6 +11,7 @@ from app.utils.encryption import save_session
 
 _logger = logging.getLogger(__name__)
 _ssl_warned = False
+_refused_settings_otp: Optional[str] = None
 
 DEFAULT_DEVICE_NAME = "SynoReverseProxy"
 
@@ -48,7 +49,7 @@ def get_new_session(
     settings = get_settings()
     settings.require_nas()
     global _ssl_warned
-    if not settings.synology_ssl_verify and not _ssl_warned:
+    if settings.synology_nas_url.startswith("https") and not settings.synology_ssl_verify and not _ssl_warned:
         _ssl_warned = True
         _logger.warning(
             "SSL certificate verification disabled (SYNOLOGY_SSL_VERIFY=false). "
@@ -84,7 +85,13 @@ def get_new_session(
         # after ~30 s so a value stored in .env will be stale on every restart after
         # the first.  Log a warning so the operator knows to remove it once the device
         # token has been established.
-        effective_otp = otp_code if otp_code is not None else settings.synology_otp_code
+        # A code from the settings is only tried once: each refusal counts towards DSM
+        # blocking this app's address.
+        global _refused_settings_otp
+        settings_otp = settings.synology_otp_code
+        if settings_otp == _refused_settings_otp:
+            settings_otp = None
+        effective_otp = otp_code if otp_code is not None else settings_otp
         if effective_otp and otp_code is None:
             _logger.warning(
                 "Using SYNOLOGY_OTP_CODE from settings for authentication. "
@@ -103,6 +110,8 @@ def get_new_session(
         error = result.get('error')
         code = error.get('code') if isinstance(error, dict) else None
         _logger.warning("The NAS refused the login (DSM error %s)", code)
+        if otp_code is None and login.get("otp_code"):
+            _refused_settings_otp = login["otp_code"]
         raise SynologyAuthError(error_code=code, raw_response=result)
 
     data = result["data"]
@@ -155,6 +164,6 @@ def is_session_valid(sid: Optional[str], synotoken: Optional[str] = None) -> boo
 
     result = nas_request(
         requests.Session(), "get", f"{settings.synology_nas_url}/webapi/entry.cgi",
-        params=params, verify=settings.synology_ssl_verify, timeout=(5, 10),
+        params=params, verify=settings.synology_ssl_verify,
     )
     return bool(result.get('success', False))

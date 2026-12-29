@@ -4,7 +4,7 @@ const MODIFIERS = ['ctrl', 'cmd', 'meta', 'shift', 'alt'];
 
 function isTyping(target) {
   if (!target || typeof target.closest !== 'function') return false;
-  return Boolean(target.closest('input, textarea, select, [contenteditable="true"]'));
+  return Boolean(target.closest('input:not([type="checkbox"]):not([type="radio"]), textarea, select, [contenteditable="true"]'));
 }
 
 /**

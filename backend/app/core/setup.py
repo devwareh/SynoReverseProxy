@@ -2,7 +2,15 @@
 import os
 from typing import Any, Dict, Optional
 
-from app.core.web_auth import _auth_file_lock, hash_password, load_web_auth, password_problem, save_web_auth
+from app.core.web_auth import (
+    NO_ENV_LOGIN,
+    _auth_file_lock,
+    delete_all_sessions,
+    hash_password,
+    load_web_auth,
+    password_problem,
+    save_web_auth,
+)
 
 
 def is_setup_required() -> Dict[str, Any]:
@@ -72,5 +80,7 @@ def complete_setup(username: Optional[str], password: str) -> bool:
         if problem:
             raise ValueError(f"Password {problem}")
 
-        save_web_auth(final_username, hash_password(password))
+        save_web_auth(final_username, hash_password(password), NO_ENV_LOGIN)
+        # Setup also runs after a password reset, which must end every old session
+        delete_all_sessions()
         return True

@@ -333,7 +333,7 @@ def test_csrf_protection():
             headers={"Content-Type": "application/json"}
         )
         set_cookie = response.headers.get("Set-Cookie", "")
-        if "SameSite" in set_cookie:
+        if "samesite" in set_cookie.lower():
             print_pass("SameSite cookie attribute is set")
         else:
             print_warn("SameSite cookie attribute not found - CSRF protection may be weak")
@@ -402,10 +402,10 @@ def main():
     test_login_security()
     test_session_management()
     test_password_security()
-    test_rate_limiting()
     test_information_disclosure()
     test_csrf_protection()
     test_input_validation()
+    test_rate_limiting()  # Last, because it locks the login
     
     print(f"\n{Colors.BLUE}{'='*60}{Colors.RESET}")
     print(f"{Colors.BLUE}Security Testing Complete{Colors.RESET}")

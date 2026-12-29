@@ -51,7 +51,7 @@ Manage your proxies without lifting your hands from the keyboard:
 - `Esc`: Close the window on top
 
 ### ⏸️ Turn Rules Off
-DSM can only delete a rule. The power button on a rule turns it off instead: visitors are refused until you turn it on again. The rule keeps its settings and its certificate. To do this, the app creates an access control profile named "SynoReverseProxy Off" on your NAS, which refuses every address, and remembers the profile the rule had before in `data/disabled_rules.json`.
+DSM can only delete a rule. The power button on a rule turns it off instead: visitors are refused until you turn it on again. The rule keeps its settings and its certificate. (While a rule is off, DSM may be unable to renew a Let's Encrypt certificate for its name, because the check comes from outside.) To do this, the app creates an access control profile named "SynoReverseProxy Off" on your NAS, which refuses every address, and remembers the profile the rule had before in `data/disabled_rules.json`.
 
 ![Dashboard](docs/assets/screenshots/dashboard.png)
 
@@ -279,7 +279,7 @@ After setup, you can log in with your admin credentials.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `APP_USERNAME` | - | Pre-set web UI username (skips first-run wizard) |
+| `APP_USERNAME` | - | Pre-set web UI username. The first-run wizard then only asks for the password |
 | `APP_PASSWORD` | - | Pre-set web UI password (skips first-run wizard). Changing it here also changes the login |
 | `APP_DISABLE_AUTH` | `false` | No web login at all. Only use this when something else keeps strangers out |
 | `APP_SESSION_EXPIRY_SECS` | `3600` | Web session lifetime in seconds (1 hour) |
@@ -293,7 +293,7 @@ After setup, you can log in with your admin credentials.
 | `APP_RATE_LIMIT_ENABLED` | `true` | Enable login rate limiting |
 | `APP_RATE_LIMIT_MAX_ATTEMPTS` | `5` | Max failed login attempts before lockout |
 | `APP_RATE_LIMIT_WINDOW` | `300` | Rate-limit window in seconds (5 minutes) |
-| `CORS_ORIGINS` | - | Other websites that may use the API with your login (comma-separated URLs) |
+| `CORS_ORIGINS` | - | Other websites that may use the API with your login (comma-separated URLs). With `APP_DISABLE_AUTH`, also the address of this app if it has a public name |
 | `ENVIRONMENT` | `production` | `development` lets development servers on private addresses use the API |
 | `FORWARDED_ALLOW_IPS` | Docker's addresses | Who may tell the backend the visitor's address. Never use `*` |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
@@ -429,7 +429,9 @@ The file refers to access control profiles by their ID, but doesn't contain the 
 
 ### Password recovery
 
-If you forget your web UI password, and `APP_PASSWORD` isn't set (then that is your password):
+If you forget your web UI password, set a new one with `APP_PASSWORD` and restart the app. The login changes whenever that value changes.
+
+Without `APP_PASSWORD`, delete the saved login. The app then shows the setup page again:
 
 **For Docker deployments:**
 
@@ -471,7 +473,7 @@ rm config/.web_auth.json           # Docker / fresh clone before start.sh has ev
 >
 > Valid values: `dev` (local uvicorn layout under `backend/`) · `docker` (root layout)
 
-After removing the file, access the web UI and you'll see the setup wizard again where you can create a new password.
+After removing the file, access the web UI and you'll see the setup wizard again where you can create a new password. Everyone who was logged in has to log in again.
 
 **Troubleshooting:**
 

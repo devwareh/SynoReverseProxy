@@ -1,4 +1,5 @@
 """API dependencies for dependency injection."""
+import ipaddress
 from typing import Any, Dict, Optional
 from urllib.parse import urlsplit
 
@@ -6,11 +7,11 @@ from fastapi import Cookie, Depends, HTTPException, Request
 
 from app.core import nas_session
 from app.core.auth import SynologyAuthError, get_new_session, is_session_valid
-from app.core.config import NasNotConfiguredError, get_settings
+from app.core.config import NasNotConfiguredError, cors_origins, get_settings
 from app.core.nas_errors import LOGIN_ERRORS
 from app.core.nas_http import NasRequestError
 from app.core.synology import SynoReverseProxyManager
-from app.core.web_auth import get_session_username, validate_session
+from app.core.web_auth import get_session_username
 from app.utils.encryption import load_session
 
 # Cookie name for web session
@@ -20,16 +21,36 @@ SESSION_COOKIE_NAME = "web_session_id"
 NO_LOGIN_USERNAME = "local"
 
 
-def _reject_foreign_origin(request: Optional[Request]) -> None:
+def _is_local_name(host: str) -> bool:
+    """A name that nobody can register on the internet, or an IP address."""
+    if "." not in host or host.endswith((".local", ".lan", ".home.arpa", ".internal")):
+        return True
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        return False
+
+
+def _reject_foreign_site(request: Request) -> None:
     """With the login switched off, only accept requests that this app's own page sends.
 
-    Normally the session cookie does that. Without it, any website open in the
-    user's browser could send commands to the app.
+    Normally the session cookie does that. Without it, any website open in the user's
+    browser could send commands to the app. The website could also point its own name
+    to the address of the app, so the name has to be one that the user has listed.
     """
-    origin = request.headers.get("origin") if request else None
-    if not origin:
-        return
-    if urlsplit(origin).hostname != request.url.hostname:
+    host = (request.url.hostname or "").lower()
+    listed = {urlsplit(origin).hostname for origin in cors_origins()}
+    if not _is_local_name(host) and host not in listed:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "error": "unknown_host",
+                "message": f"Without a login, this app has to know its own address. Add https://{host} to CORS_ORIGINS.",
+            }
+        )
+    origin = request.headers.get("origin")
+    if origin and urlsplit(origin).hostname != host and urlsplit(origin).hostname not in listed:
         raise HTTPException(
             status_code=403,
             detail={"error": "foreign_origin", "message": "This request came from another website."}
@@ -37,8 +58,8 @@ def _reject_foreign_origin(request: Optional[Request]) -> None:
 
 
 def get_current_user(
+    request: Request,
     session_id: Optional[str] = Cookie(None, alias=SESSION_COOKIE_NAME),
-    request: Request = None,
 ) -> str:
     """
     Get current authenticated user from session cookie.
@@ -46,10 +67,10 @@ def get_current_user(
     Raises HTTPException(401) if not authenticated.
     """
     if get_settings().app_auth_disabled:
-        _reject_foreign_origin(request)
+        _reject_foreign_site(request)
         return NO_LOGIN_USERNAME
 
-    username = get_session_username(session_id) if session_id and validate_session(session_id) else None
+    username = get_session_username(session_id)
     if not username:
         raise HTTPException(
             status_code=401,

@@ -35,7 +35,7 @@ const Setup = ({ onComplete }) => {
                 if (!data.needs_username) {
                     setSetupData(prev => ({ ...prev, username: data.default_username }));
                 }
-            } catch (err) {
+            } catch {
                 setError('Failed to check setup status');
             }
         };
@@ -83,6 +83,11 @@ const Setup = ({ onComplete }) => {
             // Setup complete, trigger callback
             onComplete();
         } catch (err) {
+            if (err.response?.data?.detail?.error === 'Setup not required') {
+                // Finished in another tab, or by a request whose answer got lost
+                onComplete();
+                return;
+            }
             const errorMessage = err.response?.data?.detail?.message ||
                 err.response?.data?.message ||
                 err.message ||
