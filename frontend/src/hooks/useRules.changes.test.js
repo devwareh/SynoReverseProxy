@@ -121,6 +121,13 @@ test("a reload doesn't bring back what was reported before it", async () => {
   expect(statuses(hook)).toEqual(["failed"]);
 });
 
+test("a page opened in the middle of an import keeps what is done, to count it at the end", async () => {
+  const group = { id: "g1", label: "2 imported rules", size: 2 };
+  changesAPI.getAll.mockResolvedValue(line([change("c1", "create", "done", { group }), change("c2", "create", "saving", { group })]));
+  const hook = await start();
+  expect(statuses(hook)).toEqual(["done", "saving"]);
+});
+
 test("an answer that was overtaken can't bring an old line back", async () => {
   const hook = await start();
   let finishOld;

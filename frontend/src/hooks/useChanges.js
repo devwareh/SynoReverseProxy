@@ -12,6 +12,12 @@ const POLL_HIDDEN_MS = 30000;
 const SHOW_DONE_MS = 5000;
 const FADE_MS = 450;
 
+/** The groups that aren't finished. Their changes were made with one click, so they are reported and leave together. */
+const getBusyGroups = (changes) =>
+  new Set(changes.filter((change) => change.group && isUnfinished(change.status)).map((change) => change.group.id));
+
+const isReportable = (change, busyGroups) => change.status === "done" && !busyGroups.has(change.group?.id);
+
 const EMPTY = { changes: [], hold: null, estimate: null, revision: null };
 
 /**
@@ -44,7 +50,8 @@ export default function useChanges({ enabled, onSaved }) {
     const before = revisionRef.current;
     revisionRef.current = next.revision;
     if (before === null) {
-      const old = next.changes.filter((change) => change.status === "done").map((change) => change.id);
+      const busyGroups = getBusyGroups(next.changes);
+      const old = next.changes.filter((change) => isReportable(change, busyGroups)).map((change) => change.id);
       if (old.length > 0) setGone((prev) => new Set([...prev, ...old]));
     }
     setLine(next);
@@ -139,10 +146,9 @@ export default function useChanges({ enabled, onSaved }) {
   }, [enabled, refresh]);
 
   // -- finished changes leave the screen ------------------------------------
-  // Changes made with one click are reported together, so they leave together
-  const busyGroups = new Set(line.changes.filter((change) => isUnfinished(change.status)).map((change) => change.group?.id));
+  const busyGroups = getBusyGroups(line.changes);
   const shownDone = line.changes
-    .filter((change) => change.status === "done" && !gone.has(change.id) && !(change.group && busyGroups.has(change.group.id)))
+    .filter((change) => isReportable(change, busyGroups) && !gone.has(change.id))
     .map((change) => change.id)
     .join(" ");
   const timersRef = useRef(new Map());
