@@ -14,9 +14,10 @@ import time
 import uuid
 from dataclasses import dataclass, field, fields
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from app.core import nas_session
+from app.core.rule_match import address_key
 from app.utils.files import write_private_file
 
 _logger = logging.getLogger(__name__)
@@ -48,6 +49,11 @@ def _is_about_the_same(change: "Change", other: "Change") -> bool:
     """Whether the newer one of these makes the older one pointless."""
     topic = _TOPIC.get(change.kind)
     return topic is not None and topic == _TOPIC.get(other.kind) and set(change.ids) == set(other.ids)
+
+
+def _address(change: "Change") -> Tuple[str, str]:
+    rule = change.payload.get("rule") or {}
+    return address_key(rule.get("frontend_fqdn"), rule.get("frontend_port"))
 
 
 class LineError(Exception):
@@ -207,6 +213,7 @@ class SaveLine:
     def _join(self, new: Change) -> Change:
         """Add one change, and sort out the older ones that it makes pointless."""
         topic, ids = _TOPIC.get(new.kind), set(new.ids)
+        waits = None
         for old in list(self._changes):
             if old.awaited or new.awaited or old.status not in (WAITING, FAILED):
                 continue
@@ -222,10 +229,17 @@ class SaveLine:
                 if old.status == FAILED:
                     self._changes.remove(old)  # Trying it again would undo the new one
                 else:
-                    old.kind, old.label, old.payload, old.group = new.kind, new.label, new.payload, new.group
-                    return old
+                    waits = old
+        # Another address may only be free after what waits in between. Then the new edit goes last.
+        if waits and (_address(waits) == _address(new) or self._is_last(waits)):
+            waits.kind, waits.label, waits.payload, waits.group = new.kind, new.label, new.payload, new.group
+            return waits
         self._changes.append(new)
         return new
+
+    def _is_last(self, change: Change) -> bool:
+        """Whether nothing else waits behind this one."""
+        return change is [c for c in self._changes if not c.is_finished][-1]
 
     def _drop_old(self) -> None:
         busy_groups = {c.group["id"] for c in self._changes if c.group and not c.is_finished}

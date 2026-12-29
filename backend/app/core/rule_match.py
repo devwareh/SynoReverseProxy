@@ -9,16 +9,16 @@ NUMERIC_DEFAULTS = {
 }
 
 
-def _address(fqdn: Any, port: Any) -> Tuple[str, str]:
+def address_key(fqdn: Any, port: Any) -> Tuple[str, str]:
     """What makes a rule unique. Hostnames don't distinguish upper and lower case."""
     return str(fqdn or "").strip().lower(), str(port)
 
 
 def rules_at(rules: Iterable[Dict[str, Any]], fqdn: Any, port: Any) -> List[Dict[str, Any]]:
     """The ones of these rules that people open at this address."""
-    wanted = _address(fqdn, port)
+    wanted = address_key(fqdn, port)
     frontends = ((rule, rule.get("frontend") or {}) for rule in rules)
-    return [rule for rule, frontend in frontends if _address(frontend.get("fqdn"), frontend.get("port")) == wanted]
+    return [rule for rule, frontend in frontends if address_key(frontend.get("fqdn"), frontend.get("port")) == wanted]
 
 
 def _comparable(rule: Dict[str, Any]) -> Tuple:

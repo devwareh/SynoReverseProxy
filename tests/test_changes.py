@@ -162,6 +162,32 @@ def test_a_second_edit_replaces_the_one_that_waits(connected, nas, gate):
     assert len(gate.started) == 2
 
 
+def test_an_edit_to_another_address_waits_until_the_address_is_free(connected, nas, gate):
+    busy, moving, leaving = [nas.add_rule(fqdn=f"{n}.example.com") for n in ("busy", "a", "b")]
+    _add(connected, "update", busy, rule=_rule("busy.example.com"))
+    gate.wait_for(1)
+    _add(connected, "update", moving, rule=_rule("a.example.com", backend_port=1))
+    _add(connected, "delete", leaving)
+    _add(connected, "update", moving, rule=_rule("b.example.com"))
+    kinds = [change["kind"] for change in _add(connected, "update", moving, rule=_rule("B.example.com", backend_port=2))["changes"]]
+    assert kinds == ["update", "update", "delete", "update"], "Not ahead of the delete, and no third one"
+    # Back again: this one has to come last too, not in place of the first
+    _add(connected, "update", moving, rule=_rule("a.example.com", backend_port=3))
+    gate.let_through(10)
+    _all_finished(connected)
+    assert nas.rules[moving]["frontend"]["fqdn"] == "a.example.com"
+    assert nas.rules[moving]["backend"]["port"] == 3
+
+
+def test_a_corrected_address_replaces_the_wrong_one(connected, nas, gate):
+    busy, rule_id = nas.add_rule(fqdn="busy.example.com"), nas.add_rule()
+    _add(connected, "update", busy, rule=_rule("busy.example.com"))
+    gate.wait_for(1)
+    _add(connected, "update", rule_id, rule=_rule("tpyo.example.com"))
+    changes = _add(connected, "update", rule_id, rule=_rule("typo.example.com"))["changes"]
+    assert [c["payload"]["rule"]["frontend_fqdn"] for c in changes] == ["busy.example.com", "typo.example.com"]
+
+
 def test_an_edit_during_the_save_waits_behind_it(connected, nas, gate):
     rule_id = nas.add_rule()
     _add(connected, "update", rule_id, rule=_rule("a.example.com", backend_port=1))
