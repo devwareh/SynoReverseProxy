@@ -25,7 +25,7 @@ const Badge = ({
 
 Badge.propTypes = {
   children: PropTypes.node.isRequired,
-  variant: PropTypes.oneOf(["default", "http", "https", "hsts", "success", "error", "warning"]),
+  variant: PropTypes.oneOf(["default", "success", "error"]),
   size: PropTypes.oneOf(["small", "medium", "large"]),
   icon: PropTypes.node,
   className: PropTypes.string,
