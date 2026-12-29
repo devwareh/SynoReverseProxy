@@ -1,12 +1,13 @@
 """API routes for ACL (Access Control List) profile CRUD."""
-import logging
-from fastapi import APIRouter, HTTPException, Depends
-from app.api.dependencies import get_mgr, get_current_user
+from fastapi import APIRouter, Depends, HTTPException
+
+from app.api.dependencies import get_current_user, get_mgr
+from app.api.results import require_success
+from app.core import rule_switch
 from app.core.synology import SynoReverseProxyManager
 from app.models.schemas import AclProfile
 from app.utils.validators import is_valid_uuid
 
-logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/acl", tags=["acl"])
 
 
@@ -15,19 +16,32 @@ def _validate_uuid(uuid: str) -> None:
         raise HTTPException(status_code=422, detail="Invalid UUID format")
 
 
+def _protect_off_profile(mgr: SynoReverseProxyManager, uuid: str) -> None:
+    """Refuse to change the profile that keeps rules turned off.
+
+    Without it, the rules that are off could be reached by everyone again.
+    """
+    try:
+        count = rule_switch.count_off_rules(mgr, uuid)
+    except rule_switch.SwitchError as exc:
+        raise HTTPException(status_code=502, detail={"error": "nas_error", "message": str(exc)})
+    if count:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "error": "profile_in_use",
+                "message": f"This profile keeps {count} rule(s) turned off. Turn them on first.",
+            }
+        )
+
+
 @router.get("")
 def list_acl_profiles(
     mgr: SynoReverseProxyManager = Depends(get_mgr),
     _: str = Depends(get_current_user),
 ):
     """List all ACL profiles."""
-    try:
-        return mgr.list_acl_profiles()
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error("Failed to list ACL profiles: %s", e, exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to list ACL profiles")
+    return require_success(mgr.list_acl_profiles(), "list the access control profiles", status_code=502)
 
 
 @router.post("")
@@ -37,18 +51,8 @@ def create_acl_profile(
     _: str = Depends(get_current_user),
 ):
     """Create a new ACL profile."""
-    try:
-        rules = [r.model_dump() for r in profile.rules]
-        result = mgr.create_acl_profile(profile.name, rules)
-        if not result.get("success"):
-            logger.warning("NAS rejected ACL profile create: %s", result)
-            raise HTTPException(status_code=400, detail="Failed to create ACL profile")
-        return result
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error("Failed to create ACL profile: %s", e, exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to create ACL profile")
+    rules = [r.model_dump() for r in profile.rules]
+    return require_success(mgr.create_acl_profile(profile.name, rules), "create the access control profile")
 
 
 @router.put("/{uuid}")
@@ -60,24 +64,9 @@ def update_acl_profile(
 ):
     """Update an existing ACL profile."""
     _validate_uuid(uuid)
-    try:
-        rules = [r.model_dump() for r in profile.rules]
-        result = mgr.update_acl_profile(uuid, profile.name, rules)
-        if not result.get("success"):
-            error_code = result.get("error", {}).get("code")
-            logger.warning(
-                "NAS rejected ACL profile update: error_code=%s",
-                error_code,
-            )
-            status = 404 if error_code == 404 else 400
-            detail = "ACL profile not found" if status == 404 else "Failed to update ACL profile"
-            raise HTTPException(status_code=status, detail=detail)
-        return result
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error("Failed to update ACL profile (uuid=%s): %s", uuid, e, exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to update ACL profile")
+    _protect_off_profile(mgr, uuid)
+    rules = [r.model_dump() for r in profile.rules]
+    return require_success(mgr.update_acl_profile(uuid, profile.name, rules), "change the access control profile")
 
 
 @router.delete("/{uuid}")
@@ -93,18 +82,5 @@ def delete_acl_profile(
     separate bulk-delete endpoint if batch operations are needed later.
     """
     _validate_uuid(uuid)
-    try:
-        result = mgr.delete_acl_profiles([uuid])
-        if not result.get("success"):
-            error_code = result.get("error", {}).get("code")
-            logger.warning(
-                "NAS rejected ACL profile delete: error_code=%s",
-                error_code,
-            )
-            raise HTTPException(status_code=400, detail="Failed to delete ACL profile")
-        return result
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error("Failed to delete ACL profile: %s", e, exc_info=True)
-        raise HTTPException(status_code=500, detail="Failed to delete ACL profile")
+    _protect_off_profile(mgr, uuid)
+    return require_success(mgr.delete_acl_profiles([uuid]), "delete the access control profile")
