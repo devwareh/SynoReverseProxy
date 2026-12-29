@@ -415,6 +415,25 @@ def test_a_nas_login_that_ends_keeps_the_changes(connected, nas, gate):
     assert len(nas.rules) == 2
 
 
+def test_a_lost_answer_and_then_a_lost_login_dont_make_two(connected, nas):
+    """The NAS did make the profile, so the next try has to look for it first."""
+    nas.otp = "123456"
+
+    def lose_both(*_):
+        nas.after_change = None
+        nas.sessions.clear()
+        nas.devices.clear()
+        return "drop the connection"
+
+    nas.after_change = lose_both
+    _add(connected, "profile-create", profile={"name": "Family", "rules": []})
+    _until(lambda: connected.get("/changes").json()["hold"])
+    assert connected.post("/auth/first-login", json={"otp_code": "123456"}).status_code == 200
+    _all_finished(connected)
+    assert _statuses(connected) == ["done"]
+    assert len(nas.profiles) == 1
+
+
 def test_a_web_login_that_ends_stops_nothing(connected, nas, gate, anonymous):
     _add(connected, "create", rule=_rule("a.example.com"))
     gate.wait_for(1)
@@ -443,6 +462,7 @@ def test_changes_wait_while_the_nas_is_off(connected, nas, monkeypatch):
     assert connected.get("/changes").json()["hold"] == {"reason": "unreachable", "message": "The connection failed."}
     _all_finished(connected)
     assert _statuses(connected) == ["done"] and len(calls) == 2
+    assert _changes(connected)[0]["attempts"] == 1, "Three tries that a restart broke off end it, and this was none"
 
 
 def test_a_restarting_web_server_doesnt_fail_a_change(connected, nas, monkeypatch):

@@ -363,6 +363,8 @@ class SaveLine:
                 "until": now + _TRY_AGAIN_AFTER if problem.hold == "unreachable" else None,
             }
             for change in batch:
+                if change.status == SAVING:
+                    change.attempts -= 1  # The NAS never got it
                 change.status, change.started_at = WAITING, None
             return
         for change in batch:
