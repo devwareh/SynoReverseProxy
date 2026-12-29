@@ -6,19 +6,16 @@ export const getApiBase = () => {
         return process.env.REACT_APP_API_URL;
     }
 
-    // 2. Local Development (npm start)
-    // In development, localhost/127.0.0.1 should call backend directly regardless of dev port.
-    // In production (Docker), use relative /api via nginx to avoid CORS.
-    const host = window.location.hostname;
-    const isLocalHost = host === 'localhost' || host === '127.0.0.1';
-    const isLocalDev = process.env.NODE_ENV === 'development' && isLocalHost;
-    if (isLocalDev) {
+    // 2. Development (npm start)
+    // The development server doesn't pass requests on, so call the backend directly. Use
+    // the hostname of the page: the browser wouldn't send the login cookie to another one.
+    if (process.env.NODE_ENV === 'development') {
         const apiPort = process.env.REACT_APP_API_PORT || '18888';
-        return `http://localhost:${apiPort}`;
+        return `http://${window.location.hostname}:${apiPort}`;
     }
 
     // 3. Production / Docker / Network Access
-    // In all other cases (Docker, IP access, Reverse Proxy), use relative path.
-    // This lets Nginx handle the routing to /web/api or /api without CORS issues.
+    // In all other cases (Docker, IP access, reverse proxy), use relative path.
+    // This lets Nginx handle the routing without CORS issues.
     return '';
 };
