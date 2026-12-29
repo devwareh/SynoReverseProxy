@@ -72,13 +72,16 @@ function App() {
   // Counts how often a rule was loaded into the form. The form keeps some text of
   // its own, so it has to start afresh each time.
   const [formSession, setFormSession] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
   const formSessionRef = useRef(0);
   const startFormSession = useCallback(() => {
     formSessionRef.current += 1;
     setFormSession(formSessionRef.current);
+    // A check that is still running belongs to the form from before
+    submittingRef.current = false;
+    setSubmitting(false);
   }, []);
-  const [submitting, setSubmitting] = useState(false);
-  const submittingRef = useRef(false);
   const importInputRef = useRef(null);
   const [selectedRules, setSelectedRules] = useState(new Set());
   const [showFirstLogin, setShowFirstLogin] = useState(false);
@@ -261,13 +264,16 @@ function App() {
     e.preventDefault();
     // A double click would otherwise create the rule twice
     if (submittingRef.current) return;
+    const session = formSessionRef.current;
     submittingRef.current = true;
     setSubmitting(true);
     try {
       await submitRule(fieldsToPayload(fields));
     } finally {
-      submittingRef.current = false;
-      setSubmitting(false);
+      if (session === formSessionRef.current) {
+        submittingRef.current = false;
+        setSubmitting(false);
+      }
     }
   };
 

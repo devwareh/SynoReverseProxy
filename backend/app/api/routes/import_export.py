@@ -11,7 +11,7 @@ from app.api.dependencies import get_current_user, get_mgr
 from app.api.results import require_success
 from app.core import rule_switch
 from app.core.nas_errors import nas_error_detail
-from app.core.nas_http import NasRequestError
+from app.core.nas_http import NasRequestError, check_unconfirmed
 from app.core.synology import SynoReverseProxyManager, get_entries, get_entry_id
 from app.models.schemas import ReverseProxyRule, ReverseProxyRuleDraft
 
@@ -313,7 +313,15 @@ def import_rules(
             # Also catches two rules in the file that clash with each other
             existing_rules.append(rule_obj)
             if starts_off and acl_when_on != rule_obj["frontend"]["acl"]:
-                _remember_imported_off_rule(mgr, rule_obj, acl_when_on)
+                try:
+                    _remember_imported_off_rule(mgr, rule_obj, acl_when_on)
+                except (OSError, rule_switch.SwitchError, NasRequestError, HTTPException):
+                    _logger.warning("The access profile of an imported rule couldn't be saved.", exc_info=True)
+                    results["errors"].append({
+                        "rule": label,
+                        "error": "Created and turned off, but its access control profile couldn't be saved. "
+                                 "Choose it again before you turn the rule on."
+                    })
         except (ValueError, rule_switch.SwitchError) as exc:
             results["failed"] += 1
             results["errors"].append({"rule": label, "error": str(exc)})
@@ -347,7 +355,7 @@ def _create(mgr: SynoReverseProxyManager, rule_obj: Dict[str, Any]) -> Dict[str,
     try:
         return mgr.create_rule(rule_obj)
     except NasRequestError as exc:
-        if exc.maybe_done and _find_stored(mgr, rule_obj):
+        if exc.maybe_done and check_unconfirmed(lambda: _find_stored(mgr, rule_obj)):
             return {"success": True}
         raise
 

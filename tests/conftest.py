@@ -37,7 +37,7 @@ bcrypt.gensalt = lambda rounds=4, prefix=b"2b": _gensalt(4, prefix)
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from app.core import auth, config, nas_session, rule_switch, web_auth  # noqa: E402
+from app.core import auth, config, nas_http, nas_session, rule_switch, web_auth  # noqa: E402
 from app.main import app  # noqa: E402
 from tests.fake_nas import FakeNas  # noqa: E402
 
@@ -58,6 +58,7 @@ def clean_state(monkeypatch):
         monkeypatch.setattr(config, "_settings", None)
         monkeypatch.setattr(auth, "_refused_settings_otp", None)
 
+    monkeypatch.setattr(nas_http, "CHECK_PAUSES", (0, 0, 0.5))
     reset()
     yield
     reset()

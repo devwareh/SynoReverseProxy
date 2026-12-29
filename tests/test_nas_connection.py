@@ -132,6 +132,16 @@ class TestRenewal:
         assert answer.status_code == 401
         assert answer.json()["detail"]["requires_first_login"] is True
 
+    def test_a_token_that_dsm_refuses_with_400_is_replaced(self, connected, nas):
+        """The same page load asks for the rules, and then logs in without the token."""
+        nas.sessions.clear()
+        nas_session.reset()
+        nas.refuse_tokens = True
+        for _ in range(2):
+            assert connected.get("/rules").json()["detail"]["requires_first_login"] is True
+        assert connected.post("/auth/first-login", json={}).status_code == 200
+        assert connected.get("/rules").status_code == 200
+
     def test_a_blocked_address_isnt_made_worse(self, connected, nas):
         """DSM blocks an address after a few failed logins, so don't keep trying."""
         _expire_session(nas)

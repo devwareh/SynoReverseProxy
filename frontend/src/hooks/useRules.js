@@ -8,6 +8,16 @@ const ASYNC_MUTATION_UX_ENABLED = process.env.REACT_APP_ASYNC_MUTATION_UX !== 'f
 const AUTO_CLEAR_COMPLETED_MS = 12000;
 const AUTO_CLEAR_EXIT_ANIM_MS = 450;
 
+// Operations of one group overwrite each other
+const OPERATION_GROUP = {
+  create: 'create',
+  update: 'update',
+  delete: 'delete',
+  'bulk-delete': 'delete',
+  'turn-on': 'switch',
+  'turn-off': 'switch',
+};
+
 const now = () => Date.now();
 const opId = () => `op-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -252,9 +262,11 @@ function useRules({ enabled = true } = {}) {
       retryPayload,
     };
     // Retrying an older failed change would now undo this one
+    const idsOf = (payload) => payload?.ids || (payload?.id ? [payload.id] : []);
     const isOutdated = (op) =>
-      Boolean(targetRuleId) && op.targetRuleId === targetRuleId && op.status === 'failed' &&
-      (op.kind === kind || kind === 'delete' || (kind.startsWith('turn-') && op.kind.startsWith('turn-')));
+      op.status === 'failed' &&
+      (OPERATION_GROUP[op.kind] === OPERATION_GROUP[kind] || OPERATION_GROUP[kind] === 'delete') &&
+      idsOf(op.retryPayload).some((id) => idsOf(retryPayload).includes(id));
     setOperationsSafe((prev) => [operation, ...prev.filter((op) => !isOutdated(op))]);
     return operation.id;
   }, [setOperationsSafe]);
