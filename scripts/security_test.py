@@ -1,416 +1,196 @@
 #!/usr/bin/env python3
-"""
-Security Testing Script for Synology Reverse Proxy Manager
+"""Check a running copy of Synology Reverse Proxy Manager from the outside.
 
-Tests various security measures including:
-- Authentication bypass attempts
-- Session management
-- Password security
-- CSRF protection
-- Input validation
-- Rate limiting
-- Information disclosure
+It fails to log in on purpose, so that login is locked for a while afterwards.
 
 Usage:
     python scripts/security_test.py [BASE_URL] [USERNAME] [PASSWORD]
-    
-Examples:
-    python scripts/security_test.py
+
+Example:
     python scripts/security_test.py http://localhost:8889 admin admin123
 """
+import sys
+from contextlib import contextmanager
 
 import requests
-import sys
 
-# Configuration (can be overridden via command line)
 BASE_URL = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8889"
-TEST_USERNAME = sys.argv[2] if len(sys.argv) > 2 else "admin"
-TEST_PASSWORD = sys.argv[3] if len(sys.argv) > 3 else "admin123"
-INVALID_PASSWORD = "wrong_password"
+USERNAME = sys.argv[2] if len(sys.argv) > 2 else "admin"
+PASSWORD = sys.argv[3] if len(sys.argv) > 3 else "admin123"
 
-class Colors:
-    GREEN = '\033[92m'
-    RED = '\033[91m'
-    YELLOW = '\033[93m'
-    BLUE = '\033[94m'
-    RESET = '\033[0m'
+GREEN, RED, YELLOW, BLUE, RESET = "\033[92m", "\033[91m", "\033[93m", "\033[94m", "\033[0m"
 
-def print_test(name: str):
-    print(f"\n{Colors.BLUE}[TEST]{Colors.RESET} {name}")
 
-def print_pass(message: str):
-    print(f"{Colors.GREEN}✓ PASS{Colors.RESET}: {message}")
+def passed(message):
+    print(f"{GREEN}✓ PASS{RESET}: {message}")
 
-def print_fail(message: str):
-    print(f"{Colors.RED}✗ FAIL{Colors.RESET}: {message}")
 
-def print_warn(message: str):
-    print(f"{Colors.YELLOW}⚠ WARN{Colors.RESET}: {message}")
+def failed(message):
+    print(f"{RED}✗ FAIL{RESET}: {message}")
+
+
+def warn(message):
+    print(f"{YELLOW}⚠ WARN{RESET}: {message}")
+
+
+def expect(response, good_codes, good, bad, tell=failed):
+    if response.status_code in good_codes:
+        passed(good)
+        return True
+    tell(f"{bad} (status: {response.status_code})")
+    return False
+
+
+@contextmanager
+def errors_of(what):
+    """One request that breaks must not stop the checks after it."""
+    try:
+        yield
+    except Exception as exc:
+        failed(f"Error testing {what}: {exc}")
+
+
+def log_in(username=USERNAME, password=PASSWORD):
+    """Returns the session and the answer."""
+    session = requests.Session()
+    return session, session.post(f"{BASE_URL}/auth/login", json={"username": username, "password": password})
+
 
 def test_authentication_bypass():
-    """Test 1: Authentication Bypass Attempts"""
-    print_test("Authentication Bypass Attempts")
-    
-    session = requests.Session()
-    
-    # Test 1.1: Access protected endpoint without authentication
-    try:
-        response = session.get(f"{BASE_URL}/rules")
-        if response.status_code == 401:
-            print_pass("Protected endpoints require authentication")
-        else:
-            print_fail(f"Protected endpoint accessible without auth (status: {response.status_code})")
-    except Exception as e:
-        print_fail(f"Error testing protected endpoint: {e}")
-    
-    # Test 1.2: Access with invalid session ID
-    session.cookies.set("web_session_id", "invalid_session_id_12345")
-    try:
-        response = session.get(f"{BASE_URL}/rules")
-        if response.status_code == 401:
-            print_pass("Invalid session IDs are rejected")
-        else:
-            print_fail(f"Invalid session ID accepted (status: {response.status_code})")
-    except Exception as e:
-        print_fail(f"Error testing invalid session: {e}")
-    
-    # Test 1.3: Access with empty session ID
-    session.cookies.set("web_session_id", "")
-    try:
-        response = session.get(f"{BASE_URL}/rules")
-        if response.status_code == 401:
-            print_pass("Empty session IDs are rejected")
-        else:
-            print_fail(f"Empty session ID accepted (status: {response.status_code})")
-    except Exception as e:
-        print_fail(f"Error testing empty session: {e}")
+    for what, cookie, good, bad in [
+        ("protected endpoint", None, "Protected endpoints require authentication", "Protected endpoint accessible without auth"),
+        ("invalid session", "invalid_session_id_12345", "Invalid session IDs are rejected", "Invalid session ID accepted"),
+        ("empty session", "", "Empty session IDs are rejected", "Empty session ID accepted"),
+    ]:
+        with errors_of(what):
+            cookies = None if cookie is None else {"web_session_id": cookie}
+            expect(requests.get(f"{BASE_URL}/rules", cookies=cookies), [401], good, bad)
+
 
 def test_login_security():
-    """Test 2: Login Security"""
-    print_test("Login Security")
-    
-    session = requests.Session()
-    
-    # Test 2.1: Login with correct credentials
-    try:
-        response = session.post(
-            f"{BASE_URL}/auth/login",
-            json={"username": TEST_USERNAME, "password": TEST_PASSWORD},
-            headers={"Content-Type": "application/json"}
-        )
-        if response.status_code == 200:
-            print_pass("Login with correct credentials works")
-            cookie = response.cookies.get("web_session_id")
-            if cookie:
-                print_pass("Session cookie is set")
-                # Check cookie attributes
-                cookie_obj = response.cookies.get("web_session_id")
-                if hasattr(cookie_obj, 'has_nonstandard_attr') or 'HttpOnly' in str(response.headers.get('Set-Cookie', '')):
-                    print_pass("Cookie has HttpOnly flag")
+    with errors_of("login"):
+        _, response = log_in()
+        if expect(response, [200], "Login with correct credentials works", "Login failed with correct credentials"):
+            if response.cookies.get("web_session_id"):
+                passed("Session cookie is set")
+                if "HttpOnly" in response.headers.get("Set-Cookie", ""):
+                    passed("Cookie has HttpOnly flag")
                 else:
-                    print_warn("Cookie may not have HttpOnly flag (check Set-Cookie header)")
+                    warn("Cookie may not have HttpOnly flag (check Set-Cookie header)")
             else:
-                print_fail("Session cookie not set")
-        else:
-            print_fail(f"Login failed with correct credentials (status: {response.status_code})")
-    except Exception as e:
-        print_fail(f"Error testing login: {e}")
-    
-    # Test 2.2: Login with incorrect password
-    session = requests.Session()
-    try:
-        response = session.post(
-            f"{BASE_URL}/auth/login",
-            json={"username": TEST_USERNAME, "password": INVALID_PASSWORD},
-            headers={"Content-Type": "application/json"}
-        )
-        if response.status_code == 401:
-            print_pass("Login with incorrect password is rejected")
-        else:
-            print_fail(f"Incorrect password accepted (status: {response.status_code})")
-    except Exception as e:
-        print_fail(f"Error testing incorrect password: {e}")
-    
-    # Test 2.3: Login with non-existent user
-    session = requests.Session()
-    try:
-        response = session.post(
-            f"{BASE_URL}/auth/login",
-            json={"username": "nonexistent_user", "password": "any_password"},
-            headers={"Content-Type": "application/json"}
-        )
-        if response.status_code == 401:
-            print_pass("Non-existent user login is rejected")
-        else:
-            print_fail(f"Non-existent user accepted (status: {response.status_code})")
-    except Exception as e:
-        print_fail(f"Error testing non-existent user: {e}")
-    
-    # Test 2.4: Login with SQL injection attempt
-    session = requests.Session()
-    try:
-        response = session.post(
-            f"{BASE_URL}/auth/login",
-            json={"username": "admin' OR '1'='1", "password": "anything"},
-            headers={"Content-Type": "application/json"}
-        )
-        if response.status_code == 401:
-            print_pass("SQL injection attempt rejected")
-        else:
-            print_warn(f"SQL injection attempt returned status {response.status_code}")
-    except Exception as e:
-        print_fail(f"Error testing SQL injection: {e}")
+                failed("Session cookie not set")
+    with errors_of("incorrect password"):
+        _, response = log_in(password="wrong_password")
+        expect(response, [401], "Login with incorrect password is rejected", "Incorrect password accepted")
+    with errors_of("non-existent user"):
+        _, response = log_in("nonexistent_user", "any_password")
+        expect(response, [401], "Non-existent user login is rejected", "Non-existent user accepted")
+    with errors_of("SQL injection"):
+        _, response = log_in("admin' OR '1'='1", "anything")
+        expect(response, [401], "SQL injection attempt rejected", "SQL injection attempt not rejected", warn)
+
 
 def test_session_management():
-    """Test 3: Session Management"""
-    print_test("Session Management")
-    
-    # Test 3.1: Session expiration
-    session = requests.Session()
-    try:
-        # Login
-        response = session.post(
-            f"{BASE_URL}/auth/login",
-            json={"username": TEST_USERNAME, "password": TEST_PASSWORD, "remember_me": False},
-            headers={"Content-Type": "application/json"}
-        )
-        if response.status_code == 200:
-            # Access protected endpoint
-            response = session.get(f"{BASE_URL}/rules")
-            if response.status_code == 200:
-                print_pass("Session works after login")
-            else:
-                print_fail(f"Session not working after login (status: {response.status_code})")
-        else:
-            print_fail("Could not login for session test")
-    except Exception as e:
-        print_fail(f"Error testing session: {e}")
-    
-    # Test 3.2: Logout invalidates session
-    session = requests.Session()
-    try:
-        # Login
-        response = session.post(
-            f"{BASE_URL}/auth/login",
-            json={"username": TEST_USERNAME, "password": TEST_PASSWORD},
-            headers={"Content-Type": "application/json"}
-        )
-        if response.status_code == 200:
-            # Logout
-            response = session.post(f"{BASE_URL}/auth/logout")
-            if response.status_code == 200:
-                # Try to access protected endpoint
-                response = session.get(f"{BASE_URL}/rules")
-                if response.status_code == 401:
-                    print_pass("Logout invalidates session")
-                else:
-                    print_fail(f"Session still valid after logout (status: {response.status_code})")
-            else:
-                print_fail(f"Logout failed (status: {response.status_code})")
-        else:
-            print_fail("Could not login for logout test")
-    except Exception as e:
-        print_fail(f"Error testing logout: {e}")
+    with errors_of("session"):
+        session, response = log_in()
+        if response.status_code != 200:
+            failed("Could not login for session test")
+            return
+        expect(session.get(f"{BASE_URL}/rules"), [200], "Session works after login", "Session not working after login")
+        cookie = session.cookies.get("web_session_id")
+        response = session.post(f"{BASE_URL}/auth/logout")
+        if response.status_code != 200:
+            failed(f"Logout failed (status: {response.status_code})")
+            return
+        # With the old cookie, not only without one
+        response = requests.get(f"{BASE_URL}/rules", cookies={"web_session_id": cookie})
+        expect(response, [401], "Logout invalidates session", "Session still valid after logout")
+
 
 def test_password_security():
-    """Test 4: Password Security"""
-    print_test("Password Security")
-    
-    session = requests.Session()
-    
-    # Login first
-    response = session.post(
-        f"{BASE_URL}/auth/login",
-        json={"username": TEST_USERNAME, "password": TEST_PASSWORD},
-        headers={"Content-Type": "application/json"}
-    )
-    
-    if response.status_code != 200:
-        print_fail("Could not login for password change test")
-        return
-    
-    # Test 4.1: Password change with incorrect current password
-    try:
-        response = session.post(
-            f"{BASE_URL}/auth/change-password",
-            json={"current_password": "wrong", "new_password": "newpass123"},
-            headers={"Content-Type": "application/json"}
-        )
-        if response.status_code == 400:
-            print_pass("Password change requires correct current password")
-        else:
-            print_fail(f"Password change accepted with wrong current password (status: {response.status_code})")
-    except Exception as e:
-        print_fail(f"Error testing password change: {e}")
-    
-    # Test 4.2: Password change with short password
-    try:
-        response = session.post(
-            f"{BASE_URL}/auth/change-password",
-            json={"current_password": TEST_PASSWORD, "new_password": "short"},
-            headers={"Content-Type": "application/json"}
-        )
-        if response.status_code == 400:
-            print_pass("Short passwords are rejected")
-        else:
-            print_warn(f"Short password accepted (status: {response.status_code})")
-    except Exception as e:
-        print_fail(f"Error testing short password: {e}")
-
-def test_rate_limiting():
-    """Test 5: Rate Limiting (Brute Force Protection)"""
-    print_test("Rate Limiting / Brute Force Protection")
-    
-    session = requests.Session()
-    
-    # Attempt multiple failed logins
-    failed_attempts = 0
-    for i in range(10):
-        try:
-            response = session.post(
-                f"{BASE_URL}/auth/login",
-                json={"username": TEST_USERNAME, "password": f"wrong{i}"},
-                headers={"Content-Type": "application/json"}
-            )
-            if response.status_code == 401:
-                failed_attempts += 1
-        except Exception as e:
-            print_fail(f"Error during brute force test: {e}")
+    with errors_of("password change"):
+        session, response = log_in()
+        if response.status_code != 200:
+            failed("Could not login for password change test")
             return
-    
-    if failed_attempts == 10:
-        print_warn("No rate limiting detected - 10 failed login attempts all processed")
-        print_warn("Consider implementing rate limiting to prevent brute force attacks")
-    else:
-        print_pass(f"Rate limiting may be active ({failed_attempts}/10 attempts processed)")
+        for current, new, good, bad, tell in [
+            ("wrong", "newpass123", "Password change requires correct current password",
+             "Password change accepted with wrong current password", failed),
+            (PASSWORD, "short", "Short passwords are rejected", "Short password accepted", warn),
+        ]:
+            response = session.post(f"{BASE_URL}/auth/change-password",
+                                    json={"current_password": current, "new_password": new})
+            expect(response, [400], good, bad, tell)
+
 
 def test_information_disclosure():
-    """Test 6: Information Disclosure"""
-    print_test("Information Disclosure")
-    
-    session = requests.Session()
-    
-    # Test 6.1: Error messages don't reveal user existence
-    try:
-        response = session.post(
-            f"{BASE_URL}/auth/login",
-            json={"username": "nonexistent", "password": "wrong"},
-            headers={"Content-Type": "application/json"}
-        )
-        if response.status_code == 401:
-            data = response.json()
-            # Check if error message reveals user existence
-            if "user" in str(data).lower() and "exist" in str(data).lower():
-                print_warn("Error message may reveal user existence")
-            else:
-                print_pass("Error messages don't reveal user existence")
+    with errors_of("information disclosure"):
+        _, response = log_in("nonexistent", "wrong")
+        text = response.text.lower()
+        if response.status_code != 401:
+            failed(f"Unexpected status code: {response.status_code}")
+        elif "user" in text and "exist" in text:
+            warn("Error message may reveal user existence")
         else:
-            print_fail(f"Unexpected status code: {response.status_code}")
-    except Exception as e:
-        print_fail(f"Error testing information disclosure: {e}")
-    
-    # Test 6.2: Check if stack traces are exposed
-    try:
-        # Try to trigger an error
-        response = session.get(f"{BASE_URL}/rules/invalid_id_that_should_404")
-        if "traceback" in response.text.lower() or "exception" in response.text.lower():
-            print_warn("Stack traces may be exposed in error responses")
+            passed("Error messages don't reveal user existence")
+    with errors_of("stack trace exposure"):
+        text = requests.get(f"{BASE_URL}/rules/invalid_id_that_should_404").text.lower()
+        if "traceback" in text or "exception" in text:
+            warn("Stack traces may be exposed in error responses")
         else:
-            print_pass("No stack traces exposed")
-    except Exception as e:
-        print_fail(f"Error testing stack trace exposure: {e}")
+            passed("No stack traces exposed")
+
 
 def test_csrf_protection():
-    """Test 7: CSRF Protection"""
-    print_test("CSRF Protection")
-    
-    # Test 7.1: Check if SameSite cookie attribute is set
-    session = requests.Session()
-    try:
-        response = session.post(
-            f"{BASE_URL}/auth/login",
-            json={"username": TEST_USERNAME, "password": TEST_PASSWORD},
-            headers={"Content-Type": "application/json"}
-        )
-        set_cookie = response.headers.get("Set-Cookie", "")
-        if "samesite" in set_cookie.lower():
-            print_pass("SameSite cookie attribute is set")
+    with errors_of("CSRF protection"):
+        _, response = log_in()
+        if "samesite" in response.headers.get("Set-Cookie", "").lower():
+            passed("SameSite cookie attribute is set")
         else:
-            print_warn("SameSite cookie attribute not found - CSRF protection may be weak")
-    except Exception as e:
-        print_fail(f"Error testing CSRF protection: {e}")
+            warn("SameSite cookie attribute not found - CSRF protection may be weak")
+
 
 def test_input_validation():
-    """Test 8: Input Validation"""
-    print_test("Input Validation")
-    
-    session = requests.Session()
-    
-    # Test 8.1: XSS attempt in username
-    try:
-        response = session.post(
-            f"{BASE_URL}/auth/login",
-            json={"username": "<script>alert('xss')</script>", "password": "test"},
-            headers={"Content-Type": "application/json"}
-        )
-        if response.status_code == 401:
-            print_pass("XSS attempt in username rejected")
+    with errors_of("XSS"):
+        _, response = log_in("<script>alert('xss')</script>", "test")
+        expect(response, [401], "XSS attempt in username rejected", "XSS attempt not rejected", warn)
+    with errors_of("long password"):
+        _, response = log_in(password="a" * 10000)
+        expect(response, [400, 401, 413], "Very long password handled appropriately", "Very long password accepted", warn)
+
+
+def test_rate_limiting():
+    with errors_of("brute force"):
+        refused = sum(log_in(password=f"wrong{i}")[1].status_code == 401 for i in range(10))
+        if refused == 10:
+            warn("No rate limiting detected - 10 failed login attempts all processed")
         else:
-            print_warn(f"XSS attempt returned status {response.status_code}")
-    except Exception as e:
-        print_fail(f"Error testing XSS: {e}")
-    
-    # Test 8.2: Very long password
-    try:
-        response = session.post(
-            f"{BASE_URL}/auth/login",
-            json={"username": TEST_USERNAME, "password": "a" * 10000},
-            headers={"Content-Type": "application/json"}
-        )
-        if response.status_code in [400, 401, 413]:
-            print_pass("Very long password handled appropriately")
-        else:
-            print_warn(f"Very long password returned status {response.status_code}")
-    except Exception as e:
-        print_fail(f"Error testing long password: {e}")
+            passed(f"Rate limiting may be active ({refused}/10 attempts processed)")
+
 
 def main():
-    print(f"\n{Colors.BLUE}{'='*60}{Colors.RESET}")
-    print(f"{Colors.BLUE}Security Testing for Synology Reverse Proxy Manager{Colors.RESET}")
-    print(f"{Colors.BLUE}{'='*60}{Colors.RESET}")
-    print(f"\nTesting against: {BASE_URL}")
-    print(f"Test credentials: {TEST_USERNAME}/{TEST_PASSWORD}")
-    
+    print(f"\nTesting {BASE_URL} as {USERNAME}")
     try:
-        # Check if server is running
         response = requests.get(f"{BASE_URL}/", timeout=5)
-        if response.status_code != 200:
-            print_fail(f"Server not responding correctly (status: {response.status_code})")
-            sys.exit(1)
-    except requests.exceptions.ConnectionError:
-        print_fail(f"Cannot connect to {BASE_URL}")
-        print("Make sure the backend server is running!")
+    except requests.exceptions.RequestException as exc:
+        failed(f"Cannot connect to {BASE_URL}. Is the server running? {exc}")
         sys.exit(1)
-    except Exception as e:
-        print_fail(f"Error connecting to server: {e}")
+    if not expect(response, [200], "Server is reachable", "Server not responding correctly"):
         sys.exit(1)
-    
-    print_pass("Server is reachable")
-    
-    # Run all tests
-    test_authentication_bypass()
-    test_login_security()
-    test_session_management()
-    test_password_security()
-    test_information_disclosure()
-    test_csrf_protection()
-    test_input_validation()
-    test_rate_limiting()  # Last, because it locks the login
-    
-    print(f"\n{Colors.BLUE}{'='*60}{Colors.RESET}")
-    print(f"{Colors.BLUE}Security Testing Complete{Colors.RESET}")
-    print(f"{Colors.BLUE}{'='*60}{Colors.RESET}\n")
+
+    for title, test in [
+        ("Authentication Bypass Attempts", test_authentication_bypass),
+        ("Login Security", test_login_security),
+        ("Session Management", test_session_management),
+        ("Password Security", test_password_security),
+        ("Information Disclosure", test_information_disclosure),
+        ("CSRF Protection", test_csrf_protection),
+        ("Input Validation", test_input_validation),
+        ("Rate Limiting / Brute Force Protection", test_rate_limiting),  # Last, because it locks the login
+    ]:
+        print(f"\n{BLUE}[TEST]{RESET} {title}")
+        test()
+
 
 if __name__ == "__main__":
     main()
-
