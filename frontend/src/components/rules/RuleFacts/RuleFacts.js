@@ -41,18 +41,17 @@ const RuleFacts = ({ rule, accessProfileName = null, isProfileMissing = false, h
       <dt>Address</dt>
       <dd>
         <RuleAddress
-          short="frontend"
+          side="frontend"
           protocol={frontend.protocol === 1 ? "HTTPS" : "HTTP"}
           fqdn={frontend.fqdn}
           port={frontend.port || 443}
           href={getRuleUrl(rule)}
-          warnIfPlain
         />
       </dd>
       <dt>Goes to</dt>
       <dd>
         <RuleAddress
-          short="backend"
+          side="backend"
           protocol={backend.protocol === 1 ? "HTTPS" : "HTTP"}
           fqdn={backend.fqdn}
           port={backend.port || 5000}

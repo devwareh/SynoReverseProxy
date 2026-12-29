@@ -1,26 +1,20 @@
+/* As much of the address as differs from other rules. A long one takes a second line. */
 .address {
-  display: inline-flex;
-  max-width: 100%;
-  min-width: 0;
-  font: 13px/1.45 var(--mono);
-  vertical-align: bottom;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
-.address-scheme,
-.address-port {
-  flex: none;
-  color: var(--faint);
+.address-frontend .address-port {
+  font-weight: 600;
+}
+
+.address-backend {
+  color: var(--muted);
 }
 
 .address-scheme-plain {
   color: var(--warn);
-}
-
-.address-host {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .address-link {
@@ -40,47 +34,10 @@
   text-decoration-color: currentColor;
 }
 
-/* On a card: as much of the address as differs from other rules, in plain text */
-.address-short {
-  display: inline-block;
-  font: inherit;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
-}
-
-.address-short .address-host {
-  overflow: visible;
-  white-space: normal;
-}
-
-.address-short .address-port {
-  color: inherit;
-}
-
-.address-frontend .address-port {
-  font-weight: 600;
-}
-
-.address-backend,
-.address-backend .address-scheme {
-  color: var(--muted);
-}
-
-/* A whole address is worth a second line, and a finger needs room to hit it. */
-@media (max-width: 699px) {
-  .address {
-    display: inline-block;
-    overflow-wrap: anywhere;
-  }
-
-  .address-host {
-    overflow: visible;
-    white-space: normal;
-  }
-}
-
+/* A finger needs room to hit it */
 @media (pointer: coarse) {
   .address-link {
+    display: inline-block;
     padding: calc((var(--control) - 19px) / 2) 0;
   }
 }

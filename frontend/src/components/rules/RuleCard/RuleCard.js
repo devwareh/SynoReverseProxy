@@ -200,18 +200,18 @@ const RuleCard = ({
           <div role="cell" className="rule-frontend">
             <span className="rule-cell-label">Frontend: </span>
             <RuleAddress
+              side="frontend"
               protocol={frontendProtocol}
               fqdn={frontendFqdn}
               port={frontendPort}
               href={frontendHref}
-              warnIfPlain
             />
           </div>
 
           <div role="cell" className="rule-backend">
             <span className="rule-cell-label">Backend: </span>
             <FiArrowRight className="rule-arrow" aria-hidden="true" />
-            <RuleAddress protocol={backendProtocol} fqdn={rule.backend?.fqdn} port={backendPort} />
+            <RuleAddress side="backend" protocol={backendProtocol} fqdn={rule.backend?.fqdn} port={backendPort} />
           </div>
 
           <div role="cell" className="rule-details">

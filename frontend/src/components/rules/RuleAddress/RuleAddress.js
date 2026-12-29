@@ -3,19 +3,20 @@ import PropTypes from "prop-types";
 import "./RuleAddress.css";
 
 /**
- * One end of a rule, written as the address it is: scheme, host, port.
- * Only the host shortens when space runs out, so the port is always readable.
+ * One end of a rule: the address in front of the NAS, or the service behind it.
+ * What nearly every rule has goes without saying: https and its port in front, http
+ * behind. Anything else stays in view, and the whole address is in the title.
  */
-const RuleAddress = ({ protocol, fqdn, port, href, warnIfPlain = false, short = null }) => {
+const RuleAddress = ({ side, protocol, fqdn, port, href }) => {
   const scheme = protocol.toLowerCase();
-  // What nearly every rule has goes without saying: https and its port in front of the
-  // NAS, http behind it. Anything else stays in view.
-  const isUsualScheme = short && scheme === (short === "frontend" ? "https" : "http");
-  const isUsualPort = short === "frontend" && port === (scheme === "https" ? 443 : 80);
-  const isPlain = warnIfPlain && scheme === "http";
+  const isFrontend = side === "frontend";
+  const isUsualScheme = scheme === (isFrontend ? "https" : "http");
+  const isUsualPort = isFrontend && port === (scheme === "https" ? 443 : 80);
+  // Between the NAS and the service it is normal, in front of the NAS it isn't
+  const isPlain = isFrontend && scheme === "http";
   const full = `${scheme}://${fqdn || "no host"}${port ? `:${port}` : ""}`;
 
-  const className = short ? `address address-short address-${short}` : "address";
+  const className = `address address-${side}`;
 
   const parts = (
     <>
@@ -51,13 +52,11 @@ const RuleAddress = ({ protocol, fqdn, port, href, warnIfPlain = false, short = 
 };
 
 RuleAddress.propTypes = {
+  side: PropTypes.oneOf(["frontend", "backend"]).isRequired,
   protocol: PropTypes.string.isRequired,
   fqdn: PropTypes.string,
   port: PropTypes.number,
   href: PropTypes.string,
-  warnIfPlain: PropTypes.bool,
-  /** Leave out the usual parts of an address in front of the NAS or behind it */
-  short: PropTypes.oneOf(["frontend", "backend"]),
 };
 
 export default RuleAddress;

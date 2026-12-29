@@ -1,5 +1,5 @@
 .rules-table {
-  --rule-columns: 36px minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1.1fr) minmax(216px, 0.95fr) calc(var(--control) * 4);
+  --rule-columns: 36px minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 0.9fr) minmax(216px, 1fr) calc(var(--control) * 4);
 
   border-top: 1px solid var(--line);
 }
