@@ -11,11 +11,3 @@
  * - PATCH: Bug fixes (backward compatible)
  */
 export const APP_VERSION = "1.6.2";
-
-/**
- * Version metadata
- */
-export const VERSION_INFO = {
-  version: APP_VERSION,
-  buildDate: process.env.REACT_APP_BUILD_DATE || new Date().toISOString().split('T')[0],
-};
