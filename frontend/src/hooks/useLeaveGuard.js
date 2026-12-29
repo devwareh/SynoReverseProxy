@@ -20,7 +20,10 @@ export default function useLeaveGuard({ isOpen, isDirty, onBack }) {
     const { href } = window.location;
     const enter = () => {
       clearTimeout(leaveTimer);
-      if (!window.history.state?.form) window.history.pushState({ form: true }, "");
+      if (window.history.state?.form) return;
+      // Going back must not scroll to where the page was when the form opened
+      window.history.scrollRestoration = "manual";
+      window.history.pushState({ form: true }, "");
     };
     enter();
     const handleBack = () => {
@@ -34,6 +37,7 @@ export default function useLeaveGuard({ isOpen, isDirty, onBack }) {
       window.removeEventListener("popstate", handleBack);
       leaveTimer = setTimeout(() => {
         if (window.history.state?.form) window.history.back();
+        leaveTimer = setTimeout(() => { window.history.scrollRestoration = "auto"; }, 200);
       });
     };
   }, [isOpen]);

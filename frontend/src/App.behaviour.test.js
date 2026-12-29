@@ -696,6 +696,33 @@ describe("rules as cards", () => {
     await waitFor(() => expect(rulesAPI.delete).toHaveBeenCalledWith("r-nas"));
   });
 
+  test("after a delete the focus goes on with the card beside it", async () => {
+    await showCards();
+    rulesAPI.delete.mockResolvedValue({ data: { success: true } });
+    rulesAPI.getAll.mockResolvedValue({ data: { data: { entries: [RULES[0]] } } });
+    within(ruleCard("Photos")).getByRole("button", { name: "Delete rule" }).focus();
+    press("Photos", "Delete rule");
+    await answer("Delete rule");
+    await waitFor(() => expect(screen.queryByRole("listitem", { name: "Photos" })).not.toBeInTheDocument());
+    await waitFor(() => expect(within(ruleCard("Plain site")).getByRole("button", { name: "Plain site" })).toHaveFocus());
+  });
+
+  test("on a phone one button leads to the other view, and keeps the focus", async () => {
+    window.matchMedia = (query) => ({ matches: query.includes("max-width: 699px"), addEventListener() {}, removeEventListener() {} });
+    try {
+      setUp();
+      await screen.findByText("Photos");
+      expect(screen.getAllByRole("button", { name: /^Show as/ })).toHaveLength(1);
+      const button = screen.getByRole("button", { name: "Show as cards" });
+      button.focus();
+      fireEvent.click(button);
+      expect(within(ruleCard("Photos")).getByRole("button", { name: "Delete rule" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Show as list" })).toHaveFocus();
+    } finally {
+      delete window.matchMedia;
+    }
+  });
+
   test("selecting, select all, sorting and searching work as in the list", async () => {
     await showCards();
     fireEvent.click(within(ruleCard("Photos")).getByRole("checkbox"));

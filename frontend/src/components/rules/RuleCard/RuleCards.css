@@ -5,7 +5,7 @@
  */
 .rules-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   gap: 12px;
 }
 
@@ -28,7 +28,23 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: 0 8px;
   min-height: var(--control);
+}
+
+.rules-cards .rule-off-label,
+.rules-cards .rule-status {
+  margin-left: 0;
+}
+
+/* Every other card says "Turn off", so the state has to stand out from that. */
+.rules-cards .rule-off:not(.rule-selected, .rule-editing) {
+  background: var(--field);
+}
+
+.rules-cards .rule-off-label {
+  color: var(--text);
+  font-weight: 600;
 }
 
 .rules-cards .rule-name,
@@ -56,21 +72,21 @@
   margin-top: 8px;
 }
 
-/* There is room for a long host, so it wraps. */
+/* There is room for a long host, so it wraps, as one text. */
 .rules-cards .address {
-  flex-wrap: wrap;
+  display: inline-block;
+  overflow-wrap: anywhere;
 }
 
 .rules-cards .address-host {
-  overflow-wrap: anywhere;
+  overflow: visible;
   white-space: normal;
 }
 
 .rules-cards .rule-actions {
   justify-content: flex-start;
-  margin: 8px 0 0 -12px;
+  margin: 4px 0 0 -12px;
   padding: 4px;
-  border-top: 1px solid var(--line);
 }
 
 /* Copy and delete stand apart from the two that are used most */
@@ -78,28 +94,33 @@
   margin-left: auto;
 }
 
-.rules-cards .rule-actions .btn-quiet {
-  color: var(--muted);
-}
-
-.rules-cards .rule-selected {
-  border-color: var(--accent);
-}
-
 .rules-cards .rule-editing {
   border-color: var(--edge);
 }
 
+.rules-cards .rule-selected {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+}
+
+/* Only the name and the buttons do something, so the card itself doesn't light up. */
 @media (hover: hover) {
-  .rules-cards .rule:not(.rule-selected, .rule-editing):hover {
-    border-color: var(--edge);
+  .rules-cards .rule:not(.rule-selected, .rule-editing, .rule-off):hover {
     background: none;
+  }
+
+  .rules-cards .rule-off:not(.rule-selected, .rule-editing):hover {
+    background: var(--field);
   }
 }
 
-@media (pointer: coarse) {
-  .rules-cards .rule-backend .address,
-  .rules-cards .rule-arrow {
-    margin-top: 0;
+/* One under the other there is no height to share, so an empty line can go. */
+@media (max-width: 699px) {
+  .rules-cards .rule {
+    grid-template-rows: minmax(var(--control), auto) auto auto auto auto;
+  }
+
+  .rules-cards .rule-details:empty {
+    margin: 0;
   }
 }

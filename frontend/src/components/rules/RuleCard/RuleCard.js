@@ -7,6 +7,7 @@ import Menu from "../../common/Menu/Menu";
 import RuleAddress from "../RuleAddress/RuleAddress";
 import RuleMeta from "../RuleMeta/RuleMeta";
 import { getAclWhenOn, getRuleId, getRuleUrl } from "../../../utils/ruleFields";
+import { keepFocus } from "../../../utils/focus";
 import { getRowText, isActive } from "../../../utils/operationText";
 import "./RuleCard.css";
 import "./RuleCards.css";
@@ -43,16 +44,19 @@ const RuleCard = ({
   const rowBusy = isActive(status);
   const unavailable = loading || rowBusy;
 
-  // A deleted rule takes the focused button with it. Go on from the top of the list.
+  // A deleted rule takes the focused button with it. Go on with the rule beside it.
   const rowRef = useRef(null);
   useLayoutEffect(() => {
     const row = rowRef.current;
     return () => {
-      if (row?.contains(document.activeElement)) {
-        setTimeout(() => {
-          if (document.activeElement === document.body) (document.getElementById("rules-heading") || document.getElementById("new-rule"))?.focus();
-        });
-      }
+      if (!row?.contains(document.activeElement)) return;
+      const neighbours = [row.nextElementSibling, row.previousElementSibling];
+      setTimeout(() => {
+        if (document.activeElement !== document.body) return;
+        const next = neighbours.find((element) => element?.isConnected)?.querySelector(".rule-title");
+        if (next) next.focus();
+        else keepFocus();
+      });
     };
   }, []);
 
@@ -199,6 +203,7 @@ const RuleCard = ({
 
       <div role={cell} className="rule-details">
         <RuleMeta
+          labelled={isCard}
           hsts={Boolean(rule.frontend?.https?.hsts)}
           unencrypted={frontendProtocol === "HTTP" && !isOff}
           accessProfile={getAclWhenOn(rule) && !isProfileMissing ? accessProfileName || "Access profile" : null}

@@ -171,6 +171,13 @@ function App() {
     }
   }, [showForm, openerId]);
 
+  // Beside the form the list is narrower and the cards move. Keep the one in the form in view.
+  useEffect(() => {
+    if (showForm && editingRule) {
+      document.getElementById(`edit-rule-${editingRule.id}`)?.closest(".rule")?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [showForm, editingRule]);
+
   // Prevents duplicate probe calls while one is already in-flight
   const authProbeInProgress = useRef(false);
 
@@ -764,13 +771,15 @@ function App() {
   const visibleIds = filteredRules.map(getRuleId).filter(Boolean);
   const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedRules.has(id));
 
-  const toggleSelectAll = () => {
+  const toggleSelectAll = useCallback(() => {
     setSelectedRules((prev) => {
+      const ids = filteredRules.map(getRuleId).filter(Boolean);
       const next = new Set(prev);
-      visibleIds.forEach((id) => (allVisibleSelected ? next.delete(id) : next.add(id)));
+      const all = ids.every((id) => prev.has(id));
+      ids.forEach((id) => (all ? next.delete(id) : next.add(id)));
       return next;
     });
-  };
+  }, [filteredRules]);
 
   // The buttons for the selection go away, and one of them may have the focus
   const clearSelection = () => {
@@ -784,14 +793,14 @@ function App() {
   };
 
   // Clicking the active column reverses it; another column starts ascending.
-  const handleSort = (column) => {
+  const handleSort = useCallback((column) => {
     if (column === sortBy) {
       setSortOrder(sortOrder === "asc" ? "desc" : "asc");
     } else {
       setSortBy(column);
       setSortOrder("asc");
     }
-  };
+  }, [sortBy, sortOrder]);
 
   const hasDockContent = dockOperations.length > 0 || notifications.length > 0;
   const hiddenSelectedCount = [...selectedRules].filter((id) => !visibleIds.includes(id)).length;
@@ -1063,11 +1072,15 @@ function App() {
               />
             )}
 
-            <section aria-labelledby={rules.length > 0 ? "rules-heading" : undefined}>
-              {rules.length > 0 && (
-                <div className="rules-bar">
+            <section aria-labelledby={hasToolbar ? "rules-heading" : undefined}>
+              {hasToolbar && (
+                <div className={view === "cards" ? "rules-bar rules-bar-cards" : "rules-bar"}>
                   <h2 id="rules-heading" tabIndex={-1}>
-                    {isSearching ? `${filteredRules.length} of ${rules.length}` : countRules(rules.length)}
+                    {rules.length === 0
+                      ? "Rules"
+                      : isSearching
+                      ? `${filteredRules.length} of ${rules.length}`
+                      : countRules(rules.length)}
                   </h2>
                   <Button
                     variant="icon"
@@ -1087,8 +1100,10 @@ function App() {
                         indeterminate={selectedRules.size > 0 && !allVisibleSelected}
                         onChange={toggleSelectAll}
                         disabled={loading}
-                        label="Select all"
+                        label={isPhone ? "All" : "Select all"}
+                        aria-label="Select all"
                       />
+                      {!isPhone && <span className="rules-sort-label" aria-hidden="true">Sort by</span>}
                       <Select
                         id="sort-by"
                         value={sortBy}
@@ -1104,6 +1119,7 @@ function App() {
                         variant="icon"
                         onClick={() => setSortOrder(sortOrder === "asc" ? "desc" : "asc")}
                         ariaLabel={`Sort ${sortOrder === "asc" ? "descending" : "ascending"}`}
+                        title={sortOrder === "asc" ? "From A to Z. Press to turn around." : "From Z to A. Press to turn around."}
                       >
                         {sortOrder === "asc" ? <FiArrowUp /> : <FiArrowDown />}
                       </Button>

@@ -42,19 +42,19 @@
 
 /* A whole address is worth a second line, and a finger needs room to hit it. */
 @media (max-width: 699px) {
-  .address-host {
+  .address {
+    display: inline-block;
     overflow-wrap: anywhere;
-    white-space: normal;
   }
 
-  .address {
-    flex-wrap: wrap;
+  .address-host {
+    overflow: visible;
+    white-space: normal;
   }
 }
 
 @media (pointer: coarse) {
   .address-link {
-    align-items: center;
-    min-height: var(--control);
+    padding: calc((var(--control) - 19px) / 2) 0;
   }
 }

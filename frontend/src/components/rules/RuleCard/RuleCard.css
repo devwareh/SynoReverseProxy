@@ -106,7 +106,7 @@
 }
 
 @media (hover: hover) {
-  .rule:not(.rule-selected):hover {
+  .rule:not(.rule-selected, .rule-editing):hover {
     background: var(--raised);
   }
 }

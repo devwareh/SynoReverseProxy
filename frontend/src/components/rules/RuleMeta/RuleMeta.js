@@ -22,6 +22,7 @@ const RuleMeta = ({
   hsts = false,
   accessProfile = null,
   profileMissing = false,
+  labelled = false,
   customHeadersCount,
   connectTimeout,
   readTimeout,
@@ -37,7 +38,7 @@ const RuleMeta = ({
       {profileMissing && <li className="rule-meta-warn">Access profile deleted</li>}
       {accessProfile && (
         <li className="rule-meta-profile" title={`Access profile: ${accessProfile}`}>
-          <span className="sr-only">Access profile: </span>
+          {labelled ? "Access: " : <span className="sr-only">Access profile: </span>}
           {accessProfile}
         </li>
       )}
@@ -62,6 +63,8 @@ RuleMeta.propTypes = {
   /** The name of the profile that limits who can open the rule */
   accessProfile: PropTypes.string,
   profileMissing: PropTypes.bool,
+  /** Say what the name of the profile is, where no column heading does */
+  labelled: PropTypes.bool,
   customHeadersCount: PropTypes.number.isRequired,
   connectTimeout: PropTypes.number.isRequired,
   readTimeout: PropTypes.number.isRequired,
