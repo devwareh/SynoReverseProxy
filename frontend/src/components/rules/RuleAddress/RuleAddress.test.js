@@ -2,18 +2,20 @@ import { render, screen } from "@testing-library/react";
 import RuleAddress from "./RuleAddress";
 
 test.each([
-  // side, protocol, port, what is on screen, the whole address
-  ["frontend", "HTTPS", 443, "a.example.com", "https://a.example.com:443"],
-  ["frontend", "HTTPS", 8443, "a.example.com:8443", "https://a.example.com:8443"],
-  ["frontend", "HTTP", 80, "http://a.example.com", "http://a.example.com:80"],
-  ["backend", "HTTP", 80, "a.example.com:80", "http://a.example.com:80"],
-  ["backend", "HTTPS", 9443, "https://a.example.com:9443", "https://a.example.com:9443"],
-])("%s %s %i leaves out only what is usual, and keeps the rest in the title", (side, protocol, port, shown, full) => {
-  render(<RuleAddress side={side} protocol={protocol} fqdn="a.example.com" port={port} />);
-  expect(screen.getByTitle(full)).toHaveTextContent(new RegExp(`^${shown}$`));
+  // side, protocol, port, what is on screen, the title with the whole address
+  ["frontend", 1, 443, "a.example.com", "Open https://a.example.com:443 in a new tab"],
+  ["frontend", 1, 8443, "a.example.com:8443", "Open https://a.example.com:8443 in a new tab"],
+  ["frontend", 0, 80, "http://a.example.com", "Open http://a.example.com:80 in a new tab"],
+  ["backend", 0, 80, "a.example.com:80", "http://a.example.com:80"],
+  ["backend", 1, 9443, "https://a.example.com:9443", "https://a.example.com:9443"],
+])("%s %i %i leaves out only what is usual, and keeps the rest in the title", (side, protocol, port, shown, title) => {
+  render(<RuleAddress side={side} rule={{ [side]: { protocol, fqdn: "a.example.com", port } }} />);
+  expect(screen.getByTitle(title)).toHaveTextContent(new RegExp(`^${shown}$`));
+  expect(screen.queryAllByRole("link")).toHaveLength(side === "frontend" ? 1 : 0);
 });
 
-test("a link says where it goes", () => {
-  render(<RuleAddress side="frontend" protocol="HTTPS" fqdn="a.example.com" port={443} href="https://a.example.com" />);
-  expect(screen.getByRole("link", { name: "a.example.com" })).toHaveAttribute("title", "Open https://a.example.com:443 in a new tab");
+test("a wildcard has no address to open", () => {
+  render(<RuleAddress side="frontend" rule={{ frontend: { protocol: 1, fqdn: "*.example.com", port: 443 } }} />);
+  expect(screen.getByTitle("https://*.example.com:443")).toBeInTheDocument();
+  expect(screen.queryByRole("link")).not.toBeInTheDocument();
 });

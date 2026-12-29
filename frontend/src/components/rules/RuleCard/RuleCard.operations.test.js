@@ -20,7 +20,7 @@ const rule = {
 
 const renderCard = (props = {}) =>
   render(
-    <RuleCard rule={rule} onSelect={jest.fn()} onEdit={jest.fn()} onDelete={jest.fn()} onDuplicate={jest.fn()} {...props} />
+    <RuleCard rule={rule} onSelect={jest.fn()} onEdit={jest.fn()} onDelete={jest.fn()} onDuplicate={jest.fn()} onToggleEnabled={jest.fn()} {...props} />
   );
 
 describe("RuleCard operation state", () => {

@@ -131,6 +131,5 @@ export const authAPI = {
     api.post('/auth/change-password', { current_password: currentPassword, new_password: newPassword }),
 };
 
-export default api;
 export { API_BASE };
 

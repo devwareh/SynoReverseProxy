@@ -176,7 +176,7 @@ export default function useChanges({ enabled, onSaved }) {
     changes,
     hold: line.hold,
     estimate: line.estimate,
-    revision: line.revision,
+
     isOutOfReach,
     add,
     retry,

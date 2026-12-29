@@ -38,22 +38,19 @@ function useRules({ enabled = true } = {}) {
     if (!quiet) setError(null);
     try {
       const res = await rulesAPI.getAll();
-      const entries = res.data.data?.entries || [];
       if (isLatest()) {
-        setRules(entries);
+        setRules(res.data.data?.entries || []);
         setLoadFailed(false);
         setRequiresFirstLogin(false);
       }
-      return { success: true, data: entries };
+      return { success: true };
     } catch (err) {
-      const errorMsg = toErrorString(err, 'Failed to load rules');
-      const isFirstLogin = err?.response?.data?.detail?.requires_first_login === true;
       if (isLatest() && !quiet) {
         setLoadFailed(true);
-        setRequiresFirstLogin(isFirstLogin);
-        setError(errorMsg);
+        setRequiresFirstLogin(err?.response?.data?.detail?.requires_first_login === true);
+        setError(toErrorString(err, 'Failed to load rules'));
       }
-      return { success: false, error: errorMsg, requiresAuth: err.response?.status === 401, requiresFirstLogin: isFirstLogin };
+      return { success: false };
     } finally {
       if (!quiet) setLoading(false);
     }

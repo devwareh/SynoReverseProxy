@@ -2,20 +2,11 @@ import { Button, Input } from "../../common";
 import Modal from "../../modals/Modal/Modal";
 import "./FirstLoginModal.css";
 
-function FirstLoginModal({
-  isReauth,
-  otpCode,
-  onOtpChange,
-  error,
-  loading,
-  onCancel,
-  onSubmit,
-}) {
+function FirstLoginModal({ otpCode, onOtpChange, error, loading, onCancel, onSubmit }) {
   return (
     <Modal
-
       onClose={onCancel}
-      title={isReauth ? "Connect to your NAS" : "Enter your NAS one-time code"}
+      title="Connect to your NAS"
       size="small"
       footer={
         <>
@@ -28,16 +19,12 @@ function FirstLoginModal({
             loading={loading}
             disabled={otpCode.length !== 6}
           >
-            {isReauth ? "Connect" : "Continue"}
+            Connect
           </Button>
         </>
       }
     >
-      <p>
-        {isReauth
-          ? "Your NAS asks for a one-time code. Enter the current one from your authenticator app."
-          : "Your Synology account uses two-factor authentication. Enter the current code from your authenticator app. You need to do this only once."}
-      </p>
+      <p>Your NAS asks for a one-time code. Enter the current one from your authenticator app.</p>
       <Input
         label="6-digit code"
         className="otp-field"

@@ -82,10 +82,9 @@ export const getRuleUrl = (rule) => {
   const fqdn = rule?.frontend?.fqdn;
   // A wildcard rule has no single address to open
   if (!fqdn || fqdn.includes("*")) return null;
-  const scheme = rule.frontend.protocol === 0 ? "http" : "https";
+  const protocol = rule.frontend.protocol === 0 ? 0 : 1;
   const port = Number(rule.frontend.port);
-  const usualPort = scheme === "https" ? 443 : 80;
-  return `${scheme}://${fqdn}${port && port !== usualPort ? `:${port}` : ""}`;
+  return `${protocol ? "https" : "http"}://${fqdn}${port && port !== getUsualPort(protocol) ? `:${port}` : ""}`;
 };
 
 /** Whether this page was opened at the address of this rule. */

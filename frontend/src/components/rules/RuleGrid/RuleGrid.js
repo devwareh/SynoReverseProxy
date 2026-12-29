@@ -21,25 +21,24 @@ const RuleGrid = ({
   selectedRules,
   onSelectRule,
   onToggleAll,
-  sortBy = "description",
-  sortOrder = "asc",
+  sortBy,
+  sortOrder,
   onSort,
   onEditRule,
   onDeleteRule,
   onDuplicateRule,
   onToggleRuleEnabled,
   loading = false,
-  skeletonCount = 3,
   operationStateByRuleId = {},
-  profileNames = null,
-  openingRuleId = null,
-  editingRuleId = null,
-  view = "list",
+  profileNames,
+  openingRuleId,
+  editingRuleId,
+  view,
 }) => {
   const isPhone = useMediaQuery("(max-width: 699px)");
 
   if (loading && rules.length === 0) {
-    return <SkeletonLoader count={skeletonCount} cards={view === "cards"} />;
+    return <SkeletonLoader cards={view === "cards"} />;
   }
 
   if (rules.length === 0) {
@@ -48,6 +47,7 @@ const RuleGrid = ({
 
   const items = rules.map((rule, index) => {
     const ruleId = getRuleId(rule);
+    const profileId = getAclWhenOn(rule);
     return (
       <RuleCard
         key={ruleId || index}
@@ -59,9 +59,9 @@ const RuleGrid = ({
         onDuplicate={onDuplicateRule}
         onToggleEnabled={onToggleRuleEnabled}
         loading={loading}
-        operationState={ruleId === openingRuleId ? OPENING : operationStateByRuleId[ruleId] || null}
-        accessProfileName={profileNames?.[getAclWhenOn(rule)]}
-        isProfileMissing={Boolean(profileNames && getAclWhenOn(rule)) && !(getAclWhenOn(rule) in profileNames)}
+        operationState={ruleId === openingRuleId ? OPENING : operationStateByRuleId[ruleId]}
+        accessProfileName={profileNames?.[profileId]}
+        isProfileMissing={Boolean(profileNames && profileId) && !(profileId in profileNames)}
         isEditing={Boolean(ruleId) && ruleId === editingRuleId}
         compact={isPhone}
         view={view}
@@ -84,15 +84,13 @@ const RuleGrid = ({
       <div role="rowgroup">
         <div role="row" className="rules-head">
           <div role="columnheader">
-            {onToggleAll && (
-              <Checkbox
-                checked={allSelected}
-                indeterminate={selectedRules.size > 0 && !allSelected}
-                onChange={onToggleAll}
-                disabled={loading}
-                aria-label={allSelected ? "Deselect all rules" : "Select all rules"}
-              />
-            )}
+            <Checkbox
+              checked={allSelected}
+              indeterminate={selectedRules.size > 0 && !allSelected}
+              onChange={onToggleAll}
+              disabled={loading}
+              aria-label={allSelected ? "Deselect all rules" : "Select all rules"}
+            />
           </div>
           {SORT_COLUMNS.map(({ key, label }) => {
             const active = sortBy === key;
@@ -103,7 +101,7 @@ const RuleGrid = ({
                 aria-sort={active ? (sortOrder === "asc" ? "ascending" : "descending") : "none"}
                 className={`rules-head-sort rules-head-${key}`}
               >
-                <button type="button" onClick={() => onSort?.(key)}>
+                <button type="button" onClick={() => onSort(key)}>
                   {label}
                   {active && (sortOrder === "asc" ? <FiArrowUp aria-hidden="true" /> : <FiArrowDown aria-hidden="true" />)}
                 </button>

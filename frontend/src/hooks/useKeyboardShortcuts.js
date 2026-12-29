@@ -14,9 +14,8 @@ function isTyping(target) {
  * A single letter without a modifier is ignored while the user types in a field.
  *
  * @param {Object} shortcuts - Object mapping key combinations to handlers
- * @param {Array} deps - Dependencies array
  */
-function useKeyboardShortcuts(shortcuts, deps = []) {
+function useKeyboardShortcuts(shortcuts) {
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (typeof e.key !== 'string') return;
@@ -43,8 +42,7 @@ function useKeyboardShortcuts(shortcuts, deps = []) {
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [shortcuts, ...deps]);
+  }, [shortcuts]);
 }
 
 export default useKeyboardShortcuts;

@@ -57,7 +57,7 @@ test("the rest is on one line", () => {
 
 test("Access names the profile, a missing one, and a rule that is off", () => {
   const access = (rule, props) => {
-    const text = facts(rule, { hasProfile: true, ...props }).Access;
+    const text = facts({ ...rule, frontend: { acl: "p1" } }, props).Access;
     cleanup();
     return text;
   };

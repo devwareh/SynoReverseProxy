@@ -1,7 +1,7 @@
 import React from "react";
 import RuleAddress from "../RuleAddress/RuleAddress";
 import { describeTimeouts } from "../RuleMeta/RuleMeta";
-import { getRuleUrl } from "../../../utils/ruleFields";
+import { getAclWhenOn } from "../../../utils/ruleFields";
 import "./RuleFacts.css";
 
 /**
@@ -10,20 +10,16 @@ import "./RuleFacts.css";
  * "Not limited" is all this app knows about a rule without an access profile. Whether
  * everyone can reach the NAS depends on the router, which it can't see.
  */
-const RuleFacts = ({ rule, accessProfileName = null, isProfileMissing = false, hasProfile = false }) => {
-  const { frontend = {}, backend = {} } = rule;
+const RuleFacts = ({ rule, accessProfileName, isProfileMissing }) => {
+  const { frontend = {} } = rule;
   const isOff = rule.enabled === false;
   const headers = rule.customize_headers?.length || 0;
-  const timeouts = describeTimeouts([
-    ["connect", rule.proxy_connect_timeout || 60],
-    ["read", rule.proxy_read_timeout || 60],
-    ["send", rule.proxy_send_timeout || 60],
-  ]);
+  const timeouts = describeTimeouts(rule);
 
   let access = <span className="rule-facts-usual">Not limited</span>;
   if (isOff) access = "Nobody while it is off";
   else if (isProfileMissing) access = <span className="rule-facts-warn">Access profile deleted</span>;
-  else if (hasProfile) access = accessProfileName || "Access profile";
+  else if (getAclWhenOn(rule)) access = accessProfileName || "Access profile";
 
   const isPlain = frontend.protocol === 0 && !isOff;
   const hasOthers = isPlain || frontend.https?.hsts || headers > 0;
@@ -39,22 +35,11 @@ const RuleFacts = ({ rule, accessProfileName = null, isProfileMissing = false, h
     <dl className="rule-facts">
       <dt>Address</dt>
       <dd>
-        <RuleAddress
-          side="frontend"
-          protocol={frontend.protocol === 1 ? "HTTPS" : "HTTP"}
-          fqdn={frontend.fqdn}
-          port={frontend.port || 443}
-          href={getRuleUrl(rule)}
-        />
+        <RuleAddress side="frontend" rule={rule} />
       </dd>
       <dt>Goes to</dt>
       <dd>
-        <RuleAddress
-          side="backend"
-          protocol={backend.protocol === 1 ? "HTTPS" : "HTTP"}
-          fqdn={backend.fqdn}
-          port={backend.port || 5000}
-        />
+        <RuleAddress side="backend" rule={rule} />
       </dd>
       <dt>Access</dt>
       <dd>{access}</dd>

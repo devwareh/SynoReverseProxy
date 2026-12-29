@@ -1,30 +1,35 @@
+import { getRuleUrl, getUsualPort } from "../../../utils/ruleFields";
 import "./RuleAddress.css";
 
 /**
  * One end of a rule: the address in front of the NAS, or the service behind it.
  * What nearly every rule has goes without saying: https and its port in front, http
  * behind. Anything else stays in view, and the whole address is in the title.
+ *
+ * @param {"frontend"|"backend"} props.side
  */
-const RuleAddress = ({ side, protocol, fqdn, port, href }) => {
-  const scheme = protocol.toLowerCase();
+const RuleAddress = ({ side, rule }) => {
   const isFrontend = side === "frontend";
-  const isUsualScheme = scheme === (isFrontend ? "https" : "http");
-  const isUsualPort = isFrontend && port === (scheme === "https" ? 443 : 80);
-  // Between the NAS and the service it is normal, in front of the NAS it isn't
-  const isPlain = isFrontend && scheme === "http";
-  const full = `${scheme}://${fqdn || "no host"}${port ? `:${port}` : ""}`;
+  const { protocol, fqdn, port: ownPort } = rule[side] || {};
+  const port = ownPort || (isFrontend ? 443 : 5000);
+  const isEncrypted = protocol === 1;
+  const scheme = isEncrypted ? "https" : "http";
+  const host = fqdn || "no host";
+  const full = `${scheme}://${host}:${port}`;
+  const href = isFrontend ? getRuleUrl(rule) : null;
 
   const className = `address address-${side}`;
 
   const parts = (
     <>
-      {!isUsualScheme && (
-        <span className={`address-scheme ${isPlain ? "address-scheme-plain" : ""}`.trim()}>
+      {isEncrypted !== isFrontend && (
+        // Between the NAS and the service http is normal, in front of the NAS it isn't
+        <span className={isFrontend ? "address-scheme address-scheme-plain" : "address-scheme"}>
           {scheme}://
         </span>
       )}
-      <span className="address-host">{fqdn || "no host"}</span>
-      {port && !isUsualPort && <span className="address-port">:{port}</span>}
+      <span className="address-host">{host}</span>
+      {!(isFrontend && port === getUsualPort(protocol)) && <span className="address-port">:{port}</span>}
     </>
   );
 

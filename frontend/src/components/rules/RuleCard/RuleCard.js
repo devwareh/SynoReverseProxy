@@ -6,7 +6,7 @@ import Menu from "../../common/Menu/Menu";
 import RuleAddress from "../RuleAddress/RuleAddress";
 import RuleFacts from "../RuleFacts/RuleFacts";
 import RuleMeta from "../RuleMeta/RuleMeta";
-import { getAclWhenOn, getRuleId, getRuleUrl } from "../../../utils/ruleFields";
+import { getRuleId } from "../../../utils/ruleFields";
 import { keepFocus } from "../../../utils/focus";
 import { getRowText, isActive } from "../../../utils/operationText";
 import "./RuleCard.css";
@@ -29,25 +29,20 @@ const RuleCard = ({
   onDelete,
   onDuplicate,
   onToggleEnabled,
-  loading = false,
-  operationState = null,
-  accessProfileName = null,
-  isProfileMissing = false,
-  isEditing = false,
-  compact = false,
-  view = "list",
+  loading,
+  operationState,
+  accessProfileName,
+  isProfileMissing,
+  isEditing,
+  compact,
+  view,
 }) => {
   const ruleId = getRuleId(rule);
   const name = rule.description || "Unnamed Rule";
   const titleId = `rule-title-${ruleId}`;
   // The server marks a rule that was turned off with enabled: false
   const isOff = rule.enabled === false;
-  const frontendProtocol = rule.frontend?.protocol === 1 ? "HTTPS" : "HTTP";
-  const backendProtocol = rule.backend?.protocol === 1 ? "HTTPS" : "HTTP";
-  const frontendPort = rule.frontend?.port || 443;
-  const backendPort = rule.backend?.port || 5000;
-  const frontendFqdn = rule.frontend?.fqdn;
-  const frontendHref = getRuleUrl(rule);
+
 
   const status = operationState?.status;
   const plan = operationState?.plan;
@@ -72,29 +67,15 @@ const RuleCard = ({
     };
   }, []);
 
-  const handleSelect = () => {
-    onSelect(ruleId);
-  };
-
-  const handleEdit = () => {
-    onEdit(ruleId);
-  };
-
-  const handleDelete = () => {
-    onDelete(ruleId, name);
-  };
-
-  const handleDuplicate = () => {
-    onDuplicate(ruleId);
-  };
-
-  const handleToggleEnabled = () => {
-    onToggleEnabled(ruleId, willBeOff, name);
-  };
+  const handleEdit = () => onEdit(ruleId);
+  const handleDelete = () => onDelete(ruleId, name);
+  const handleDuplicate = () => onDuplicate(ruleId);
+  const handleToggleEnabled = () => onToggleEnabled(ruleId, willBeOff, name);
 
   const isCard = view === "cards";
   const cell = isCard ? undefined : "cell";
-  const switchLabel = willBeOff ? "Turn on rule" : "Turn off rule";
+  const switchWords = willBeOff ? "Turn on" : "Turn off";
+  const switchLabel = `${switchWords} rule`;
 
   // A card has room for words on the two actions that are used most
   const wordButton = isCard ? { variant: "quiet", size: "small" } : { variant: "icon" };
@@ -112,8 +93,7 @@ const RuleCard = ({
       {isCard ? "Edit" : <FiEdit2 />}
     </Button>
   );
-  const switchWords = willBeOff ? "Turn on" : "Turn off";
-  const switchButton = onToggleEnabled && (
+  const switchButton = (
     <Button
       {...wordButton}
       onClick={handleToggleEnabled}
@@ -166,7 +146,7 @@ const RuleCard = ({
       <div role={cell} className="rule-select">
         <Checkbox
           checked={isSelected}
-          onChange={handleSelect}
+          onChange={() => onSelect(ruleId)}
           disabled={unavailable}
           aria-label={`Select rule: ${name}`}
         />
@@ -197,42 +177,22 @@ const RuleCard = ({
       </div>
 
       {isCard ? (
-        <RuleFacts
-          rule={rule}
-          hasProfile={Boolean(getAclWhenOn(rule))}
-          accessProfileName={accessProfileName}
-          isProfileMissing={isProfileMissing}
-        />
+        <RuleFacts rule={rule} accessProfileName={accessProfileName} isProfileMissing={isProfileMissing} />
       ) : (
         <>
           <div role="cell" className="rule-frontend">
             <span className="rule-cell-label">Frontend: </span>
-            <RuleAddress
-              side="frontend"
-              protocol={frontendProtocol}
-              fqdn={frontendFqdn}
-              port={frontendPort}
-              href={frontendHref}
-            />
+            <RuleAddress side="frontend" rule={rule} />
           </div>
 
           <div role="cell" className="rule-backend">
             <span className="rule-cell-label">Backend: </span>
             <FiArrowRight className="rule-arrow" aria-hidden="true" />
-            <RuleAddress side="backend" protocol={backendProtocol} fqdn={rule.backend?.fqdn} port={backendPort} />
+            <RuleAddress side="backend" rule={rule} />
           </div>
 
           <div role="cell" className="rule-details">
-            <RuleMeta
-              hsts={Boolean(rule.frontend?.https?.hsts)}
-              unencrypted={frontendProtocol === "HTTP" && !isOff}
-              accessProfile={getAclWhenOn(rule) && !isProfileMissing ? accessProfileName || "Access profile" : null}
-              profileMissing={isProfileMissing && !isOff}
-              customHeadersCount={rule.customize_headers?.length || 0}
-              connectTimeout={rule.proxy_connect_timeout || 60}
-              readTimeout={rule.proxy_read_timeout || 60}
-              sendTimeout={rule.proxy_send_timeout || 60}
-            />
+            <RuleMeta rule={rule} accessProfileName={accessProfileName} isProfileMissing={isProfileMissing} />
           </div>
         </>
       )}
@@ -255,7 +215,7 @@ const RuleCard = ({
               ariaLabel="More actions"
               buttonProps={{ "aria-describedby": titleId, unavailable }}
               items={[
-                ...(onToggleEnabled ? [{ label: switchLabel, icon: <FiPower />, onSelect: handleToggleEnabled }] : []),
+                { label: switchLabel, icon: <FiPower />, onSelect: handleToggleEnabled },
                 { label: "Duplicate rule", icon: <FiCopy />, onSelect: handleDuplicate },
                 { label: "Delete rule", icon: <FiTrash2 />, onSelect: handleDelete, danger: true },
               ]}
