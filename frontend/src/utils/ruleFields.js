@@ -93,3 +93,6 @@ export const getRuleUrl = (rule) => {
   const usualPort = scheme === "https" ? 443 : 80;
   return `${scheme}://${fqdn}${port && port !== usualPort ? `:${port}` : ""}`;
 };
+
+/** Whether this page was opened at the address of this rule. */
+export const isOwnAddress = (rule) => rule.frontend?.fqdn?.toLowerCase() === window.location.hostname;

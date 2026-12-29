@@ -53,7 +53,7 @@ describe("useRules async mutation operations", () => {
     expect(opResult.success).toBe(true);
     await waitFor(() => expect(result.current.operations).toHaveLength(1));
     expect(result.current.operations[0].status).toBe("succeeded");
-    expect(result.current.operationSummary.succeeded).toBe(1);
+    expect(result.current.operations.map((op) => op.status)).toEqual(["succeeded"]);
   });
 
   test("timeout then verify-found resolves create as success", async () => {
@@ -130,7 +130,7 @@ describe("useRules async mutation operations", () => {
 
     expect(opResult.success).toBe(false);
     expect(result.current.operations[0].status).toBe("failed");
-    expect(result.current.operations[0].errorMessage).toMatch(/timeout/i);
+    expect(result.current.operations[0].errorMessage).toMatch(/took too long/);
   });
 
   test("conflict error does not resolve as success when same rule already existed", async () => {

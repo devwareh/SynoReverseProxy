@@ -26,10 +26,12 @@ function AclProfileList({ profiles, rules = [], rulesKnown = true, loading, onEd
   };
 
   const describeDelete = ({ uuid, name }) => {
-    if (!rulesKnown) return `Rules that use "${name}" will be open to everyone. This cannot be undone.`;
     const users = rulesUsing(rules, uuid);
-    if (users.length === 0) return `No rule uses "${name}". This cannot be undone.`;
-    return `${listNames(users)} will be open to everyone without "${name}". This cannot be undone.`;
+    if (rulesKnown && users.length === 0) return { message: `No rule uses "${name}". This cannot be undone.` };
+    return {
+      warning: `${rulesKnown ? listNames(users) : "Every rule that uses it"} will be open to everyone.`,
+      message: `"${name}" will be removed from your NAS. This cannot be undone.`,
+    };
   };
 
   if (loading) {
@@ -113,7 +115,7 @@ function AclProfileList({ profiles, rules = [], rulesKnown = true, loading, onEd
           onClose={() => setConfirmDialog(null)}
           onConfirm={confirmDeleteAction}
           title="Delete profile"
-          message={describeDelete(confirmDialog)}
+          {...describeDelete(confirmDialog)}
           variant="danger"
           confirmText="Delete profile"
         />

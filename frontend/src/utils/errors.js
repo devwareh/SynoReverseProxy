@@ -14,5 +14,11 @@ export const toErrorString = (err, fallback = "An error occurred") => {
     const text = [detail.message, detail.error].find((value) => typeof value === "string" && value);
     return text || JSON.stringify(detail);
   }
+  // The words of the request library mean nothing to the user
+  if (err?.code === "ERR_NETWORK") {
+    return "This app's own server didn't answer. Check that it is running, and your connection.";
+  }
+  if (err?.code === "ECONNABORTED") return "The server took too long to answer.";
+  if (err?.response?.status) return `${fallback} (error ${err.response.status})`;
   return err?.message || fallback;
 };

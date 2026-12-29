@@ -620,15 +620,6 @@ function useRules({ enabled = true } = {}) {
     setOperationsSafe((prev) => prev.filter((op) => op.id !== operationId));
   }, [setOperationsSafe]);
 
-  const clearCompletedOperations = useCallback(() => {
-    completedTimersRef.current.forEach((t) => {
-      clearTimeout(t.fadeTimer);
-      clearTimeout(t.removeTimer);
-    });
-    completedTimersRef.current.clear();
-    setOperationsSafe((prev) => prev.filter((op) => op.status !== 'succeeded'));
-  }, [setOperationsSafe]);
-
   const setAutoClearPaused = useCallback((paused) => {
     if (paused) {
       completedTimersRef.current.forEach((t) => {
@@ -740,16 +731,6 @@ function useRules({ enabled = true } = {}) {
     }
   }, [fetchRules]);
 
-  const operationSummary = useMemo(() => {
-    const summary = { queued: 0, running: 0, verifying: 0, failed: 0, succeeded: 0 };
-    operations.forEach((op) => {
-      if (summary[op.status] !== undefined) {
-        summary[op.status] += 1;
-      }
-    });
-    return summary;
-  }, [operations]);
-
   const operationStateByRuleId = useMemo(() => {
     const state = {};
     operations.forEach((op) => {
@@ -796,10 +777,8 @@ function useRules({ enabled = true } = {}) {
     exportRules,
     importRules,
     operations,
-    operationSummary,
     retryOperation,
     dismissOperation,
-    clearCompletedOperations,
     setAutoClearPaused,
     operationStateByRuleId,
   };

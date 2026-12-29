@@ -43,6 +43,8 @@ const Input = ({
         aria-invalid={error ? "true" : "false"}
         aria-describedby={describedBy}
         aria-required={required}
+        // Scrolling the page over a number would change it
+        onWheel={type === "number" ? (e) => e.currentTarget.blur() : undefined}
         {...props}
       />
       {error && (

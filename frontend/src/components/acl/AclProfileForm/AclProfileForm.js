@@ -106,7 +106,7 @@ function AclProfileForm({ editingProfile, onSave, onCancel, onDirtyChange, usedB
     entries.forEach(({ _id, address }) => {
       if (!address.trim()) problems[_id] = "Enter an address, or remove this line.";
       else if (!isValidAddress(address.trim())) {
-        problems[_id] = `"${address}" is not a valid IP address or range.`;
+        problems[_id] = `"${address}" is not a valid IP address or range. Use 192.168.1.20 or 192.168.1.0/24, not a name.`;
       }
     });
     const nameProblem = formName.trim() ? null : "Profile name is required.";

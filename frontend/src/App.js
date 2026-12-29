@@ -7,9 +7,10 @@ import { aclAPI, authAPI } from "./utils/api";
 import { DEFAULT_RULE_FIELDS } from "./utils/constants";
 import { toFormErrors } from "./utils/formErrors";
 import { getOperationMessage } from "./utils/operationText";
-import { fieldsToPayload, getAclWhenOn, getRuleId, isSameRule, ruleToCopyFields, ruleToFields } from "./utils/ruleFields";
+import { keepFocus } from "./utils/focus";
+import { fieldsToPayload, getAclWhenOn, getRuleId, isOwnAddress, isSameRule, ruleToCopyFields, ruleToFields } from "./utils/ruleFields";
 import { toErrorString } from "./utils/errors";
-import { isAnyModalOpen } from "./components/modals/Modal/Modal";
+import { closeTopModal, isAnyModalOpen } from "./components/modals/Modal/Modal";
 import { Header, Container, Toolbar, Footer } from "./components/layout";
 import { Button, Checkbox, Menu, SkipLink, Select } from "./components/common";
 import { RuleGrid } from "./components/rules";
@@ -39,8 +40,6 @@ const REFRESH_AFTER_MS = 30000;
 
 const addressOf = (end) =>
   `${end?.protocol === 0 ? "http" : "https"}://${end?.fqdn || ""}${end?.port ? `:${end.port}` : ""}`.toLowerCase();
-
-const isOwnAddress = (rule) => rule.frontend?.fqdn?.toLowerCase() === window.location.hostname;
 
 const countRules = (count) => `${count} ${count === 1 ? "rule" : "rules"}`;
 
@@ -158,6 +157,18 @@ function App() {
     });
   }, []);
 
+  // When the form closes, the focus goes back to the row or the button that opened it
+  const openerRef = useRef(null);
+  const openerId = editingRule ? `edit-rule-${editingRule.id}` : "new-rule";
+  useEffect(() => {
+    if (showForm) openerRef.current = openerId;
+    else if (openerRef.current) {
+      const isLost = !document.activeElement || document.activeElement === document.body;
+      if (isLost) document.getElementById(openerRef.current)?.focus();
+      openerRef.current = null;
+    }
+  }, [showForm, openerId]);
+
   // Prevents duplicate probe calls while one is already in-flight
   const authProbeInProgress = useRef(false);
 
@@ -217,6 +228,8 @@ function App() {
     return () => window.removeEventListener("nas:login-required", handleLost);
   }, [probeAuthentication]);
 
+  const [profileNames, setProfileNames] = useState(null);
+
   // Filter and sort rules based on search and sort settings
   const filteredRules = useMemo(() => {
     // Filter first
@@ -230,10 +243,18 @@ function App() {
           const matchesBackend = rule.backend?.fqdn && rule.backend.fqdn.toLowerCase().includes(term);
           const matchesFrontendPort = rule.frontend?.port && rule.frontend.port.toString().includes(term);
           const matchesBackendPort = rule.backend?.port && rule.backend.port.toString().includes(term);
+          // The words that the row shows, such as "off" or the name of an access profile
+          const matchesSetting = term.length > 2 && [
+            rule.enabled === false && "off",
+            rule.frontend?.https?.hsts && "hsts",
+            rule.enabled !== false && rule.frontend?.protocol === 0 && "not encrypted",
+            profileNames?.[getAclWhenOn(rule)]?.toLowerCase(),
+          ].some((word) => word && word.includes(term));
           // A whole address, as copied from the list or a browser
           const matchesAddress = [rule.frontend, rule.backend].some((end) => addressOf(end).includes(term.replace(/\/$/, "")));
           return (
-            matchesDescription || matchesFrontend || matchesBackend || matchesFrontendPort || matchesBackendPort || matchesAddress
+            matchesDescription || matchesFrontend || matchesBackend || matchesFrontendPort || matchesBackendPort ||
+            matchesAddress || matchesSetting
           );
         }
       );
@@ -269,7 +290,7 @@ function App() {
     });
 
     return sorted;
-  }, [rules, searchTerm, sortBy, sortOrder]);
+  }, [rules, searchTerm, sortBy, sortOrder, profileNames]);
 
   // A rule can disappear while it is selected, for example when it is deleted in DSM
   useEffect(() => {
@@ -304,7 +325,6 @@ function App() {
 
   // The names of the access profiles, for the list. Without them it says "Access profile".
   const usesProfiles = rules.some((rule) => getAclWhenOn(rule));
-  const [profileNames, setProfileNames] = useState(null);
   useEffect(() => {
     if (!isAuthenticated || !usesProfiles) return undefined;
     let cancelled = false;
@@ -338,6 +358,8 @@ function App() {
 
   // For screen readers: what the eye sees on the rows and above the list
   const [announcement, setAnnouncement] = useState("");
+  // The same words twice in a row are only read out when the text differs
+  const announce = useCallback((text) => setAnnouncement((prev) => (prev === text ? `${text}\u00a0` : text)), []);
   const announcedRef = useRef(new Set());
   useEffect(() => {
     operations.forEach((op) => {
@@ -345,26 +367,25 @@ function App() {
         announcedRef.current.delete(op.id);
       } else if (!announcedRef.current.has(op.id)) {
         announcedRef.current.add(op.id);
-        setAnnouncement(getOperationMessage(op));
+        announce(getOperationMessage(op));
       }
     });
-  }, [operations]);
+  }, [operations, announce]);
   const isSearching = searchTerm.trim() !== "";
   const matchCount = filteredRules.length;
   useEffect(() => {
     if (!isSearching) return undefined;
-    setAnnouncement(""); // the same number twice in a row is announced again
     const timer = setTimeout(
-      () => setAnnouncement(matchCount === 0 ? "No rules match your search" : `${countRules(matchCount)} found`),
+      () => announce(matchCount === 0 ? "No rules match your search" : `${countRules(matchCount)} found`),
       600
     );
     return () => clearTimeout(timer);
-  }, [isSearching, searchTerm, matchCount]);
+  }, [isSearching, searchTerm, matchCount, announce]);
   // Errors announce themselves; the rest needs an element that was there before
   const lastNotification = notifications[notifications.length - 1];
   useEffect(() => {
-    if (lastNotification && lastNotification.type !== "error") setAnnouncement(lastNotification.message);
-  }, [lastNotification]);
+    if (lastNotification && lastNotification.type !== "error") announce(lastNotification.message);
+  }, [lastNotification, announce]);
 
   // Handlers
   const handleFirstLogin = async () => {
@@ -503,6 +524,15 @@ function App() {
     });
   }, [dismissOperation, leaveForm, loadForm]);
 
+  // These take the button that was pressed away with them
+  const handleRetryOperation = useCallback((id) => { retryOperation(id); keepFocus(); }, [retryOperation]);
+  const handleDismissOperation = useCallback((id) => { dismissOperation(id); keepFocus(); }, [dismissOperation]);
+  const handleCloseNotification = useCallback((id) => {
+    const isInUse = document.activeElement?.closest?.(".toast");
+    removeNotification(id);
+    if (isInUse) keepFocus();
+  }, [removeNotification]);
+
   // Turning off or deleting the address this page came from locks the user out
   const rulesRef = useRef(rules);
   useLayoutEffect(() => { rulesRef.current = rules; }, [rules]);
@@ -568,6 +598,7 @@ function App() {
         if (result.success) {
           if (selectedArray.includes(editingId)) resetForm();
           setSelectedRules(new Set());
+          keepFocus();
         }
       },
     });
@@ -578,6 +609,7 @@ function App() {
     if (result.success) {
       // Another selection that the user is still making stays
       setSelectedRules((prev) => new Set([...prev].filter((id) => !ids.includes(id))));
+      keepFocus();
     }
   }, [setRulesEnabled]);
 
@@ -768,6 +800,18 @@ function App() {
   // With no rules, the page itself offers what can be done
   const hasToolbar = loading || rules.length > 0;
 
+  const emptyTitle = requiresFirstLogin ? "Not connected to your NAS" : "Your rules couldn't be loaded";
+  const emptyMessage = rulesError || "They are still on the NAS.";
+  useEffect(() => {
+    if (cannotShowRules) announce(`${emptyTitle}. ${emptyMessage}`);
+  }, [cannotShowRules, emptyTitle, emptyMessage, announce]);
+
+  const reload = async () => {
+    const result = await fetchRules();
+    if (result?.success) announce("The rules are up to date.");
+    keepFocus();
+  };
+
   // Keyboard shortcuts
   useKeyboardShortcuts({
     'ctrl+k': (e) => {
@@ -790,8 +834,14 @@ function App() {
     },
   }, [showForm, isAuthenticated]);
 
-
-  useLeaveGuard({ isOpen: showForm && isAuthenticated, isDirty: isFormDirty, onBack: () => leaveForm(resetForm) });
+  const [isProfileDirty, setIsProfileDirty] = useState(false);
+  useLeaveGuard({
+    isOpen: isAuthenticated && (showForm || showAclManager || showChangePassword || Boolean(confirmDialog)),
+    isDirty: isFormDirty || isProfileDirty,
+    onBack: () => {
+      if (!closeTopModal() && showForm) leaveForm(resetForm);
+    },
+  });
 
   // On a phone the first rule matters more than two buttons that are rarely used
   const isPhone = useMediaQuery("(max-width: 699px)");
@@ -804,9 +854,18 @@ function App() {
 
   // Handle logout event from API interceptor
   const [sessionEnded, setSessionEnded] = useState(false);
+  const [passwordChanged, setPasswordChanged] = useState(false);
   useEffect(() => {
-    if (isAuthenticated) setSessionEnded(false);
+    if (!isAuthenticated) return;
+    setSessionEnded(false);
+    setPasswordChanged(false);
   }, [isAuthenticated]);
+  // The server ends every session when the password changes
+  const handlePasswordChanged = () => {
+    setShowChangePassword(false);
+    setPasswordChanged(true);
+    logout();
+  };
   useEffect(() => {
     const handleExpired = () => {
       setSessionEnded(true);
@@ -841,7 +900,9 @@ function App() {
         <SkipLink />
         <Login
           notice={
-            sessionEnded
+            passwordChanged
+              ? "Password changed. Log in with the new one."
+              : sessionEnded
               ? `Your session ended.${isFormDirty ? " The rule you were working on is kept." : ""} Log in to continue.`
               : null
           }
@@ -898,7 +959,7 @@ function App() {
                     <FiSearch className="search-icon" aria-hidden="true" />
                     <input
                       type="search"
-                      placeholder="Search name, host or port"
+                      placeholder={isPhone ? "Search rules" : "Search name, host or port"}
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
                       className="search-input"
@@ -941,7 +1002,7 @@ function App() {
                       {!isPhone && <Button
                         variant="secondary"
                         onClick={chooseImportFile}
-                        disabled={loading}
+                        unavailable={loading}
                         ariaLabel="Import rules from a JSON file"
                       >
                         Import
@@ -949,7 +1010,7 @@ function App() {
                       {!isPhone && <Button
                         variant="secondary"
                         onClick={handleExport}
-                        disabled={loading}
+                        unavailable={loading}
                         ariaLabel="Export all rules to JSON"
                       >
                         Export
@@ -990,7 +1051,7 @@ function App() {
                       Connect to NAS
                     </Button>
                   ) : (
-                    <Button variant="secondary" size="small" onClick={() => fetchRules()}>
+                    <Button variant="secondary" size="small" onClick={reload}>
                       Try again
                     </Button>
                   )
@@ -1007,7 +1068,7 @@ function App() {
                   <Button
                     variant="icon"
                     className="rules-refresh"
-                    onClick={() => fetchRules()}
+                    onClick={reload}
                     ariaLabel="Load the rules again"
                     title="Load the rules again, for changes made in DSM"
                     unavailable={isBusy}
@@ -1049,13 +1110,13 @@ function App() {
 
               {cannotShowRules ? (
                 <EmptyState
-                  title={requiresFirstLogin ? "Not connected to your NAS" : "Your rules couldn't be loaded"}
-                  message={rulesError || "They are still on the NAS."}
+                  title={emptyTitle}
+                  message={emptyMessage}
                   action={
                     requiresFirstLogin ? (
                       <Button onClick={() => probeAuthentication(true)}>Connect to NAS</Button>
                     ) : (
-                      <Button variant="secondary" onClick={() => fetchRules()}>
+                      <Button variant="secondary" onClick={reload}>
                         Try again
                       </Button>
                     )
@@ -1066,7 +1127,7 @@ function App() {
                   title={searchTerm.trim() ? "No rules match your search" : "No rules yet"}
                   message={
                     searchTerm.trim()
-                      ? "Search looks at names, hosts and ports."
+                      ? "Search looks at names, hosts, ports and the settings that the list shows."
                       : "A rule sends a public address, like app.example.com, to a service on your network. Start with a new one, or bring in a file from another NAS."
                   }
                   action={
@@ -1143,12 +1204,12 @@ function App() {
       >
         <OperationsPanel
           operations={dockOperations}
-          onRetryOperation={retryOperation}
+          onRetryOperation={handleRetryOperation}
           onEditOperation={handleEditOperation}
-          onDismissOperation={dismissOperation}
+          onDismissOperation={handleDismissOperation}
           onAutoClearPauseChange={setAutoClearPaused}
         />
-        <ToastContainer notifications={notifications} onClose={removeNotification} />
+        <ToastContainer notifications={notifications} onClose={handleCloseNotification} />
       </div>
 
       {showFirstLogin && (
@@ -1184,7 +1245,11 @@ function App() {
       )}
 
       <Suspense fallback={null}>
-        <ChangePassword isOpen={showChangePassword} onClose={() => setShowChangePassword(false)} />
+        <ChangePassword
+          isOpen={showChangePassword}
+          onClose={() => setShowChangePassword(false)}
+          onChanged={handlePasswordChanged}
+        />
       </Suspense>
 
       {showAclManager && (
@@ -1192,6 +1257,7 @@ function App() {
           <AclManager
             onClose={closeAclManager}
             onProfilesChange={() => fetchRules({ silent: true })}
+            onDirtyChange={setIsProfileDirty}
             rules={rules}
             rulesKnown={!loadFailed && !(loading && rules.length === 0)}
           />

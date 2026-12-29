@@ -62,3 +62,10 @@ describe("toErrorString", () => {
     expect(toErrorString(err)).toBe('{"loc":["body"],"type":"missing"}');
   });
 });
+
+test("explains a server that doesn't answer in plain words", () => {
+  expect(toErrorString({ code: "ERR_NETWORK", message: "Network Error" })).toMatch(/didn't answer/);
+  expect(toErrorString({ code: "ECONNABORTED", message: "timeout of 30000ms exceeded" })).toMatch(/took too long/);
+  expect(toErrorString({ message: "Request failed with status code 502", response: { status: 502, data: "<html>" } }, "Not saved"))
+    .toBe("Not saved (error 502)");
+});

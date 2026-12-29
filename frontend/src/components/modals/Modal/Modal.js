@@ -10,6 +10,13 @@ const openModals = [];
 /** True while any modal is open. Page-wide shortcuts should stay quiet then. */
 export const isAnyModalOpen = () => openModals.length > 0;
 
+/** Does what Escape does, for the Back button of the browser. False if nothing is open. */
+export const closeTopModal = () => {
+  if (openModals.length === 0) return false;
+  openModals[openModals.length - 1].close();
+  return true;
+};
+
 const FOCUSABLE =
   'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex="-1"])';
 
@@ -33,6 +40,7 @@ const Modal = ({
   // Kept apart from the listener below, whose dependencies change on most renders:
   // adding the modal again each time would change the order of the stack.
   const stackKeyRef = useRef({});
+  useEffect(() => { stackKeyRef.current.close = onClose; });
   useEffect(() => {
     if (!isOpen) return undefined;
     const key = stackKeyRef.current;

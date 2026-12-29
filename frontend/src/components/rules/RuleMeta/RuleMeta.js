@@ -4,6 +4,18 @@ import "./RuleMeta.css";
 
 const DEFAULT_TIMEOUT = 60;
 
+/** Names only the timeouts that aren't the usual 60 seconds: "Read and send 600 s". */
+const describeTimeouts = (timeouts) => {
+  const bySeconds = new Map();
+  timeouts
+    .filter(([, seconds]) => seconds !== DEFAULT_TIMEOUT)
+    .forEach(([name, seconds]) => bySeconds.set(seconds, [...(bySeconds.get(seconds) || []), name]));
+  const text = [...bySeconds]
+    .map(([seconds, names]) => (names.length === 3 ? `all timeouts ${seconds} s` : `${names.join(" and ")} ${seconds} s`))
+    .join(", ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
+
 /** Lists only what differs from a plain rule, so an empty cell means "defaults". */
 const RuleMeta = ({
   unencrypted = false,
@@ -15,8 +27,7 @@ const RuleMeta = ({
   readTimeout,
   sendTimeout,
 }) => {
-  const timeouts = [connectTimeout, readTimeout, sendTimeout];
-  const customTimeouts = timeouts.some((seconds) => seconds !== DEFAULT_TIMEOUT);
+  const customTimeouts = describeTimeouts([["connect", connectTimeout], ["read", readTimeout], ["send", sendTimeout]]);
 
   if (!unencrypted && !hsts && !accessProfile && !profileMissing && !customHeadersCount && !customTimeouts) return null;
 
@@ -37,8 +48,8 @@ const RuleMeta = ({
         </li>
       )}
       {customTimeouts && (
-        <li title={`Connect ${connectTimeout} s, read ${readTimeout} s, send ${sendTimeout} s`}>
-          Timeouts {timeouts.join("/")} s
+        <li title={`Timeouts: connect ${connectTimeout} s, read ${readTimeout} s, send ${sendTimeout} s`}>
+          {customTimeouts}
         </li>
       )}
     </ul>

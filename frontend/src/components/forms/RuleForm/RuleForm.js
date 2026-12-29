@@ -9,7 +9,7 @@ import {
   PROTOCOL_OPTIONS,
 } from "../../../utils/constants";
 import { aclAPI } from "../../../utils/api";
-import { isOffProfile } from "../../../utils/accessProfiles";
+import { describeAccess, isOffProfile, splitEntries } from "../../../utils/accessProfiles";
 import { toErrorString } from "../../../utils/errors";
 import { getUsualPort, isHeaderList, parseAddress } from "../../../utils/ruleFields";
 import "./RuleForm.css";
@@ -233,6 +233,10 @@ const RuleForm = ({
     else if (errors.messages.length > 0) formRef.current?.querySelector(".form-message")?.focus();
   }, [errors]);
 
+  // What the chosen profile comes to, so nobody has to open it to find out
+  const chosenProfile = aclProfiles.find((profile) => profile.UUID === fields.acl);
+  const chosen = splitEntries(chosenProfile?.rules || []);
+
   // A copy needs an address of its own before anything else
   const isCopy = Boolean(copyOf);
   useEffect(() => {
@@ -241,13 +245,6 @@ const RuleForm = ({
     host?.focus();
     host?.select();
   }, [isCopy]);
-
-  // Give focus back to the row that opened the form, or to the button for a new rule.
-  const editingId = editingRule?.id;
-  useEffect(
-    () => () => document.getElementById(editingId ? `edit-rule-${editingId}` : "new-rule")?.focus(),
-    [editingId]
-  );
 
   const title = editingRule ? `Edit ${editingRule.name || "rule"}` : copyOf ? `Copy of ${copyOf}` : "New rule";
   const hasOwnConnection = CONNECTION_FIELDS.some((name) => String(fields[name]) !== String(DEFAULT_RULE_FIELDS[name]));
@@ -352,6 +349,7 @@ const RuleForm = ({
               </Button>
             )}
           </div>
+          {chosenProfile && <p className="form-help">{describeAccess(chosen.entries, chosen.allowOthers)}</p>}
           {aclFetchError && (
             <div className="form-error" role="alert">
               Could not load access profiles: {aclFetchError}

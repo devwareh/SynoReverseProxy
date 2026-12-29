@@ -24,7 +24,6 @@
 
 @media (max-width: 699px) {
   .toolbar {
-    position: static;
     flex-wrap: nowrap;
     gap: 8px;
   }

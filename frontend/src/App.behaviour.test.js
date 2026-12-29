@@ -361,6 +361,43 @@ describe("the rule form", () => {
     await waitFor(() => expect(screen.queryByDisplayValue("Holiday photos")).not.toBeInTheDocument());
   });
 
+  test("going back closes the window in front, and Save works again after it", async () => {
+    setUp();
+    const own = { ...RULES[1], frontend: { ...RULES[1].frontend, fqdn: "localhost" } };
+    rulesAPI.getAll.mockResolvedValue({ data: { data: { entries: [own] } } });
+    rulesAPI.getById.mockResolvedValue({ data: { data: { entry: own } } });
+    await openPhotos();
+    typeInto(await screen.findByDisplayValue("2283"), "9999");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await question();
+    act(() => window.history.back());
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(screen.getByDisplayValue("9999")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save changes" })).not.toHaveAttribute("aria-disabled"));
+  });
+
+  test("the focus follows from one form to the next, and back to the row at the end", async () => {
+    setUp();
+    await openPhotos();
+    await screen.findByRole("heading", { name: "Edit Photos" });
+    fireEvent.click(within(card("Plain site")).getByRole("button", { name: "Edit rule" }));
+    await screen.findByRole("heading", { name: "Edit Plain site" });
+    expect(screen.getByLabelText("Name")).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(within(card("Plain site")).getByRole("button", { name: "Edit rule" })).toHaveFocus());
+  });
+
+  test("the form says what the chosen access profile allows", async () => {
+    setUp();
+    aclAPI.getAll.mockResolvedValue({ data: { data: { entries: [
+      { UUID: "p1", name: "Home", rules: [{ access: true, address: "10.0.0.0/8" }, { access: false, address: "" }] },
+    ] } } });
+    await openPhotos();
+    await screen.findByRole("option", { name: "Home" });
+    typeInto(screen.getByLabelText("Access profile"), "p1");
+    expect(screen.getByText("Only 10.0.0.0/8 can open it.")).toBeInTheDocument();
+  });
+
   test("closing the page asks only when something would be lost", async () => {
     setUp();
     const closePage = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
@@ -531,6 +568,19 @@ describe("the list", () => {
     expect(screen.getByRole("button", { name: "Import rules" })).toBeInTheDocument();
   });
 
+  test("a failed load is read out, and the search finds what the rows say", async () => {
+    setUp();
+    rulesAPI.getAll.mockRejectedValue({ code: "ERR_NETWORK", message: "Network Error" });
+    await screen.findByRole("heading", { name: "Your rules couldn't be loaded" });
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(/couldn't be loaded.*server didn't answer/));
+    rulesAPI.getAll.mockResolvedValue({ data: { data: { entries: RULES } } });
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByText("Photos");
+    typeInto(screen.getByPlaceholderText(/search/i), "not encrypted");
+    expect(screen.getByText("Plain site")).toBeInTheDocument();
+    expect(screen.queryByText("Photos")).not.toBeInTheDocument();
+  });
+
   test("says so when the access profile of a rule is gone", async () => {
     setUp();
     rulesAPI.getAll.mockResolvedValue({ data: { data: { entries: [{ ...RULES[1], frontend: { ...RULES[1].frontend, acl: "gone" } }] } } });
@@ -613,8 +663,7 @@ describe("changing the password", () => {
     typeInto(within(dialog).getByLabelText("Confirm new password"), "new-password");
     authAPI.changePassword.mockResolvedValue({ data: { success: true, message: "Password changed." } });
     fireEvent.submit(within(dialog).getByLabelText("New password"));
-    expect(await screen.findByText("Password changed.")).toBeInTheDocument();
-    pressEscape();
-    expect(await screen.findByLabelText("Username")).toBeInTheDocument();
+    expect(await screen.findByText("Password changed. Log in with the new one.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Username")).toBeInTheDocument();
   });
 });

@@ -15,12 +15,12 @@ jest.mock("../../../utils/api", () => ({
 
 // Mock ConfirmDialog to avoid Modal portal complexity in tests
 jest.mock("../../modals/ConfirmDialog/ConfirmDialog", () => {
-  return function MockConfirmDialog({ isOpen, onConfirm, onClose, title, message, confirmText }) {
+  return function MockConfirmDialog({ isOpen, onConfirm, onClose, title, warning, message, confirmText }) {
     if (!isOpen) return null;
     return (
       <div data-testid="confirm-dialog">
         <span data-testid="confirm-title">{title}</span>
-        <span data-testid="confirm-message">{message}</span>
+        <span data-testid="confirm-message">{warning} {message}</span>
         <button onClick={onConfirm}>{confirmText || "Confirm"}</button>
         <button onClick={onClose}>Cancel</button>
       </div>
@@ -254,4 +254,19 @@ test("a line that never applies says why, and works after it is moved up", async
   await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
   await waitFor(() => expect(aclAPI.update).toHaveBeenCalled());
   expect(aclAPI.update.mock.calls[0][1].rules[0]).toEqual({ access: false, address: "192.168.1.50" });
+});
+
+test("asks before new lines can lock out the person who saves them", async () => {
+  aclAPI.getAll.mockResolvedValue({ data: { data: { entries: SAMPLE_PROFILES } } });
+  aclAPI.update.mockResolvedValue({ data: { success: true } });
+  const own = { UUID: "r", description: "This app", frontend: { fqdn: "localhost", port: 443, protocol: 1, acl: "uuid-1" } };
+  render(<AclManager onClose={mockOnClose} rules={[own]} />);
+  await userEvent.click(await screen.findByRole("button", { name: /edit home network/i }));
+  await userEvent.click(screen.getByRole("button", { name: /remove address 1/i }));
+  await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  const dialog = await screen.findByTestId("confirm-dialog");
+  expect(dialog).toHaveTextContent(/using an address with this profile/);
+  expect(aclAPI.update).not.toHaveBeenCalled();
+  await userEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
+  await waitFor(() => expect(aclAPI.update).toHaveBeenCalled());
 });

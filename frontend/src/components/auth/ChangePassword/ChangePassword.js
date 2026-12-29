@@ -1,36 +1,22 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { useAuth } from '../../../contexts/AuthContext';
 import Button from '../../common/Button/Button';
 import Input from '../../common/Input/Input';
 import Modal from '../../modals/Modal/Modal';
 import './ChangePassword.css';
 
-const ChangePassword = ({ isOpen, onClose }) => {
-  const { changePassword, logout } = useAuth();
+const ChangePassword = ({ isOpen, onClose, onChanged }) => {
+  const { changePassword } = useAuth();
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
-
-  // The server ends every session when the password changes, so the user has to log
-  // in again. Give them a moment to read that before the login page appears.
-  const logoutTimerRef = useRef(null);
-  const finish = () => {
-    clearTimeout(logoutTimerRef.current);
-    logoutTimerRef.current = null;
-    setSuccess('');
-    onClose();
-    logout();
-  };
-  useEffect(() => () => clearTimeout(logoutTimerRef.current), []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (loading) return;
     setError('');
-    setSuccess('');
 
     // Validation
     if (!currentPassword || !newPassword || !confirmPassword) {
@@ -57,30 +43,23 @@ const ChangePassword = ({ isOpen, onClose }) => {
 
     const result = await changePassword(currentPassword, newPassword);
     
+    setLoading(false);
     if (result.success) {
-      setSuccess(result.message || 'Password changed successfully');
-      // Clear form
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      logoutTimerRef.current = setTimeout(finish, 2000);
+      onChanged();
     } else {
       setError(result.error || 'Password change failed');
     }
-    
-    setLoading(false);
   };
 
   const handleClose = () => {
-    if (logoutTimerRef.current) {
-      finish();
-      return;
-    }
+    if (loading) return; // the answer decides where to go next
     setCurrentPassword('');
     setNewPassword('');
     setConfirmPassword('');
     setError('');
-    setSuccess('');
     onClose();
   };
 
@@ -93,12 +72,6 @@ const ChangePassword = ({ isOpen, onClose }) => {
           </div>
         )}
 
-        {success && (
-          <div className="form-message form-message-success" role="status">
-            {success}
-          </div>
-        )}
-
         <Input
           label="Current password"
           id="current-password"
@@ -107,7 +80,7 @@ const ChangePassword = ({ isOpen, onClose }) => {
           onChange={(e) => setCurrentPassword(e.target.value)}
           required
           autoComplete="current-password"
-          disabled={loading}
+          readOnly={loading}
         />
 
         <Input
@@ -119,7 +92,7 @@ const ChangePassword = ({ isOpen, onClose }) => {
           helpText="At least 8 characters"
           required
           autoComplete="new-password"
-          disabled={loading}
+          readOnly={loading}
         />
 
         <Input
@@ -130,7 +103,7 @@ const ChangePassword = ({ isOpen, onClose }) => {
           onChange={(e) => setConfirmPassword(e.target.value)}
           required
           autoComplete="new-password"
-          disabled={loading}
+          readOnly={loading}
         />
 
         <div className="change-password-actions">
