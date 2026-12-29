@@ -49,7 +49,7 @@ def get_new_session(
     settings = get_settings()
     settings.require_nas()
     global _ssl_warned
-    if not settings.synology_ssl_verify and not _ssl_warned:
+    if settings.synology_nas_url.startswith("https") and not settings.synology_ssl_verify and not _ssl_warned:
         _ssl_warned = True
         _logger.warning(
             "SSL certificate verification disabled (SYNOLOGY_SSL_VERIFY=false). "
