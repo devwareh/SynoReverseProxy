@@ -74,6 +74,11 @@ const describeConnection = (fields) => {
 
 const NO_ERRORS = { fields: {}, messages: [] };
 
+/**
+ * @param {Function} props.onHeadersInvalid - Called with true while the header text can't be read, and with false afterwards.
+ * @param {string} [props.copyOf] - The name of the rule that this new one started from.
+ * @param {boolean} props.isOff - The rule is turned off. Saving keeps it off.
+ */
 const RuleForm = ({
   fields,
   onChange,

@@ -2,21 +2,6 @@ import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import AclProfileList from "./AclProfileList";
 
-// Mock ConfirmDialog to avoid portal complexity
-jest.mock("../../modals/ConfirmDialog/ConfirmDialog", () => {
-  return function MockConfirmDialog({ isOpen, onConfirm, onClose, title, message, confirmText }) {
-    if (!isOpen) return null;
-    return (
-      <div data-testid="confirm-dialog">
-        <span data-testid="confirm-title">{title}</span>
-        <span data-testid="confirm-message">{message}</span>
-        <button onClick={onConfirm}>{confirmText || "Confirm"}</button>
-        <button onClick={onClose}>Cancel</button>
-      </div>
-    );
-  };
-});
-
 // ─── fixtures ────────────────────────────────────────────────────────────────
 
 const PROFILES = [
@@ -128,7 +113,7 @@ describe("AclProfileList — delete action", () => {
     const windowConfirmSpy = jest.spyOn(window, "confirm");
     renderList();
     await userEvent.click(screen.getByRole("button", { name: /delete home network/i }));
-    expect(screen.getByTestId("confirm-dialog")).toBeInTheDocument();
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
     expect(windowConfirmSpy).not.toHaveBeenCalled();
     windowConfirmSpy.mockRestore();
   });
@@ -136,15 +121,15 @@ describe("AclProfileList — delete action", () => {
   test("confirm dialog shows the correct profile name", async () => {
     renderList();
     await userEvent.click(screen.getByRole("button", { name: /delete home network/i }));
-    const dialog = screen.getByTestId("confirm-dialog");
-    expect(within(dialog).getByTestId("confirm-message")).toHaveTextContent("Home Network");
+    const dialog = screen.getByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Home Network");
   });
 
   test("confirming delete calls onDelete with the correct uuid", async () => {
     const onDelete = jest.fn().mockResolvedValue(undefined);
     renderList({ onDelete });
     await userEvent.click(screen.getByRole("button", { name: /delete home network/i }));
-    const dialog = screen.getByTestId("confirm-dialog");
+    const dialog = screen.getByRole("alertdialog");
     await userEvent.click(within(dialog).getByRole("button", { name: /delete/i }));
     expect(onDelete).toHaveBeenCalledWith("uuid-1");
   });

@@ -47,6 +47,7 @@ const isValidAddress = (addr) => {
 const contentOf = (name, entries, allowOthers) =>
   JSON.stringify([name.trim(), entries.map(({ access, address }) => [access, address]), allowOthers]);
 
+/** `usedBy`: the names of the rules that have this profile. `isDraft`: this was entered before and isn't saved. */
 function AclProfileForm({ editingProfile, onSave, onCancel, onDirtyChange, usedBy = [], initialName, initialRules, isDraft = false }) {
   const isNew = editingProfile === "new";
   const [stored] = useState(() => splitEntries(initialRules));

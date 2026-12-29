@@ -13,25 +13,16 @@ const ChangeStatus = ({ change: { kind, status } }) => (
 );
 
 function AclProfileList({ profiles, changes = [], rules = [], rulesKnown = true, loading, onEdit, onDelete, onNew }) {
-  const [confirmDialog, setConfirmDialog] = useState(null);
+  // The profile that is about to be deleted, once the question is answered
+  const [deleting, setDeleting] = useState(null);
 
-  const handleDelete = (uuid, name) => {
-    setConfirmDialog({ uuid, name });
-  };
-
-  const confirmDeleteAction = async () => {
-    if (!confirmDialog) return;
-    const { uuid } = confirmDialog;
-    setConfirmDialog(null);
-    await onDelete(uuid);
-  };
 
   // The change of a profile that is in the line, and the new ones that aren't on the NAS yet
   const changeOf = (uuid) => changes.filter((change) => change.ids[0] === uuid).pop();
   const newOnes = changes.filter((change) => change.kind === "profile-create" && isUnfinished(change.status));
 
-  const describeDelete = ({ uuid, name }) => {
-    const users = rulesUsing(rules, uuid);
+  const describeDelete = ({ UUID, name }) => {
+    const users = rulesUsing(rules, UUID);
     if (rulesKnown && users.length === 0) return { message: `No rule uses "${name}". This cannot be undone.` };
     return {
       warning: `${rulesKnown ? listNames(users) : "Every rule that uses it"} will then be open to anyone who can reach your NAS.`,
@@ -103,7 +94,7 @@ function AclProfileList({ profiles, changes = [], rules = [], rulesKnown = true,
                 <Button
                   variant="icon"
                   className="btn-delete"
-                  onClick={() => handleDelete(profile.UUID, profile.name)}
+                  onClick={() => setDeleting(profile)}
                   unavailable={isGoing}
                   ariaLabel={`Delete ${profile.name}`}
                   title="Delete"
@@ -131,14 +122,15 @@ function AclProfileList({ profiles, changes = [], rules = [], rulesKnown = true,
           New profile
         </Button>
       </div>
-      {confirmDialog && (
+      {deleting && (
         <ConfirmDialog
-          isOpen={true}
-          onClose={() => setConfirmDialog(null)}
-          onConfirm={confirmDeleteAction}
+          onClose={() => setDeleting(null)}
+          onConfirm={() => {
+            setDeleting(null);
+            onDelete(deleting.UUID);
+          }}
           title="Delete profile"
-          {...describeDelete(confirmDialog)}
-          variant="danger"
+          {...describeDelete(deleting)}
           confirmText="Delete profile"
         />
       )}

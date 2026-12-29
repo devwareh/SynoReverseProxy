@@ -1,12 +1,9 @@
 import "./SkipLink.css";
 
-const SkipLink = ({ targetId = "main-content", label = "Skip to main content" }) => {
-  return (
-    <a href={`#${targetId}`} className="skip-link">
-      {label}
-    </a>
-  );
-};
+const SkipLink = () => (
+  <a href="#main-content" className="skip-link">
+    Skip to main content
+  </a>
+);
 
 export default SkipLink;
-

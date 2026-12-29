@@ -7,8 +7,8 @@ const Nested = () => {
   const [inner, setInner] = useState(true);
   return (
     <>
-      <Modal isOpen={outer} onClose={() => setOuter(false)} title="Outer"><p>outer text</p></Modal>
-      <Modal isOpen={inner} onClose={() => setInner(false)} title="Inner"><p>inner text</p></Modal>
+      {outer && <Modal onClose={() => setOuter(false)} title="Outer"><p>outer text</p></Modal>}
+      {inner && <Modal onClose={() => setInner(false)} title="Inner"><p>inner text</p></Modal>}
     </>
   );
 };
@@ -34,7 +34,7 @@ const WithField = () => {
     <>
       <button onClick={() => setOpen(true)}>Open</button>
       {open && (
-        <Modal isOpen onClose={() => setOpen(false)} title="Second factor" footer={<button>Send</button>}>
+        <Modal onClose={() => setOpen(false)} title="Second factor" footer={<button>Send</button>}>
           <input aria-label="Code" />
         </Modal>
       )}

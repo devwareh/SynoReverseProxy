@@ -1,12 +1,5 @@
 import "./Container.css";
 
-const Container = ({ children, className = "" }) => {
-  return (
-    <div className={`app-container ${className}`.trim()}>
-      {children}
-    </div>
-  );
-};
+const Container = ({ children }) => <div className="app-container">{children}</div>;
 
 export default Container;
-

@@ -3,7 +3,6 @@ import Modal from "../../modals/Modal/Modal";
 import "./FirstLoginModal.css";
 
 function FirstLoginModal({
-  isOpen,
   isReauth,
   otpCode,
   onOtpChange,
@@ -14,7 +13,7 @@ function FirstLoginModal({
 }) {
   return (
     <Modal
-      isOpen={isOpen}
+
       onClose={onCancel}
       title={isReauth ? "Connect to your NAS" : "Enter your NAS one-time code"}
       size="small"

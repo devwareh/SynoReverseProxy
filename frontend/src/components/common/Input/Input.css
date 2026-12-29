@@ -42,8 +42,7 @@
   cursor: not-allowed;
 }
 
-.form-input-error,
-.form-select-error {
+.form-input-error {
   border-color: var(--danger);
 }
 

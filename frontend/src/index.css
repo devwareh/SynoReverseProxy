@@ -23,7 +23,6 @@
   --accent-tint: #1f2a37;
   --warn: #e3b35c;
   --ok: #7cc295;
-  --ok-tint: #1c2a22;
   --danger: #f28b82;
   --danger-tint: #2f1f1f;
   --on-danger: #ffffff;
@@ -63,7 +62,6 @@
     --accent-tint: #e6effa;
     --warn: #8a5a00;
     --ok: #1f7040;
-    --ok-tint: #e5f3ea;
     --danger: #b3261e;
     --danger-tint: #fbe9e7;
     --danger-fill: #b83a34;

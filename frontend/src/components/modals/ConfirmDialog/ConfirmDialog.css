@@ -2,9 +2,6 @@
 .confirm-message {
   white-space: pre-line;
   overflow-wrap: anywhere;
-}
-
-.confirm-message {
   color: var(--muted);
 }
 

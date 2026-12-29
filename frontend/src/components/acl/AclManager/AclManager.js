@@ -14,6 +14,16 @@ import "./AclManager.css";
 
 const NEW_PROFILE = { uuid: null, name: "", rules: [] };
 
+/**
+ * The window with the access profiles: a list, or the form for one of them.
+ *
+ * @param {Function} props.onChange - Puts a change in the line. Returns { success, error }.
+ * @param {Object[]} props.changes - The changes of access profiles that are in the line.
+ * @param {number} props.savedCount - Goes up when a profile was saved, so that the list is loaded again.
+ * @param {Object} [props.draft] - What was entered before, for a change that didn't work: { uuid, name, rules, error }
+ * @param {Function} props.onDirtyChange - Told whether the form holds changes that aren't saved.
+ * @param {boolean} props.rulesKnown - False while the list of rules is missing, so nobody can tell which rules use a profile.
+ */
 function AclManager({ onClose, onChange, changes = [], savedCount = 0, draft = null, onDirtyChange, rules = [], rulesKnown = true }) {
   const [profiles, setProfiles] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -143,7 +153,6 @@ function AclManager({ onClose, onChange, changes = [], savedCount = 0, draft = n
 
   return (
     <Modal
-      isOpen
       title={title}
       // Escape goes back one step; a slip beside the window must not lose the form
       onClose={() => leaveForm(isEditing ? showList : onClose)}
@@ -195,7 +204,6 @@ function AclManager({ onClose, onChange, changes = [], savedCount = 0, draft = n
 
       {question && (
         <ConfirmDialog
-          isOpen
           onClose={() => {
             setQuestion(null);
             question.onCancel?.();

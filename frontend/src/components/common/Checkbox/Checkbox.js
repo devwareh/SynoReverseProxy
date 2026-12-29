@@ -9,7 +9,6 @@ const Checkbox = ({
   label,
   disabled = false,
   indeterminate = false,
-  className = "",
   ...props
 }) => {
   const generatedId = useId();
@@ -32,7 +31,7 @@ const Checkbox = ({
   );
 
   return (
-    <div className={`checkbox-group ${className}`.trim()}>
+    <div className="checkbox-group">
       {/* Without a text beside it, the box gets a larger area to tap. */}
       {label ? box : <label className="checkbox-hit">{box}</label>}
       {label && (

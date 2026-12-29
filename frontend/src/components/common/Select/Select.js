@@ -1,74 +1,26 @@
 import { useId } from "react";
 import "./Select.css";
 
-const Select = ({
-  label,
-  id,
-  name,
-  value,
-  onChange,
-  options = [],
-  required = false,
-  disabled = false,
-  error,
-  helpText,
-  className = "",
-  ...props
-}) => {
+const Select = ({ label, id, name, options, ...props }) => {
   const generatedId = useId();
   const selectId = id || name || generatedId;
-  const errorId = error ? `${selectId}-error` : undefined;
-  const helpId = helpText ? `${selectId}-help` : undefined;
-  const describedBy = [errorId, helpId].filter(Boolean).join(" ") || undefined;
 
   return (
-    <div className={`form-group ${className}`}>
+    <div className="form-group">
       {label && (
         <label htmlFor={selectId} className="form-label">
           {label}
         </label>
       )}
-      <select
-        id={selectId}
-        name={name}
-        value={value}
-        onChange={onChange}
-        required={required}
-        disabled={disabled}
-        className={`form-select ${error ? "form-select-error" : ""}`}
-        aria-invalid={error ? "true" : "false"}
-        aria-describedby={describedBy}
-        aria-required={required}
-        {...props}
-      >
-        {options.map((option) => {
-          if (typeof option === "object") {
-            return (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            );
-          }
-          return (
-            <option key={option} value={option}>
-              {option}
-            </option>
-          );
-        })}
+      <select id={selectId} name={name} className="form-select" {...props}>
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
       </select>
-      {error && (
-        <div id={errorId} className="form-error" role="alert">
-          {error}
-        </div>
-      )}
-      {helpText && !error && (
-        <small id={helpId} className="form-help">
-          {helpText}
-        </small>
-      )}
     </div>
   );
 };
 
 export default Select;
-

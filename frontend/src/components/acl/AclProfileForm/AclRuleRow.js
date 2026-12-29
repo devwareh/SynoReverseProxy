@@ -2,6 +2,7 @@ import { FiArrowUp, FiTrash2 } from "react-icons/fi";
 import { Button } from "../../common";
 import AccessSwitch from "./AccessSwitch";
 
+/** `overruledBy`: the number of the line that decides first and says the opposite. 0 for none. */
 function AclRuleRow({ index, entry, error, overruledBy = 0, onToggleAccess, onAddressChange, onMoveUp, onRemove }) {
   const number = index + 1;
   const noteId = `acl-address-note-${entry._id}`;

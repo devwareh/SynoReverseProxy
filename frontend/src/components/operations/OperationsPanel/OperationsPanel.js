@@ -1,7 +1,7 @@
 import { memo, useState } from "react";
 import { FiAlertCircle, FiCheck, FiX } from "react-icons/fi";
 import Button from "../../common/Button/Button";
-import { describeSeconds, describeTime, getOperationMessage, isActive, isProfileChange } from "../../../utils/operationText";
+import { describeSeconds, describeTime, getOperationMessage, isActive, isProfileChange, isUnfinished } from "../../../utils/operationText";
 import "./OperationsPanel.css";
 
 const WAITING_WORDS = {
@@ -145,7 +145,7 @@ const pickReports = (changes) => {
   });
   groups.forEach((members) => {
     const { id, size } = members[0].group;
-    const isFinished = !changes.some((change) => change.group?.id === id && change.status !== "done" && change.status !== "failed");
+    const isFinished = !changes.some((change) => change.group?.id === id && isUnfinished(change.status));
     // Until then the line above says how far it is
     if (isFinished) {
       const count = members.length;
@@ -156,7 +156,15 @@ const pickReports = (changes) => {
   return reports;
 };
 
-/** What goes on with the NAS: the line of changes, and what became of them. */
+/**
+ * What goes on with the NAS: the line of changes, and what became of them.
+ *
+ * @param {Object[]} props.changes - As the server lists them. See _describe in backend/app/core/save_line.py.
+ * @param {Object} [props.hold] - Why the whole line waits: { reason: "login" or "unreachable", message }
+ * @param {Object} [props.estimate] - Seconds, from what the last saves took. Null until one was measured.
+ * @param {Function} props.onEdit - Opens the form with what was entered.
+ * @param {Function} props.onDismiss - Also cancels a change that waits.
+ */
 const OperationsPanel = ({
   changes,
   hold = null,
@@ -169,7 +177,7 @@ const OperationsPanel = ({
   onResume,
   onPauseChange,
 }) => {
-  const unfinished = changes.filter((change) => change.status === "waiting" || isActive(change.status));
+  const unfinished = changes.filter((change) => isUnfinished(change.status));
   const reports = pickReports(changes);
   if (unfinished.length === 0 && reports.length === 0) return null;
 

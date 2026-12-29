@@ -1,10 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useAuth } from '../../../contexts/AuthContext';
 import Button from '../../common/Button/Button';
 import Input from '../../common/Input/Input';
 import Checkbox from '../../common/Checkbox/Checkbox';
 import '../auth.css';
 
+/** `notice`: why the user has to log in again. */
 const Login = ({ notice, onDefaultLogin }) => {
   const { login } = useAuth();
   const [username, setUsername] = useState('');
@@ -13,43 +14,24 @@ const Login = ({ notice, onDefaultLogin }) => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => {
-    // Focus username input on mount
-    const usernameInput = document.getElementById('login-username');
-    if (usernameInput) {
-      usernameInput.focus();
-    }
-  }, []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (loading) return;
     setError('');
-    setLoading(true);
-
     if (!username.trim() || !password.trim()) {
       setError('Please enter both username and password');
-      setLoading(false);
       return;
     }
 
-    try {
-      const result = await login(username.trim(), password, rememberMe);
-      
-      if (!result.success) {
-        setError(result.error || 'Login failed');
-        setLoading(false);
-        document.getElementById('login-password')?.focus();
-      } else {
-        if (result.defaultLogin) onDefaultLogin?.();
-        // Login successful - AuthContext will update state
-        // Component will re-render and redirect automatically
-        setLoading(false);
-      }
-    } catch (err) {
-      console.error('Login form error:', err);
-      setError('An unexpected error occurred. Please try again.');
-      setLoading(false);
+    setLoading(true);
+    const result = await login(username.trim(), password, rememberMe);
+    setLoading(false);
+    if (!result.success) {
+      setError(result.error);
+      document.getElementById('login-password')?.focus();
+    } else if (result.defaultLogin) {
+      onDefaultLogin();
     }
   };
 
@@ -73,6 +55,7 @@ const Login = ({ notice, onDefaultLogin }) => {
           value={username}
           onChange={(e) => setUsername(e.target.value)}
           required
+          autoFocus
           autoComplete="username"
           autoCapitalize="none"
         />

@@ -12,6 +12,15 @@ import { getRowText, isActive } from "../../../utils/operationText";
 import "./RuleCard.css";
 import "./RuleCards.css";
 
+/**
+ * One rule, as a row of the list or as a card.
+ *
+ * @param {Object} [props.operationState] - The change of this rule that is most urgent, and as `plan` what the
+ *   rule will be once the waiting changes are saved: { enabled, isDeleted, rule }
+ * @param {boolean} props.isProfileMissing - The rule names a profile that the NAS no longer has.
+ * @param {boolean} props.isEditing - This rule is open in the form.
+ * @param {boolean} props.compact - Phone: all actions but Edit go into a menu with words.
+ */
 const RuleCard = ({
   rule,
   isSelected = false,

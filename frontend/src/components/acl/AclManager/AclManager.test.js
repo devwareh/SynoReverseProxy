@@ -9,21 +9,6 @@ jest.mock("../../../utils/api", () => ({
   },
 }));
 
-// Mock ConfirmDialog to avoid Modal portal complexity in tests
-jest.mock("../../modals/ConfirmDialog/ConfirmDialog", () => {
-  return function MockConfirmDialog({ isOpen, onConfirm, onClose, title, warning, message, confirmText }) {
-    if (!isOpen) return null;
-    return (
-      <div data-testid="confirm-dialog">
-        <span data-testid="confirm-title">{title}</span>
-        <span data-testid="confirm-message">{warning} {message}</span>
-        <button onClick={onConfirm}>{confirmText || "Confirm"}</button>
-        <button onClick={onClose}>Cancel</button>
-      </div>
-    );
-  };
-});
-
 const { aclAPI } = require("../../../utils/api");
 
 const SAMPLE_PROFILES = [
@@ -188,7 +173,7 @@ describe("AclManager — delete flow", () => {
     renderAclManager();
     await screen.findByText("Home Network");
     await userEvent.click(screen.getByRole("button", { name: /delete home network/i }));
-    expect(screen.getByTestId("confirm-dialog")).toBeInTheDocument();
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
     expect(windowConfirmSpy).not.toHaveBeenCalled();
     windowConfirmSpy.mockRestore();
   });
@@ -197,7 +182,7 @@ describe("AclManager — delete flow", () => {
     renderAclManager();
     await screen.findByText("Home Network");
     await userEvent.click(screen.getByRole("button", { name: /delete home network/i }));
-    const dialog = screen.getByTestId("confirm-dialog");
+    const dialog = screen.getByRole("alertdialog");
     await userEvent.click(within(dialog).getByRole("button", { name: /delete/i }));
     await waitFor(() => expect(onChange).toHaveBeenCalledWith({
       kind: "profile-delete", ids: ["uuid-1"], names: { "uuid-1": "Home Network" },
@@ -224,7 +209,7 @@ describe("AclManager — leaving the form", () => {
     expect(screen.getByLabelText("Profile name")).toHaveFocus();
     await userEvent.type(screen.getByLabelText("Profile name"), " 2");
     await userEvent.keyboard("{Escape}");
-    expect(screen.getByTestId("confirm-title")).toHaveTextContent("Discard changes?");
+    expect(screen.getByRole("alertdialog", { name: "Discard changes?" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Discard changes" }));
     expect(screen.getByText("Office")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /edit home network/i })).toHaveFocus();
@@ -258,7 +243,7 @@ test("asks before new lines can lock out the person who saves them", async () =>
   await userEvent.click(await screen.findByRole("button", { name: /edit home network/i }));
   await userEvent.click(screen.getByRole("button", { name: /remove address 1/i }));
   await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
-  const dialog = await screen.findByTestId("confirm-dialog");
+  const dialog = await screen.findByRole("alertdialog");
   expect(dialog).toHaveTextContent(/using an address with this profile/);
   expect(onChange).not.toHaveBeenCalled();
   await userEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
@@ -315,6 +300,6 @@ describe("AclManager — the line of changes", () => {
     expect(screen.getByText("Your NAS refused this profile.")).toBeInTheDocument();
     // Nothing of it is saved, so leaving asks
     await userEvent.keyboard("{Escape}");
-    expect(screen.getByTestId("confirm-title")).toHaveTextContent("Discard changes?");
+    expect(screen.getByRole("alertdialog", { name: "Discard changes?" })).toBeInTheDocument();
   });
 });

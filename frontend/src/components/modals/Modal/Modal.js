@@ -19,17 +19,14 @@ export const closeTopModal = () => {
 const FOCUSABLE =
   'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), summary, [tabindex]:not([tabindex="-1"])';
 
+/** A window over the page, open for as long as it is rendered. `describedBy`: the id of the text that explains it. */
 const Modal = ({
-  isOpen,
   onClose,
   title,
-  ariaLabel,
   children,
   footer,
   size = "medium",
-  className = "",
   closeOnOverlayClick = true,
-  closeOnEscape = true,
   role = "dialog",
   describedBy,
 }) => {
@@ -41,48 +38,42 @@ const Modal = ({
   const stackKeyRef = useRef({});
   useEffect(() => { stackKeyRef.current.close = onClose; });
   useEffect(() => {
-    if (!isOpen) return undefined;
     const key = stackKeyRef.current;
     openModals.push(key);
     return () => {
       openModals.splice(openModals.indexOf(key), 1);
     };
-  }, [isOpen]);
+  }, []);
 
   useEffect(() => {
-    if (isOpen) {
-      const previousFocus = document.activeElement;
+    const previousFocus = document.activeElement;
 
-      // Start in the first field, or on the first button if there is no field. Never on
-      // the close button, so that Enter doesn't close what was just opened.
-      const timer = setTimeout(() => {
-        const modal = modalRef.current;
-        if (!modal || modal.contains(document.activeElement)) return;
-        const first = [".modal-body", ".modal-footer"]
-          .map((part) => modal.querySelector(part)?.querySelector(FOCUSABLE))
-          .find(Boolean);
-        // Nothing to start on yet, for example while the content loads
-        (first || modal).focus();
-      }, 100);
+    // Start in the first field, or on the first button if there is no field. Never on
+    // the close button, so that Enter doesn't close what was just opened.
+    const timer = setTimeout(() => {
+      const modal = modalRef.current;
+      if (!modal || modal.contains(document.activeElement)) return;
+      const first = [".modal-body", ".modal-footer"]
+        .map((part) => modal.querySelector(part)?.querySelector(FOCUSABLE))
+        .find(Boolean);
+      // Nothing to start on yet, for example while the content loads
+      (first || modal).focus();
+    }, 100);
 
-      // Prevent body scroll
-      document.body.style.overflow = "hidden";
+    // Prevent body scroll
+    document.body.style.overflow = "hidden";
 
-      return () => {
-        clearTimeout(timer);
-        // Another modal may still be open underneath this one
-        document.body.style.overflow = openModals.length > 0 ? "hidden" : "";
-        if (previousFocus?.isConnected) previousFocus.focus();
-      };
-    }
-    return undefined;
-  }, [isOpen]);
+    return () => {
+      clearTimeout(timer);
+      // Another modal may still be open underneath this one
+      document.body.style.overflow = openModals.length > 0 ? "hidden" : "";
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
+  }, []);
 
   // Tab stays inside the modal: past the last control comes the first one. Listens on
   // the page, because focus can be lost when the content of the modal changes.
   useEffect(() => {
-    if (!isOpen) return undefined;
-
     const handleTab = (e) => {
       if (e.key !== "Tab" || openModals[openModals.length - 1] !== stackKeyRef.current) return;
       const controls = modalRef.current.querySelectorAll(FOCUSABLE);
@@ -100,11 +91,9 @@ const Modal = ({
 
     document.addEventListener("keydown", handleTab);
     return () => document.removeEventListener("keydown", handleTab);
-  }, [isOpen]);
+  }, []);
 
   useEffect(() => {
-    if (!closeOnEscape || !isOpen) return undefined;
-
     const handleEscape = (e) => {
       if (e.key !== "Escape") return;
       if (openModals[openModals.length - 1] !== stackKeyRef.current) return;
@@ -116,9 +105,7 @@ const Modal = ({
 
     document.addEventListener("keydown", handleEscape);
     return () => document.removeEventListener("keydown", handleEscape);
-  }, [isOpen, closeOnEscape, onClose]);
-
-  if (!isOpen) return null;
+  }, [onClose]);
 
   const handleOverlayClick = (e) => {
     if (closeOnOverlayClick && e.target === e.currentTarget) {
@@ -126,8 +113,6 @@ const Modal = ({
     }
   };
 
-  const sizeClass = `modal-${size}`;
-  const classes = `modal-content ${sizeClass} ${className}`.trim();
 
   return (
     <div
@@ -135,19 +120,16 @@ const Modal = ({
       onClick={handleOverlayClick}
       role={role}
       aria-modal="true"
-      aria-labelledby={title ? titleId : undefined}
-      aria-label={title ? undefined : ariaLabel}
+      aria-labelledby={titleId}
       aria-describedby={describedBy}
     >
-      <div className={classes} ref={modalRef} tabIndex={-1}>
-        {title && (
-          <div className="modal-header">
-            <h2 id={titleId}>{title}</h2>
-            <Button variant="icon" className="modal-close" onClick={onClose} ariaLabel="Close modal">
-              <FiX aria-hidden="true" />
-            </Button>
-          </div>
-        )}
+      <div className={`modal-content modal-${size}`} ref={modalRef} tabIndex={-1}>
+        <div className="modal-header">
+          <h2 id={titleId}>{title}</h2>
+          <Button variant="icon" className="modal-close" onClick={onClose} ariaLabel="Close modal">
+            <FiX aria-hidden="true" />
+          </Button>
+        </div>
         <div className="modal-body">{children}</div>
         {footer && <div className="modal-footer">{footer}</div>}
       </div>

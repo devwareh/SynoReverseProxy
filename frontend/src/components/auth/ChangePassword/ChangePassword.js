@@ -5,7 +5,7 @@ import Input from '../../common/Input/Input';
 import Modal from '../../modals/Modal/Modal';
 import './ChangePassword.css';
 
-const ChangePassword = ({ isOpen, onClose, onChanged }) => {
+const ChangePassword = ({ onClose, onChanged }) => {
   const { changePassword } = useAuth();
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -40,31 +40,18 @@ const ChangePassword = ({ isOpen, onClose, onChanged }) => {
     }
 
     setLoading(true);
-
     const result = await changePassword(currentPassword, newPassword);
-    
     setLoading(false);
-    if (result.success) {
-      setCurrentPassword('');
-      setNewPassword('');
-      setConfirmPassword('');
-      onChanged();
-    } else {
-      setError(result.error || 'Password change failed');
-    }
+    if (result.success) onChanged();
+    else setError(result.error);
   };
 
   const handleClose = () => {
-    if (loading) return; // the answer decides where to go next
-    setCurrentPassword('');
-    setNewPassword('');
-    setConfirmPassword('');
-    setError('');
-    onClose();
+    if (!loading) onClose(); // otherwise the answer decides where to go next
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={handleClose} title="Change password">
+    <Modal onClose={handleClose} title="Change password">
       <form onSubmit={handleSubmit} className="change-password-form">
         {error && (
           <div className="form-message" role="alert">

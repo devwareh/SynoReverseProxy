@@ -15,6 +15,7 @@ const SORT_COLUMNS = [
 
 const OPENING = { kind: "open", status: "opening" };
 
+/** `profileNames`: the names of the access profiles by ID. Null until they are known. */
 const RuleGrid = ({
   rules,
   selectedRules,

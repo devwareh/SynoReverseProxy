@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Button from '../../common/Button/Button';
 import Input from '../../common/Input/Input';
 import { authAPI } from '../../../utils/api';
+import { toErrorString } from '../../../utils/errors';
 import '../auth.css';
 
 const Setup = ({ onComplete }) => {
@@ -12,29 +13,22 @@ const Setup = ({ onComplete }) => {
     });
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
-    const [needsUsername, setNeedsUsername] = useState(true);
-    const [defaultUsername, setDefaultUsername] = useState('admin');
+    // Set when the APP_USERNAME environment variable decides the name
+    const [envUsername, setEnvUsername] = useState(null);
+    const needsUsername = envUsername === null;
 
     // Check what setup is needed
-    React.useEffect(() => {
+    useEffect(() => {
         const checkSetup = async () => {
             try {
-                const response = await authAPI.checkSetup();
-                const data = response.data;
-
+                const { data } = await authAPI.checkSetup();
                 if (!data.setup_required) {
                     // Setup not needed, redirect to login
                     onComplete();
                     return;
                 }
 
-                setNeedsUsername(data.needs_username);
-                setDefaultUsername(data.default_username || 'admin');
-
-                // Pre-fill username if provided via env
-                if (!data.needs_username) {
-                    setSetupData(prev => ({ ...prev, username: data.default_username }));
-                }
+                setEnvUsername(data.needs_username ? null : data.default_username);
             } catch {
                 setError('Failed to check setup status');
             }
@@ -69,13 +63,11 @@ const Setup = ({ onComplete }) => {
         setLoading(true);
 
         try {
-            const response = await authAPI.completeSetup({
+            const { data } = await authAPI.completeSetup({
                 username: needsUsername ? setupData.username : null,
                 password: setupData.password,
                 confirm_password: setupData.confirmPassword
             });
-
-            const data = response.data;
 
             if (!data.success) {
                 throw new Error(data.message || 'Setup failed');
@@ -89,11 +81,7 @@ const Setup = ({ onComplete }) => {
                 onComplete();
                 return;
             }
-            const errorMessage = err.response?.data?.detail?.message ||
-                err.response?.data?.message ||
-                err.message ||
-                'Setup failed. Please try again.';
-            setError(errorMessage);
+            setError(toErrorString(err, 'Setup failed. Please try again.'));
         } finally {
             setLoading(false);
         }
@@ -129,7 +117,7 @@ const Setup = ({ onComplete }) => {
                     <Input
                         label="Username"
                         id="username"
-                        value={defaultUsername}
+                        value={envUsername}
                         onChange={() => {}}
                         helpText="Set by the APP_USERNAME environment variable"
                         disabled

@@ -14,10 +14,9 @@ import { closeTopModal, isAnyModalOpen } from "./components/modals/Modal/Modal";
 import { Header, Container, Toolbar, Footer } from "./components/layout";
 import { Button, Checkbox, Menu, SkipLink, Select, ViewSwitch } from "./components/common";
 import { RuleGrid } from "./components/rules";
-import { ToastContainer } from "./components/notifications";
+import { Notification, ToastContainer } from "./components/notifications";
 import { OperationsPanel } from "./components/operations";
 import { EmptyState, LoadingState } from "./components/empty-states";
-import Notification from "./components/notifications/Notification/Notification";
 import Login from "./components/auth/Login/Login";
 import Setup from "./components/auth/Setup/Setup";
 import ConfirmDialog from "./components/modals/ConfirmDialog/ConfirmDialog";
@@ -145,7 +144,6 @@ function App() {
       return;
     }
     setConfirmDialog({
-      isOpen: true,
       title: "Discard changes?",
       message: "What you entered in the form hasn't been saved.",
       confirmText: "Discard changes",
@@ -428,8 +426,7 @@ function App() {
     setFirstLoginLoading(true);
     setOtpError(null);
     try {
-      const payload = otpCode.trim() ? { otp_code: otpCode.trim() } : {};
-      const res = await authAPI.firstLogin(payload.otp_code);
+      const res = await authAPI.firstLogin(otpCode);
       if (res.data.success) {
         showNotification("Connected to your NAS.", "success");
         setShowFirstLogin(false);
@@ -506,7 +503,6 @@ function App() {
     if (!cutsOff) return true;
     return new Promise((resolve) => {
       setConfirmDialog({
-        isOpen: true,
         title: "Save changes",
         warning: "You are using this address right now.",
         message: "If the new settings don't work, you lose access to this page here. The address of the NAS itself still works.",
@@ -614,7 +610,6 @@ function App() {
   const handleDelete = useCallback((ruleId, description) => {
     const rule = rulesRef.current.find((item) => getRuleId(item) === ruleId);
     setConfirmDialog({
-      isOpen: true,
       title: "Delete rule",
       message:
         `"${description}" (${addressOf(rule?.frontend)}) will be removed from your NAS. This cannot be undone.`,
@@ -650,7 +645,6 @@ function App() {
     if (selectedArray.length === 0) return;
 
     setConfirmDialog({
-      isOpen: true,
       title: `Delete ${countRules(selectedArray.length)}`,
       message: `${list}\n\nThis cannot be undone.`,
       warning: warnAboutOwnAddress(selectedArray),
@@ -683,7 +677,6 @@ function App() {
   const confirmTurnOff = useCallback((ids, list) => {
     const action = ids.length === 1 ? "Turn off rule" : `Turn off ${countRules(ids.length)}`;
     setConfirmDialog({
-      isOpen: true,
       title: action,
       confirmText: action,
       variant: "primary",
@@ -712,7 +705,6 @@ function App() {
     } else if (turnOn) {
       // Turning on publishes an address, so nothing goes on unseen
       setConfirmDialog({
-        isOpen: true,
         title: `Turn on ${countRules(ids.length)}`,
         message: list,
         confirmText: `Turn on ${countRules(ids.length)}`,
@@ -789,7 +781,6 @@ function App() {
     const names = importedRules.map((rule) => rule?.description || "Unnamed Rule");
     const list = names.slice(0, 5).join("\n") + (names.length > 5 ? `\nand ${names.length - 5} more` : "");
     setConfirmDialog({
-      isOpen: true,
       title: `Import ${countRules(names.length)}`,
       message: `${list}\n\nThey go live on your NAS one after another. Rules whose address is already in use are skipped.`,
       confirmText: `Import ${countRules(names.length)}`,
@@ -949,7 +940,7 @@ function App() {
     return (
       <>
         <SkipLink />
-        <Setup onComplete={() => checkSetupAndAuth()} />
+        <Setup onComplete={checkSetupAndAuth} />
       </>
     );
   }
@@ -981,7 +972,7 @@ function App() {
 
   return (
     <>
-      <SkipLink targetId="main-content" />
+      <SkipLink />
       <Container>
         <Header
           title="Synology Reverse Proxy Manager"
@@ -1107,7 +1098,6 @@ function App() {
             {rulesError && loadFailed && !showFirstLogin && !cannotShowRules && (
               <Notification
                 message={rulesError}
-                type="error"
                 action={
                   requiresFirstLogin ? (
                     <Button variant="secondary" size="small" onClick={() => probeAuthentication(true)}>
@@ -1290,23 +1280,19 @@ function App() {
       </div>
 
       {showFirstLogin && (
-        <Suspense fallback={null}>
-          <FirstLoginModal
-            isOpen={showFirstLogin}
-            isReauth={isReauth}
-            otpCode={otpCode}
-            onOtpChange={(code) => { setOtpCode(code); setOtpError(null); }}
-            error={otpError}
-            loading={firstLoginLoading}
-            onCancel={() => { setShowFirstLogin(false); setOtpCode(""); setOtpError(null); setIsReauth(false); }}
-            onSubmit={handleFirstLogin}
-          />
-        </Suspense>
+        <FirstLoginModal
+          isReauth={isReauth}
+          otpCode={otpCode}
+          onOtpChange={(code) => { setOtpCode(code); setOtpError(null); }}
+          error={otpError}
+          loading={firstLoginLoading}
+          onCancel={() => { setShowFirstLogin(false); setOtpCode(""); setOtpError(null); setIsReauth(false); }}
+          onSubmit={handleFirstLogin}
+        />
       )}
 
       {confirmDialog && (
         <ConfirmDialog
-          isOpen={confirmDialog.isOpen}
           onClose={() => {
             setConfirmDialog(null);
             confirmDialog.onCancel?.();
@@ -1317,17 +1303,13 @@ function App() {
           message={confirmDialog.message}
           confirmText={confirmDialog.confirmText}
           cancelText={confirmDialog.cancelText}
-          variant={confirmDialog.variant || "danger"}
+          variant={confirmDialog.variant}
         />
       )}
 
-      <Suspense fallback={null}>
-        <ChangePassword
-          isOpen={showChangePassword}
-          onClose={() => setShowChangePassword(false)}
-          onChanged={handlePasswordChanged}
-        />
-      </Suspense>
+      {showChangePassword && (
+        <ChangePassword onClose={() => setShowChangePassword(false)} onChanged={handlePasswordChanged} />
+      )}
 
       {showAclManager && (
         <Suspense fallback={null}>
