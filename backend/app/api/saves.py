@@ -17,7 +17,7 @@ from app.api.results import require_success
 from app.core import rule_switch
 from app.core.config import DATA_DIR
 from app.core.nas_http import NasRequestError
-from app.core.rule_match import frontend_key, rules_match_exactly
+from app.core.rule_match import rules_at, rules_match_exactly
 from app.core.save_line import Change, LineError, Problem, SaveLine
 from app.core.synology import SynoReverseProxyManager, get_entries, get_entry_id
 
@@ -48,12 +48,8 @@ def protect_off_profile(mgr: SynoReverseProxyManager, profile_id: str) -> None:
 # ---------------------------------------------------------------------------
 
 def _find_by_address(mgr: SynoReverseProxyManager, rule: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    key = frontend_key(rule["frontend"]["fqdn"], rule["frontend"]["port"])
-    for entry in get_entries(mgr.list_rules()):
-        frontend = entry.get("frontend") or {}
-        if frontend_key(frontend.get("fqdn"), frontend.get("port")) == key:
-            return entry
-    return None
+    found = rules_at(get_entries(mgr.list_rules()), rule["frontend"]["fqdn"], rule["frontend"]["port"])
+    return found[0] if found else None
 
 
 def _create(mgr: SynoReverseProxyManager, change: Change) -> Dict[str, Any]:

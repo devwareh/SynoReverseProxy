@@ -18,7 +18,7 @@ from typing import Any, Dict, List, Optional
 from app.core.config import DATA_DIR
 from app.core.nas_errors import nas_error_detail
 from app.core.rule_match import rules_match_exactly
-from app.core.synology import SynoReverseProxyManager, get_entries, get_entry_id
+from app.core.synology import SynoReverseProxyManager, get_acl, get_entries, get_entry_id
 from app.utils.files import write_private_file
 
 _logger = logging.getLogger(__name__)
@@ -80,6 +80,11 @@ def _acl_profiles(mgr: SynoReverseProxyManager) -> List[Dict[str, Any]]:
     return get_entries(result)
 
 
+def _has_profile(mgr: SynoReverseProxyManager, acl: Optional[str]) -> bool:
+    """Whether the NAS has this profile. "No profile" is always there."""
+    return not acl or any(profile.get("UUID") == acl for profile in _acl_profiles(mgr))
+
+
 def _refuses_everyone(profile: Dict[str, Any]) -> bool:
     rules = profile.get("rules") or []
     return bool(rules) and not any(rule.get("access") for rule in rules) and any(
@@ -102,43 +107,39 @@ def _find_off_profile(mgr: SynoReverseProxyManager) -> Optional[Dict[str, Any]]:
 def ensure_off_profile(mgr: SynoReverseProxyManager) -> str:
     """Get the UUID of the profile that refuses everyone, creating or repairing it."""
     with _lock:
-        return _ensure_off_profile(mgr)
+        profile = _find_off_profile(mgr)
+        if profile is None:
+            result = mgr.confirmed(
+                lambda: mgr.create_acl_profile(OFF_PROFILE_NAME, OFF_PROFILE_RULES),
+                lambda: _find_off_profile(mgr) is not None,
+            )
+        elif not _refuses_everyone(profile):
+            uuid = profile["UUID"]
+            result = mgr.confirmed(
+                lambda: mgr.update_acl_profile(uuid, OFF_PROFILE_NAME, OFF_PROFILE_RULES),
+                lambda: _refuses_everyone(_find_off_profile(mgr) or {}),
+            )
+        else:
+            result = {"success": True}
+        if not result.get("success"):
+            raise SwitchError(nas_error_detail(result, "create the access control profile")["message"])
 
+        # Trust what the NAS shows, not what was sent
+        profile = _find_off_profile(mgr)
+        if profile is None or not _refuses_everyone(profile):
+            raise SwitchError("The NAS didn't store the access control profile that blocks visitors.")
 
-def _ensure_off_profile(mgr: SynoReverseProxyManager) -> str:
-    profile = _find_off_profile(mgr)
-    if profile is None:
-        result = mgr.confirmed(
-            lambda: mgr.create_acl_profile(OFF_PROFILE_NAME, OFF_PROFILE_RULES),
-            lambda: _find_off_profile(mgr) is not None,
-        )
-    elif not _refuses_everyone(profile):
-        uuid = profile["UUID"]
-        result = mgr.confirmed(
-            lambda: mgr.update_acl_profile(uuid, OFF_PROFILE_NAME, OFF_PROFILE_RULES),
-            lambda: _refuses_everyone(_find_off_profile(mgr) or {}),
-        )
-    else:
-        result = {"success": True}
-    if not result.get("success"):
-        raise SwitchError(nas_error_detail(result, "create the access control profile")["message"])
-
-    # Trust what the NAS shows, not what was sent
-    profile = _find_off_profile(mgr)
-    if profile is None or not _refuses_everyone(profile):
-        raise SwitchError("The NAS didn't store the access control profile that blocks visitors.")
-
-    store = _load(to_change=True)
-    if store["off_profile"] != profile["UUID"]:
-        store["off_profile"] = profile["UUID"]
-        _save(store)
-    return profile["UUID"]
+        store = _load(to_change=True)
+        if store["off_profile"] != profile["UUID"]:
+            store["off_profile"] = profile["UUID"]
+            _save(store)
+        return profile["UUID"]
 
 
 def off_profile_uuid(mgr: SynoReverseProxyManager, entries: List[Dict[str, Any]]) -> Optional[str]:
     """The off profile's UUID, or None when no rule can be off."""
     known = _load()["off_profile"]
-    if known or not any((e.get("frontend") or {}).get("acl") for e in entries):
+    if known or not any(map(get_acl, entries)):
         return known
     # Some rule has a profile, but this app doesn't know its own one. That is the
     # case when the data folder is new, so ask the NAS.
@@ -163,7 +164,7 @@ def annotate(mgr: SynoReverseProxyManager, entries: List[Dict[str, Any]]) -> Lis
     annotated = []
     for entry in entries:
         entry = dict(entry)
-        is_off = bool(off_uuid) and (entry.get("frontend") or {}).get("acl") == off_uuid
+        is_off = bool(off_uuid) and get_acl(entry) == off_uuid
         entry["enabled"] = not is_off
         rule_id = get_entry_id(entry)
         if is_off and rule_id in previous:
@@ -180,7 +181,7 @@ def count_off_rules(mgr: SynoReverseProxyManager, profile_uuid: str) -> int:
     entries = get_entries(result)
     if off_profile_uuid(mgr, entries) != profile_uuid:
         return 0
-    return sum(1 for e in entries if (e.get("frontend") or {}).get("acl") == profile_uuid)
+    return sum(1 for e in entries if get_acl(e) == profile_uuid)
 
 
 # ---------------------------------------------------------------------------
@@ -204,7 +205,7 @@ def _set_acl(mgr: SynoReverseProxyManager, rule_id: str, acl: Optional[str]) -> 
     rule.setdefault("frontend", {})["acl"] = acl
 
     def has_acl() -> bool:
-        return ((_get_entry(mgr, rule_id).get("frontend") or {}).get("acl") or None) == acl
+        return get_acl(_get_entry(mgr, rule_id)) == acl
 
     result = mgr.confirmed(lambda: mgr.update_rule(rule_id, rule), has_acl)
     if not result.get("success"):
@@ -217,7 +218,7 @@ def turn_off(mgr: SynoReverseProxyManager, rule_id: str) -> None:
     """Refuse all visitors of a rule."""
     with _lock:
         off_uuid = ensure_off_profile(mgr)
-        previous = (_get_entry(mgr, rule_id).get("frontend") or {}).get("acl") or None
+        previous = get_acl(_get_entry(mgr, rule_id))
         if previous == off_uuid:
             return
         # Remember the old profile first: losing it later would be worse than an
@@ -233,7 +234,7 @@ def turn_on(mgr: SynoReverseProxyManager, rule_id: str) -> None:
     with _lock:
         entry = _get_entry(mgr, rule_id)
         off_uuid = off_profile_uuid(mgr, [entry])
-        if not off_uuid or (entry.get("frontend") or {}).get("acl") != off_uuid:
+        if not off_uuid or get_acl(entry) != off_uuid:
             return
 
         store = _load()
@@ -243,7 +244,7 @@ def turn_on(mgr: SynoReverseProxyManager, rule_id: str) -> None:
                 "Edit the rule and choose one yourself, or None to let everyone in. Then turn it on."
             )
         acl = store["previous_acl"][rule_id]
-        if acl and not any(p.get("UUID") == acl for p in _acl_profiles(mgr)):
+        if not _has_profile(mgr, acl):
             raise SwitchError(
                 "The access control profile this rule had before was deleted. "
                 "Edit the rule and choose another one, or None to let everyone in. Then turn it on."
@@ -254,7 +255,7 @@ def turn_on(mgr: SynoReverseProxyManager, rule_id: str) -> None:
 
 def check_profile(mgr: SynoReverseProxyManager, acl: Optional[str]) -> None:
     """Refuse a profile that the NAS doesn't have."""
-    if acl and not any(p.get("UUID") == acl for p in _acl_profiles(mgr)):
+    if not _has_profile(mgr, acl):
         raise SwitchError("The access control profile you chose no longer exists. Choose another one, or None.")
 
 
@@ -265,8 +266,8 @@ def update_rule(mgr: SynoReverseProxyManager, rule_id: str, rule: Dict[str, Any]
     may have been open while the rule was turned off or on.
     """
     with _lock:
-        current = (_get_entry(mgr, rule_id).get("frontend") or {}).get("acl") or None
-        wanted = rule["frontend"].get("acl") or None
+        current = get_acl(_get_entry(mgr, rule_id))
+        wanted = get_acl(rule)
         off_uuid = off_profile_uuid(mgr, [{"frontend": {"acl": current or wanted}}])
         is_off = bool(off_uuid) and current == off_uuid
         if off_uuid and wanted == off_uuid and not is_off:
@@ -278,6 +279,7 @@ def update_rule(mgr: SynoReverseProxyManager, rule_id: str, rule: Dict[str, Any]
             check_profile(mgr, wanted)
 
         rule = {**rule, "frontend": {**rule["frontend"], "acl": current if is_off else wanted}}
+
         def is_stored() -> bool:
             stored = _get_entry(mgr, rule_id)
             return rules_match_exactly(rule, stored) and rule["description"] == stored.get("description")

@@ -1,6 +1,5 @@
 """Synology Reverse Proxy Manager - Core API interaction."""
 import json
-import logging
 import time
 from typing import Any, Callable, Dict, List, Optional
 
@@ -9,7 +8,6 @@ import requests
 from app.core.nas_errors import SESSION_ERRORS, error_code
 from app.core.nas_http import NasRequestError, nas_request, shows_up
 
-logger = logging.getLogger(__name__)
 
 REVERSE_PROXY_API = "SYNO.Core.AppPortal.ReverseProxy"
 ACCESS_CONTROL_API = "SYNO.Core.AppPortal.AccessControl"
@@ -18,6 +16,11 @@ ACCESS_CONTROL_API = "SYNO.Core.AppPortal.AccessControl"
 def get_entry_id(entry: Dict[str, Any]) -> Optional[str]:
     """The ID of a rule; DSM versions differ in how they spell the field."""
     return entry.get("UUID") or entry.get("uuid") or entry.get("id")
+
+
+def get_acl(entry: Dict[str, Any]) -> Optional[str]:
+    """The ID of the access profile a rule has now, or None."""
+    return (entry.get("frontend") or {}).get("acl") or None
 
 
 def get_entries(result: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -173,15 +176,11 @@ class SynoReverseProxyManager:
         # Everything this app doesn't know about stays as DSM has it.
         entry = _merge(existing_entry, rule_dict)
         entry.setdefault("frontend", {})["acl"] = (rule_dict.get("frontend") or {}).get("acl")
-        existing_acl = (existing_entry.get("frontend") or {}).get("acl")
-        if entry == {**existing_entry, "frontend": {**(existing_entry.get("frontend") or {}), "acl": existing_acl}}:
+        existing_frontend = existing_entry.get("frontend") or {}
+        if entry == {**existing_entry, "frontend": {**existing_frontend, "acl": existing_frontend.get("acl")}}:
             return {"success": True}
         entry.update(UUID=rule_id, _key=_key)
         return self._call(REVERSE_PROXY_API, "update", {"entry": json.dumps(entry)})
-
-    def delete_rule(self, rule_id: str) -> Dict[str, Any]:
-        """Delete a single reverse proxy rule by UUID."""
-        return self.delete_rules([rule_id])
 
     def delete_rules(self, rule_ids: List[str]) -> Dict[str, Any]:
         """Delete multiple reverse proxy rules by UUIDs."""
@@ -218,12 +217,7 @@ class SynoReverseProxyManager:
 
     def build_rule(self, **kwargs):
         """Build a rule dictionary from keyword arguments."""
-        # Ensure customize_headers is always a list, not None
-        customize_headers = kwargs.get("customize_headers")
-        if customize_headers is None:
-            customize_headers = []
-
-        rule = {
+        return {
             "description": kwargs["description"],
             "backend": {
                 "fqdn": kwargs["backend_fqdn"],
@@ -242,6 +236,5 @@ class SynoReverseProxyManager:
             "proxy_send_timeout": kwargs.get("proxy_send_timeout", 60),
             "proxy_http_version": kwargs.get("proxy_http_version", 1),
             "proxy_intercept_errors": kwargs.get("proxy_intercept_errors", False),
-            "customize_headers": customize_headers,
+            "customize_headers": kwargs.get("customize_headers") or [],
         }
-        return rule

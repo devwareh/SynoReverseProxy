@@ -8,7 +8,7 @@ from pydantic import BaseModel
 from app.api.dependencies import NO_LOGIN_USERNAME, SESSION_COOKIE_NAME, nas_unavailable
 from app.api.dependencies import get_current_user as require_login
 from app.api.saves import save_line
-from app.core import nas_session
+from app.core import nas_session, setup
 from app.core.auth import SynologyAuthError, get_new_session, is_session_valid
 from app.core.config import NasNotConfiguredError, get_settings
 from app.core.nas_errors import LOGIN_ERRORS
@@ -332,14 +332,13 @@ def check_setup():
 
     Returns setup status and what needs to be configured.
     """
-    from app.core.setup import is_setup_required
 
     # Takes over APP_USERNAME and APP_PASSWORD if this is the first request
     if get_settings().app_auth_disabled:
         setup_info = {"required": False, "needs_username": False, "needs_password": False}
     else:
         try:
-            setup_info = is_setup_required()
+            setup_info = setup.is_setup_required()
         except WebAuthFileError:
             raise _login_file_error()
 
@@ -361,12 +360,11 @@ def complete_setup(request: SetupRequest):
 
     This endpoint is only available when setup is required.
     """
-    from app.core.setup import complete_setup, is_setup_required
 
     if get_settings().app_auth_disabled:
         raise _error(400, "Login disabled", "The login is switched off (APP_DISABLE_AUTH).")
     try:
-        setup_info = is_setup_required()
+        setup_info = setup.is_setup_required()
     except WebAuthFileError:
         raise _login_file_error()
 
@@ -382,7 +380,7 @@ def complete_setup(request: SetupRequest):
     if setup_info["needs_username"] and len((request.username or "").strip()) < 3:
         raise _error(400, "Invalid username", "Username must be at least 3 characters long.")
 
-    if not complete_setup(username=request.username, password=request.password):
+    if not setup.complete_setup(username=request.username, password=request.password):
         # Someone else finished the setup a moment earlier
         raise _error(400, "Setup not required", "Admin account already exists.")
 

@@ -79,36 +79,12 @@ def load_session() -> Optional[Dict[str, Any]]:
         with open(SESSION_FILE, 'rb') as f:
             decrypted = FERNET.decrypt(f.read())
         data = json.loads(decrypted)
-        sid = data.get('sid')
-        did = data.get('did')  # Extract device_id - this is permanent
-        synotoken = data.get('synotoken')
-        expiry = data.get('expiry_time')
-        device_name = data.get('device_name')
-
-        # Check if session is valid
-        is_valid = sid and (not expiry or time.time() <= expiry)
-
-        if is_valid:
-            # Session is valid, return everything
-            return {
-                'sid': sid,
-                'did': did,
-                'synotoken': synotoken,
-                'expiry_time': expiry,
-                'device_name': device_name,
-            }
-        elif did:
-            # Session expired but we have device_id - preserve it for OTP-less login
-            return {
-                'sid': None,
-                'did': did,
-                'synotoken': None,
-                'expiry_time': None,
-                'device_name': device_name,
-            }
-        else:
-            # No valid session and no device_id
-            return None
+        session = {name: data.get(name) for name in ('sid', 'did', 'synotoken', 'expiry_time', 'device_name')}
+        if session['sid'] and (not session['expiry_time'] or time.time() <= session['expiry_time']):
+            return session
+        if session['did']:
+            return {**session, 'sid': None, 'synotoken': None, 'expiry_time': None}
+        return None
     except Exception as exc:
         _logger.warning("The saved NAS session can't be read (%s). A new login is needed.", type(exc).__name__)
         return None

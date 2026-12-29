@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Optional
 
 import bcrypt
 
-from app.core.config import CONFIG_DIR, DATA_DIR
+from app.core.config import CONFIG_DIR, DATA_DIR, get_settings
 from app.utils.encryption import FERNET
 from app.utils.files import write_private_file
 
@@ -290,7 +290,6 @@ def delete_all_sessions():
 
 def session_lifetime(remember_me: bool) -> int:
     """How long a new session lasts, in seconds."""
-    from app.core.config import get_settings
     settings = get_settings()
     return settings.app_remember_me_expiry_secs if remember_me else settings.app_session_expiry_secs
 
@@ -348,9 +347,7 @@ def check_rate_limit(identifier: str, allowance: int = 1) -> bool:
     Returns:
         True if within rate limit, False if exceeded
     """
-    from app.core.config import get_settings
     settings = get_settings()
-
     if not settings.app_rate_limit_enabled:
         return True
 

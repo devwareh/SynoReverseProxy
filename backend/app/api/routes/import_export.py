@@ -11,9 +11,9 @@ from app.api.saves import add, grouped, save_line, with_waiting
 from app.core import rule_switch
 from app.core.nas_errors import nas_error_detail
 from app.core.nas_http import NasRequestError
-from app.core.rule_match import NUMERIC_DEFAULTS, check_duplicate_rule, frontend_key
+from app.core.rule_match import NUMERIC_DEFAULTS, rules_at, rules_match_exactly
 from app.core.save_line import Change
-from app.core.synology import SynoReverseProxyManager, get_entries, get_entry_id
+from app.core.synology import SynoReverseProxyManager, get_acl, get_entries, get_entry_id
 from app.models.schemas import ReverseProxyRule, ReverseProxyRuleDraft
 
 router = APIRouter(prefix="/rules", tags=["import-export"])
@@ -105,14 +105,14 @@ def _plan_import(mgr: SynoReverseProxyManager, rules: List[Any], results: Dict[s
             rule_obj = mgr.build_rule(**parsed.model_dump())
 
             # Check for duplicates before attempting to create
-            duplicate_check = check_duplicate_rule(rule_obj, existing_rules)
-            if duplicate_check["is_conflict"]:
+            clashing = rules_at(existing_rules, parsed.frontend_fqdn, parsed.frontend_port)
+            if clashing:
                 results["skipped"] += 1
                 results["skipped_rules"].append({
                     "rule": label,
-                    "reason": duplicate_check["reason"],
-                    "existing_rule_id": duplicate_check["existing_rule_id"],
-                    "frontend": duplicate_check["frontend"]
+                    "reason": "exact_duplicate" if rules_match_exactly(rule_obj, clashing[0]) else "conflict",
+                    "existing_rule_id": get_entry_id(clashing[0]),
+                    "frontend": f"{parsed.frontend_fqdn}:{parsed.frontend_port}"
                 })
                 continue
 
@@ -230,23 +230,19 @@ def validate_rule(
         # The NAS is too busy with a save to answer. It refuses a clash itself, later.
         return {"valid": not errors, "conflicts": [], "errors": errors}
     entries = get_entries(listed)
-    wanted = frontend_key(rule.frontend_fqdn, rule.frontend_port)
-    conflicts = []
-    for entry in with_waiting(mgr, entries):
-        frontend = entry.get("frontend") or {}
-        entry_id = get_entry_id(entry)
-        # Skip the rule being updated
-        if exclude_rule_id and entry_id == exclude_rule_id:
-            continue
-        if frontend_key(frontend.get("fqdn"), frontend.get("port")) == wanted:
-            conflicts.append({
-                "rule_id": entry_id,
-                "description": entry.get("description") or "Unnamed Rule",
-                "frontend": f"{rule.frontend_fqdn}:{rule.frontend_port}"
-            })
+    conflicts = [
+        {
+            "rule_id": get_entry_id(entry),
+            "description": entry.get("description") or "Unnamed Rule",
+            "frontend": f"{rule.frontend_fqdn}:{rule.frontend_port}"
+        }
+        for entry in rules_at(with_waiting(mgr, entries), rule.frontend_fqdn, rule.frontend_port)
+        # Not the rule that is being updated
+        if not (exclude_rule_id and get_entry_id(entry) == exclude_rule_id)
+    ]
 
     current = next((e for e in entries if exclude_rule_id and get_entry_id(e) == exclude_rule_id), {})
-    if rule.acl and rule.acl != (current.get("frontend") or {}).get("acl"):
+    if rule.acl and rule.acl != get_acl(current):
         try:
             rule_switch.check_profile(mgr, rule.acl)
         except rule_switch.SwitchError as exc:

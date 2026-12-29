@@ -1,12 +1,10 @@
 """The one NAS session that all requests share."""
-import logging
 import threading
 import time
 from typing import Any, Dict, Optional
 
 from app.core.auth import SynologyAuthError
 
-_logger = logging.getLogger(__name__)
 
 # A page load sends several requests at once. They take turns here, so that one
 # of them renews the session and the others use the result.

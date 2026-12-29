@@ -6,6 +6,7 @@ from typing import Any, Dict, Optional
 import requests
 
 from app.core.config import get_settings
+from app.core.nas_errors import error_code
 from app.core.nas_http import nas_request
 from app.utils.encryption import save_session
 
@@ -19,9 +20,8 @@ DEFAULT_DEVICE_NAME = "SynoReverseProxy"
 class SynologyAuthError(Exception):
     """Raised when the Synology DSM API rejects a login attempt with a structured error response."""
 
-    def __init__(self, error_code: Optional[int], raw_response: dict):
+    def __init__(self, error_code: Optional[int]):
         self.error_code = error_code
-        self.raw_response = raw_response
         super().__init__(f"Synology authentication failed (code={error_code})")
 
 
@@ -107,12 +107,11 @@ def get_new_session(
     )
 
     if not result.get('success'):
-        error = result.get('error')
-        code = error.get('code') if isinstance(error, dict) else None
+        code = error_code(result)
         _logger.warning("The NAS refused the login (DSM error %s)", code)
         if otp_code is None and login.get("otp_code"):
             _refused_settings_otp = login["otp_code"]
-        raise SynologyAuthError(error_code=code, raw_response=result)
+        raise SynologyAuthError(code)
 
     data = result["data"]
     sid = data["sid"]

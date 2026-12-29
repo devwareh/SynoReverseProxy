@@ -128,12 +128,11 @@ class Settings:
 
         # Store the web login ONLY if a password is provided via env.
         # Otherwise, setup will be required on first run.
+        from app.core import web_auth  # Imports this module, so it can't be imported at the top
         if self.app_password:
-            from app.core.web_auth import sync_web_auth_from_env
-            sync_web_auth_from_env(self.app_username, self.app_password)
+            web_auth.sync_web_auth_from_env(self.app_username, self.app_password)
         else:
-            from app.core.web_auth import mark_login_as_chosen_here
-            mark_login_as_chosen_here()
+            web_auth.mark_login_as_chosen_here()
 
     def require_nas(self) -> None:
         """Raise when the app has no NAS login to work with.

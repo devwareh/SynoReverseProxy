@@ -29,29 +29,11 @@ def is_setup_required() -> Dict[str, Any]:
     env_username = os.getenv('APP_USERNAME') or None
     env_password = os.getenv('APP_PASSWORD') or None
 
-    # If both env vars are set, no setup needed
-    if env_username and env_password:
-        return {
-            "required": False,
-            "needs_username": False,
-            "needs_password": False,
-            "env_username": env_username
-        }
-
-    auth_data = load_web_auth()
-    if auth_data:
-        return {
-            "required": False,
-            "needs_username": False,
-            "needs_password": False,
-            "env_username": auth_data.get('username')
-        }
-
-    # Setup is required - determine what's needed
+    required = not (env_username and env_password) and not load_web_auth()
     return {
-        "required": True,
-        "needs_username": not env_username,
-        "needs_password": not env_password,
+        "required": required,
+        "needs_username": required and not env_username,
+        "needs_password": required and not env_password,
         "env_username": env_username
     }
 
