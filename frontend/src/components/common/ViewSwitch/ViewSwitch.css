@@ -1,0 +1,16 @@
+.view-switch-both {
+  display: flex;
+  gap: 2px;
+}
+
+.view-switch-both [aria-pressed="true"] {
+  background: var(--hover);
+  color: var(--text);
+}
+
+@media (forced-colors: active) {
+  .view-switch-both [aria-pressed="true"] {
+    outline: 2px solid;
+    outline-offset: -4px;
+  }
+}

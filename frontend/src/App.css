@@ -120,7 +120,8 @@
 }
 
 @media (min-width: 1240px) {
-  .workspace:not(.workspace-editing) .rules-sort {
+  /* The column headings do this. Cards have none. */
+  .workspace:not(.workspace-editing) .rules-sort:not(.rules-sort-always) {
     display: none;
   }
 }
@@ -137,6 +138,7 @@
   }
 
   /* Selecting starts on the rows; "all" is of use once it has started */
+  .toolbar-selecting ~ section .view-switch,
   .toolbar:not(.toolbar-selecting) ~ section .rules-sort .checkbox-group {
     display: none;
   }

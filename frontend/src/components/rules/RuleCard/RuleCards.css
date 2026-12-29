@@ -1,0 +1,105 @@
+/*
+ * Rules as cards: the same cells as a row, with the addresses under each other and the
+ * actions in words along the bottom. Every card has the same parts in the same place, so
+ * the eye can jump from name to name.
+ */
+.rules-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 12px;
+}
+
+.rules-cards .rule {
+  grid-template:
+    "select  name" minmax(var(--control), auto)
+    "select  front" auto
+    "select  back" auto
+    "select  details" minmax(20px, 1fr)
+    "actions actions" auto / 32px minmax(0, 1fr);
+  gap: 0;
+  align-items: start;
+  padding: 8px 0 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.rules-cards .rule-select,
+.rules-cards .rule-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-height: var(--control);
+}
+
+.rules-cards .rule-name,
+.rules-cards .rule-frontend,
+.rules-cards .rule-backend,
+.rules-cards .rule-details {
+  padding-right: 12px;
+}
+
+.rules-cards .rule-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.rules-cards .rule-backend {
+  align-items: flex-start;
+  margin-top: 4px;
+}
+
+.rules-cards .rule-arrow {
+  margin-top: 3px;
+}
+
+.rules-cards .rule-details {
+  margin-top: 8px;
+}
+
+/* There is room for a long host, so it wraps. */
+.rules-cards .address {
+  flex-wrap: wrap;
+}
+
+.rules-cards .address-host {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.rules-cards .rule-actions {
+  justify-content: flex-start;
+  margin: 8px 0 0 -12px;
+  padding: 4px;
+  border-top: 1px solid var(--line);
+}
+
+/* Copy and delete stand apart from the two that are used most */
+.rules-cards .rule-actions .btn-duplicate {
+  margin-left: auto;
+}
+
+.rules-cards .rule-actions .btn-quiet {
+  color: var(--muted);
+}
+
+.rules-cards .rule-selected {
+  border-color: var(--accent);
+}
+
+.rules-cards .rule-editing {
+  border-color: var(--edge);
+}
+
+@media (hover: hover) {
+  .rules-cards .rule:not(.rule-selected, .rule-editing):hover {
+    border-color: var(--edge);
+    background: none;
+  }
+}
+
+@media (pointer: coarse) {
+  .rules-cards .rule-backend .address,
+  .rules-cards .rule-arrow {
+    margin-top: 0;
+  }
+}

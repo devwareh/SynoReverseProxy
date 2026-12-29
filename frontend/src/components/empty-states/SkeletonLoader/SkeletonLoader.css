@@ -36,3 +36,19 @@
     padding: 0 0 0 28px;
   }
 }
+
+.skeleton-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 12px;
+  border-top: 0;
+}
+
+.skeleton-cards .skeleton-row {
+  grid-template-columns: 1fr;
+  align-content: start;
+  height: 164px;
+  padding: 20px 44px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}

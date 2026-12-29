@@ -77,6 +77,7 @@ const pressEscape = () => fireEvent.keyDown(document.body, { key: "Escape" });
 beforeEach(() => {
   jest.resetAllMocks();
   window.scrollTo = jest.fn();
+  window.localStorage.clear();
 });
 
 describe("logging in", () => {
@@ -528,10 +529,10 @@ describe("the list", () => {
     await screen.findByText("Photos");
     expect(within(card("Photos")).getByText("Off")).toBeInTheDocument();
 
-    fireEvent.click(within(card("Photos")).getByRole("button", { name: "Turn rule on" }));
+    fireEvent.click(within(card("Photos")).getByRole("button", { name: "Turn on rule" }));
     await waitFor(() => expect(rulesAPI.setEnabled).toHaveBeenCalledWith(["r-nas"], true));
 
-    fireEvent.click(within(card("Plain site")).getByRole("button", { name: "Turn rule off" }));
+    fireEvent.click(within(card("Plain site")).getByRole("button", { name: "Turn off rule" }));
     expect(rulesAPI.setEnabled).toHaveBeenCalledTimes(1);
     await answer("Turn off rule");
     await waitFor(() => expect(rulesAPI.setEnabled).toHaveBeenCalledWith(["r-http"], false));
@@ -543,7 +544,7 @@ describe("the list", () => {
       data: { data: { entries: [{ ...RULES[1], frontend: { ...RULES[1].frontend, fqdn: "localhost" } }] } },
     });
     await screen.findByText("Photos");
-    fireEvent.click(within(card("Photos")).getByRole("button", { name: "Turn rule off" }));
+    fireEvent.click(within(card("Photos")).getByRole("button", { name: "Turn off rule" }));
     expect(await question()).toHaveTextContent("You will lose access to this page.");
   });
 
@@ -614,6 +615,100 @@ describe("the list", () => {
     expect(rulesAPI.import).not.toHaveBeenCalled();
     await answer("Import 2 rules");
     expect(await screen.findByText(/Wiki: Backend port must be between 1 and 65535/)).toBeInTheDocument();
+  });
+});
+
+describe("rules as cards", () => {
+  const ruleCard = (name) => screen.getByRole("listitem", { name });
+  const press = (name, button) => fireEvent.click(within(ruleCard(name)).getByRole("button", { name: button }));
+  const showCards = async () => {
+    setUp();
+    await screen.findByText("Photos");
+    fireEvent.click(screen.getByRole("button", { name: "Show as cards" }));
+  };
+
+  test("the list comes first, and the browser remembers the choice", async () => {
+    const { unmount } = setUp();
+    await screen.findByText("Photos");
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show as list" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Show as cards" }));
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(ruleCard("Photos")).toHaveTextContent("https://photos.example.com:5001");
+    unmount();
+    setUp();
+    await screen.findByText("Photos");
+    expect(ruleCard("Photos")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show as list" }));
+    expect(screen.getByRole("table")).toBeInTheDocument();
+  });
+
+  test("the choice works where the browser stores nothing", async () => {
+    const blocked = jest.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("blocked"); });
+    const blockedToo = jest.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("blocked"); });
+    await showCards();
+    expect(ruleCard("Photos")).toBeInTheDocument();
+    blocked.mockRestore();
+    blockedToo.mockRestore();
+  });
+
+  test("Edit opens the form beside the cards, and the focus comes back to the card", async () => {
+    await showCards();
+    press("Photos", "Edit rule");
+    expect(await screen.findByRole("heading", { name: "Edit Photos" })).toBeInTheDocument();
+    expect(ruleCard("Photos")).toHaveAttribute("aria-current", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(within(ruleCard("Photos")).getByRole("button", { name: "Edit rule" })).toHaveFocus());
+  });
+
+  test("the name opens the form too, and Duplicate opens a copy", async () => {
+    await showCards();
+    press("Photos", "Photos");
+    expect(await screen.findByRole("heading", { name: "Edit Photos" })).toBeInTheDocument();
+    press("Plain site", "Duplicate rule");
+    expect(await screen.findByRole("heading", { name: "Copy of Plain site" })).toBeInTheDocument();
+  });
+
+  test("Turn off asks first and reports on the card", async () => {
+    await showCards();
+    press("Photos", "Turn off rule");
+    await answer("Turn off rule");
+    await waitFor(() => expect(rulesAPI.setEnabled).toHaveBeenCalledWith(["r-nas"], false));
+    expect(await within(ruleCard("Photos")).findByText("Turned off")).toBeInTheDocument();
+  });
+
+  test("a card of a rule that is off says so and turns it on", async () => {
+    setUp();
+    window.localStorage.setItem("rules-view", "cards");
+    rulesAPI.getAll.mockResolvedValue({ data: { data: { entries: [{ ...RULES[1], enabled: false }] } } });
+    await screen.findByText("Photos");
+    fireEvent.click(screen.getByRole("button", { name: "Show as cards" }));
+    expect(ruleCard("Photos")).toHaveTextContent("Off");
+    press("Photos", "Turn on rule");
+    await waitFor(() => expect(rulesAPI.setEnabled).toHaveBeenCalledWith(["r-nas"], true));
+  });
+
+  test("Delete asks first, then deletes the rule of that card", async () => {
+    await showCards();
+    rulesAPI.delete.mockResolvedValue({ data: { success: true } });
+    press("Photos", "Delete rule");
+    await answer("Delete rule");
+    await waitFor(() => expect(rulesAPI.delete).toHaveBeenCalledWith("r-nas"));
+  });
+
+  test("selecting, select all, sorting and searching work as in the list", async () => {
+    await showCards();
+    fireEvent.click(within(ruleCard("Photos")).getByRole("checkbox"));
+    expect(screen.getByText("1 selected")).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("Select all"));
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
+
+    const names = () => screen.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent);
+    expect(names()).toEqual(["Photos", "Plain site"]);
+    fireEvent.click(screen.getByRole("button", { name: "Sort descending" }));
+    expect(names()).toEqual(["Plain site", "Photos"]);
+    typeInto(screen.getByPlaceholderText(/search/i), "plain");
+    expect(names()).toEqual(["Plain site"]);
   });
 });
 

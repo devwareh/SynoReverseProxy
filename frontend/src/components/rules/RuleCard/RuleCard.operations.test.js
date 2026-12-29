@@ -49,7 +49,7 @@ describe("RuleCard operation state", () => {
     renderCard({ compact: true, onDelete, onToggleEnabled: jest.fn() });
     expect(screen.queryByRole("button", { name: "Delete rule" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "More actions" }));
-    expect(screen.getByRole("button", { name: "Turn rule off" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Turn off rule" })).toHaveFocus();
     fireEvent.click(screen.getByRole("button", { name: "Delete rule" }));
     expect(onDelete).toHaveBeenCalledWith("rule-1", "Plex");
     expect(screen.queryByRole("button", { name: "Delete rule" })).not.toBeInTheDocument();

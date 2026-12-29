@@ -9,6 +9,7 @@ import RuleMeta from "../RuleMeta/RuleMeta";
 import { getAclWhenOn, getRuleId, getRuleUrl } from "../../../utils/ruleFields";
 import { getRowText, isActive } from "../../../utils/operationText";
 import "./RuleCard.css";
+import "./RuleCards.css";
 
 const RuleCard = ({
   rule,
@@ -24,6 +25,7 @@ const RuleCard = ({
   isProfileMissing = false,
   isEditing = false,
   compact = false,
+  view = "list",
 }) => {
   const ruleId = getRuleId(rule);
   const name = rule.description || "Unnamed Rule";
@@ -74,19 +76,78 @@ const RuleCard = ({
     onToggleEnabled(ruleId, isOff, name);
   };
 
-  const switchLabel = isOff ? "Turn rule on" : "Turn rule off";
+  const isCard = view === "cards";
+  const cell = isCard ? undefined : "cell";
+  const switchLabel = isOff ? "Turn on rule" : "Turn off rule";
+
+  // A card has room for words on the two actions that are used most
+  const wordButton = isCard ? { variant: "quiet", size: "small" } : { variant: "icon" };
+  const editButton = (
+    <Button
+      {...wordButton}
+      id={`edit-rule-${ruleId}`}
+      onClick={handleEdit}
+      ariaLabel="Edit rule"
+      aria-describedby={titleId}
+      title={isCard ? undefined : "Edit"}
+      icon={isCard ? <FiEdit2 /> : undefined}
+      unavailable={unavailable}
+    >
+      {isCard ? "Edit" : <FiEdit2 />}
+    </Button>
+  );
+  const switchWords = isOff ? "Turn on" : "Turn off";
+  const switchButton = onToggleEnabled && (
+    <Button
+      {...wordButton}
+      onClick={handleToggleEnabled}
+      ariaLabel={switchLabel}
+      aria-describedby={titleId}
+      title={isCard ? undefined : switchWords}
+      icon={isCard ? <FiPower /> : undefined}
+      unavailable={unavailable}
+    >
+      {isCard ? switchWords : <FiPower />}
+    </Button>
+  );
+  const duplicateButton = (
+    <Button
+      variant="icon"
+      className="btn-duplicate"
+      onClick={handleDuplicate}
+      ariaLabel="Duplicate rule"
+      aria-describedby={titleId}
+      title="Duplicate"
+      unavailable={unavailable}
+    >
+      <FiCopy />
+    </Button>
+  );
+  const deleteButton = (
+    <Button
+      variant="icon"
+      className="btn-delete"
+      onClick={handleDelete}
+      ariaLabel="Delete rule"
+      aria-describedby={titleId}
+      title="Delete"
+      unavailable={unavailable}
+    >
+      <FiTrash2 />
+    </Button>
+  );
 
   return (
     <div
       ref={rowRef}
-      role="row"
+      role={isCard ? "listitem" : "row"}
       aria-labelledby={titleId}
       aria-current={isEditing || undefined}
       className={["rule", isSelected && "rule-selected", isOff && "rule-off", isEditing && "rule-editing"]
         .filter(Boolean)
         .join(" ")}
     >
-      <div role="cell" className="rule-select">
+      <div role={cell} className="rule-select">
         <Checkbox
           checked={isSelected}
           onChange={handleSelect}
@@ -95,7 +156,7 @@ const RuleCard = ({
         />
       </div>
 
-      <div role="rowheader" className="rule-name">
+      <div {...(isCard ? { role: "heading", "aria-level": 3 } : { role: "rowheader" })} className="rule-name">
         {/* The name is the first thing people tap */}
         <button
           type="button"
@@ -119,7 +180,7 @@ const RuleCard = ({
         )}
       </div>
 
-      <div role="cell" className="rule-frontend">
+      <div role={cell} className="rule-frontend">
         <span className="rule-cell-label">Frontend: </span>
         <RuleAddress
           protocol={frontendProtocol}
@@ -130,13 +191,13 @@ const RuleCard = ({
         />
       </div>
 
-      <div role="cell" className="rule-backend">
+      <div role={cell} className="rule-backend">
         <span className="rule-cell-label">Backend: </span>
         <FiArrowRight className="rule-arrow" aria-hidden="true" />
         <RuleAddress protocol={backendProtocol} fqdn={rule.backend?.fqdn} port={backendPort} />
       </div>
 
-      <div role="cell" className="rule-details">
+      <div role={cell} className="rule-details">
         <RuleMeta
           hsts={Boolean(rule.frontend?.https?.hsts)}
           unencrypted={frontendProtocol === "HTTP" && !isOff}
@@ -150,68 +211,36 @@ const RuleCard = ({
       </div>
 
       {/* The buttons share their names across rows, so each is described by its rule. */}
-      <div role="cell" className="rule-actions">
-        {!compact && (
+      <div role={cell} className="rule-actions">
+        {isCard ? (
           <>
-            {onToggleEnabled && (
-              <Button
-                variant="icon"
-                onClick={handleToggleEnabled}
-                ariaLabel={switchLabel}
-                aria-describedby={titleId}
-                title={isOff ? "Turn on" : "Turn off"}
-                unavailable={unavailable}
-              >
-                <FiPower />
-              </Button>
-            )}
-            <Button
-              variant="icon"
-              onClick={handleDuplicate}
-              ariaLabel="Duplicate rule"
-              aria-describedby={titleId}
-              title="Duplicate"
-              unavailable={unavailable}
-            >
-              <FiCopy />
-            </Button>
+            {editButton}
+            {switchButton}
+            {duplicateButton}
+            {deleteButton}
           </>
-        )}
-        <Button
-          variant="icon"
-          id={`edit-rule-${ruleId}`}
-          onClick={handleEdit}
-          ariaLabel="Edit rule"
-          aria-describedby={titleId}
-          title="Edit"
-          unavailable={unavailable}
-        >
-          <FiEdit2 />
-        </Button>
-        {compact ? (
-          <Menu
-            variant="icon"
-            icon={<FiMoreHorizontal />}
-            ariaLabel="More actions"
-            buttonProps={{ "aria-describedby": titleId, unavailable }}
-            items={[
-              ...(onToggleEnabled ? [{ label: switchLabel, icon: <FiPower />, onSelect: handleToggleEnabled }] : []),
-              { label: "Duplicate rule", icon: <FiCopy />, onSelect: handleDuplicate },
-              { label: "Delete rule", icon: <FiTrash2 />, onSelect: handleDelete, danger: true },
-            ]}
-          />
+        ) : compact ? (
+          <>
+            {editButton}
+            <Menu
+              variant="icon"
+              icon={<FiMoreHorizontal />}
+              ariaLabel="More actions"
+              buttonProps={{ "aria-describedby": titleId, unavailable }}
+              items={[
+                ...(onToggleEnabled ? [{ label: switchLabel, icon: <FiPower />, onSelect: handleToggleEnabled }] : []),
+                { label: "Duplicate rule", icon: <FiCopy />, onSelect: handleDuplicate },
+                { label: "Delete rule", icon: <FiTrash2 />, onSelect: handleDelete, danger: true },
+              ]}
+            />
+          </>
         ) : (
-          <Button
-            variant="icon"
-            onClick={handleDelete}
-            ariaLabel="Delete rule"
-            aria-describedby={titleId}
-            title="Delete"
-            unavailable={unavailable}
-            className="btn-delete"
-          >
-            <FiTrash2 />
-          </Button>
+          <>
+            {switchButton}
+            {duplicateButton}
+            {editButton}
+            {deleteButton}
+          </>
         )}
       </div>
     </div>
@@ -263,6 +292,7 @@ RuleCard.propTypes = {
   isEditing: PropTypes.bool,
   /** Phone: all actions but Edit go into a menu with words */
   compact: PropTypes.bool,
+  view: PropTypes.oneOf(["list", "cards"]),
 };
 
 export default memo(RuleCard);

@@ -6,4 +6,4 @@ export { default as Spinner } from './Spinner/Spinner';
 export { default as Menu } from './Menu/Menu';
 export { default as SkipLink } from './SkipLink/SkipLink';
 export { default as ErrorBoundary } from './ErrorBoundary/ErrorBoundary';
-
+export { default as ViewSwitch } from './ViewSwitch/ViewSwitch';

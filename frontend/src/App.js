@@ -12,7 +12,7 @@ import { fieldsToPayload, getAclWhenOn, getRuleId, isOwnAddress, isSameRule, rul
 import { toErrorString } from "./utils/errors";
 import { closeTopModal, isAnyModalOpen } from "./components/modals/Modal/Modal";
 import { Header, Container, Toolbar, Footer } from "./components/layout";
-import { Button, Checkbox, Menu, SkipLink, Select } from "./components/common";
+import { Button, Checkbox, Menu, SkipLink, Select, ViewSwitch } from "./components/common";
 import { RuleGrid } from "./components/rules";
 import { ToastContainer } from "./components/notifications";
 import { OperationsPanel } from "./components/operations";
@@ -25,6 +25,7 @@ import ChangePassword from "./components/auth/ChangePassword/ChangePassword";
 import FirstLoginModal from "./components/auth/FirstLoginModal/FirstLoginModal";
 import useAclManager from "./hooks/useAclManager";
 import useLeaveGuard from "./hooks/useLeaveGuard";
+import useSavedChoice from "./hooks/useSavedChoice";
 import useMediaQuery from "./hooks/useMediaQuery";
 import useKeyboardShortcuts from "./hooks/useKeyboardShortcuts";
 import "./App.css";
@@ -33,6 +34,7 @@ import "./App.css";
 const RuleForm = lazy(() => import("./components/forms/RuleForm/RuleForm"));
 const AclManager = lazy(() => import("./components/acl/AclManager/AclManager"));
 
+const RULE_VIEWS = ["list", "cards"];
 const NO_FORM_ERRORS = { fields: {}, messages: [] };
 
 // How long the list may be out of date before a look at the page loads it again
@@ -843,6 +845,8 @@ function App() {
     },
   });
 
+  const [view, setView] = useSavedChoice("rules-view", RULE_VIEWS);
+
   // On a phone the first rule matters more than two buttons that are rarely used
   const isPhone = useMediaQuery("(max-width: 699px)");
 
@@ -1076,7 +1080,7 @@ function App() {
                     <FiRefreshCw />
                   </Button>
                   {filteredRules.length > 0 && (
-                    <div className="rules-sort">
+                    <div className={view === "cards" ? "rules-sort rules-sort-always" : "rules-sort"}>
                       <Checkbox
                         id="select-all-rules"
                         checked={allVisibleSelected}
@@ -1105,6 +1109,7 @@ function App() {
                       </Button>
                     </div>
                   )}
+                  <ViewSwitch value={view} onChange={setView} compact={isPhone} />
                 </div>
               )}
 
@@ -1149,6 +1154,7 @@ function App() {
                 />
               ) : (
                 <RuleGrid
+                  view={view}
                   rules={filteredRules}
                   selectedRules={selectedRules}
                   onSelectRule={toggleRuleSelection}

@@ -34,15 +34,47 @@ const RuleGrid = ({
   profileNames = null,
   openingRuleId = null,
   editingRuleId = null,
+  view = "list",
 }) => {
   const isPhone = useMediaQuery("(max-width: 699px)");
 
   if (loading && rules.length === 0) {
-    return <SkeletonLoader count={skeletonCount} />;
+    return <SkeletonLoader count={skeletonCount} cards={view === "cards"} />;
   }
 
   if (rules.length === 0) {
     return null;
+  }
+
+  const items = rules.map((rule, index) => {
+    const ruleId = getRuleId(rule);
+    return (
+      <RuleCard
+        key={ruleId || index}
+        rule={rule}
+        isSelected={selectedRules.has(ruleId)}
+        onSelect={onSelectRule}
+        onEdit={onEditRule}
+        onDelete={onDeleteRule}
+        onDuplicate={onDuplicateRule}
+        onToggleEnabled={onToggleRuleEnabled}
+        loading={loading}
+        operationState={ruleId === openingRuleId ? OPENING : operationStateByRuleId[ruleId] || null}
+        accessProfileName={profileNames?.[getAclWhenOn(rule)]}
+        isProfileMissing={Boolean(profileNames && getAclWhenOn(rule)) && !(getAclWhenOn(rule) in profileNames)}
+        isEditing={Boolean(ruleId) && ruleId === editingRuleId}
+        compact={isPhone}
+        view={view}
+      />
+    );
+  });
+
+  if (view === "cards") {
+    return (
+      <div role="list" aria-label="Reverse proxy rules" aria-busy={loading} className="rules-cards">
+        {items}
+      </div>
+    );
   }
 
   const allSelected = rules.every((rule) => selectedRules.has(getRuleId(rule)));
@@ -85,27 +117,7 @@ const RuleGrid = ({
         </div>
       </div>
       <div role="rowgroup">
-        {rules.map((rule, index) => {
-          const ruleId = getRuleId(rule);
-          return (
-            <RuleCard
-              key={ruleId || index}
-              rule={rule}
-              isSelected={selectedRules.has(ruleId)}
-              onSelect={onSelectRule}
-              onEdit={onEditRule}
-              onDelete={onDeleteRule}
-              onDuplicate={onDuplicateRule}
-              onToggleEnabled={onToggleRuleEnabled}
-              loading={loading}
-              operationState={ruleId === openingRuleId ? OPENING : operationStateByRuleId[ruleId] || null}
-              accessProfileName={profileNames?.[getAclWhenOn(rule)]}
-              isProfileMissing={Boolean(profileNames && getAclWhenOn(rule)) && !(getAclWhenOn(rule) in profileNames)}
-              isEditing={Boolean(ruleId) && ruleId === editingRuleId}
-              compact={isPhone}
-            />
-          );
-        })}
+        {items}
       </div>
     </div>
   );
@@ -130,6 +142,7 @@ RuleGrid.propTypes = {
   profileNames: PropTypes.objectOf(PropTypes.string),
   openingRuleId: PropTypes.string,
   editingRuleId: PropTypes.string,
+  view: PropTypes.oneOf(["list", "cards"]),
 };
 
 export default memo(RuleGrid);
