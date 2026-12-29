@@ -1,5 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
-import PropTypes from "prop-types";
+import { useEffect, useRef, useState } from "react";
 import { FiPlus } from "react-icons/fi";
 import { Button, Input } from "../../common";
 import { toErrorString } from "../../../utils/errors";
@@ -222,21 +221,5 @@ function AclProfileForm({ editingProfile, onSave, onCancel, onDirtyChange, usedB
     </form>
   );
 }
-
-AclProfileForm.propTypes = {
-  editingProfile: PropTypes.oneOfType([
-    PropTypes.oneOf(["new"]),
-    PropTypes.shape({ uuid: PropTypes.string.isRequired, name: PropTypes.string }),
-  ]).isRequired,
-  onSave: PropTypes.func.isRequired,
-  onCancel: PropTypes.func.isRequired,
-  onDirtyChange: PropTypes.func,
-  /** The names of the rules that have this profile */
-  usedBy: PropTypes.arrayOf(PropTypes.string),
-  initialName: PropTypes.string.isRequired,
-  initialRules: PropTypes.array.isRequired,
-  /** This was entered before and isn't saved */
-  isDraft: PropTypes.bool,
-};
 
 export default AclProfileForm;

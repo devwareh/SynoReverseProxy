@@ -1,5 +1,3 @@
-import React from "react";
-import PropTypes from "prop-types";
 import "./SkeletonLoader.css";
 
 /** Empty rows the height of real ones, so the list does not jump when it arrives. */
@@ -16,12 +14,6 @@ const SkeletonLoader = ({ count = 1, cards = false, className = "" }) => {
       ))}
     </div>
   );
-};
-
-SkeletonLoader.propTypes = {
-  count: PropTypes.number,
-  cards: PropTypes.bool,
-  className: PropTypes.string,
 };
 
 export default SkeletonLoader;

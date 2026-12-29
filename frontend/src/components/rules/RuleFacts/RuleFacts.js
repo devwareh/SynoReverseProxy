@@ -1,5 +1,4 @@
 import React from "react";
-import PropTypes from "prop-types";
 import RuleAddress from "../RuleAddress/RuleAddress";
 import { describeTimeouts } from "../RuleMeta/RuleMeta";
 import { getRuleUrl } from "../../../utils/ruleFields";
@@ -74,13 +73,6 @@ const RuleFacts = ({ rule, accessProfileName = null, isProfileMissing = false, h
       )}
     </dl>
   );
-};
-
-RuleFacts.propTypes = {
-  rule: PropTypes.object.isRequired,
-  hasProfile: PropTypes.bool,
-  accessProfileName: PropTypes.string,
-  isProfileMissing: PropTypes.bool,
 };
 
 export default RuleFacts;

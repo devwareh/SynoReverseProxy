@@ -1,5 +1,4 @@
-import React, { memo, useState } from "react";
-import PropTypes from "prop-types";
+import { memo, useState } from "react";
 import { FiAlertCircle, FiCheck, FiX } from "react-icons/fi";
 import Button from "../../common/Button/Button";
 import { describeSeconds, describeTime, getOperationMessage, isActive, isProfileChange } from "../../../utils/operationText";
@@ -202,56 +201,6 @@ const OperationsPanel = ({
       ))}
     </section>
   );
-};
-
-const changeShape = PropTypes.shape({
-  id: PropTypes.string.isRequired,
-  kind: PropTypes.string.isRequired,
-  label: PropTypes.string.isRequired,
-  status: PropTypes.oneOf(["waiting", "saving", "checking", "done", "failed"]).isRequired,
-  ids: PropTypes.arrayOf(PropTypes.string).isRequired,
-  group: PropTypes.shape({ id: PropTypes.string, size: PropTypes.number }),
-  attempts: PropTypes.number,
-  /** How long the NAS has been working on it */
-  seconds: PropTypes.number,
-  error: PropTypes.string,
-});
-const estimateShape = PropTypes.shape({ usual: PropTypes.number, current: PropTypes.number, all: PropTypes.number });
-const holdShape = PropTypes.shape({ reason: PropTypes.oneOf(["login", "unreachable"]), message: PropTypes.string });
-
-SaveLine.propTypes = {
-  changes: PropTypes.arrayOf(changeShape).isRequired,
-  hold: holdShape,
-  estimate: estimateShape,
-  isOutOfReach: PropTypes.bool.isRequired,
-  onCancel: PropTypes.func.isRequired,
-  onEdit: PropTypes.func.isRequired,
-  onConnect: PropTypes.func,
-  onResume: PropTypes.func,
-};
-
-Report.propTypes = {
-  change: changeShape.isRequired,
-  onRetry: PropTypes.func.isRequired,
-  onEdit: PropTypes.func.isRequired,
-  onDismiss: PropTypes.func.isRequired,
-};
-
-OperationsPanel.propTypes = {
-  changes: PropTypes.arrayOf(changeShape).isRequired,
-  /** Why the whole line waits: the NAS wants a login, or can't be reached */
-  hold: holdShape,
-  /** Seconds, from what the last saves took. Null until one was measured. */
-  estimate: estimateShape,
-  isOutOfReach: PropTypes.bool,
-  onRetry: PropTypes.func.isRequired,
-  /** Opens the form with what was entered */
-  onEdit: PropTypes.func.isRequired,
-  /** Also cancels a change that waits */
-  onDismiss: PropTypes.func.isRequired,
-  onConnect: PropTypes.func,
-  onResume: PropTypes.func,
-  onPauseChange: PropTypes.func,
 };
 
 export default memo(OperationsPanel);

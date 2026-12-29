@@ -1,5 +1,3 @@
-import React from "react";
-import PropTypes from "prop-types";
 import { FiArrowUp, FiTrash2 } from "react-icons/fi";
 import { Button } from "../../common";
 import AccessSwitch from "./AccessSwitch";
@@ -59,21 +57,5 @@ function AclRuleRow({ index, entry, error, overruledBy = 0, onToggleAccess, onAd
     </div>
   );
 }
-
-AclRuleRow.propTypes = {
-  index: PropTypes.number.isRequired,
-  entry: PropTypes.shape({
-    _id: PropTypes.string.isRequired,
-    access: PropTypes.bool.isRequired,
-    address: PropTypes.string.isRequired,
-  }).isRequired,
-  error: PropTypes.string,
-  /** The number of the line that decides first and says the opposite. 0 for none. */
-  overruledBy: PropTypes.number,
-  onToggleAccess: PropTypes.func.isRequired,
-  onAddressChange: PropTypes.func.isRequired,
-  onMoveUp: PropTypes.func,
-  onRemove: PropTypes.func.isRequired,
-};
 
 export default AclRuleRow;

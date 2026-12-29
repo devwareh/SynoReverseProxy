@@ -1,5 +1,3 @@
-import React from "react";
-import PropTypes from "prop-types";
 import "./Button.css";
 
 const Button = ({
@@ -52,22 +50,6 @@ const Button = ({
       {iconPosition === "right" && renderIcon()}
     </button>
   );
-};
-
-Button.propTypes = {
-  children: PropTypes.node,
-  variant: PropTypes.oneOf(["primary", "secondary", "danger", "quiet", "icon"]),
-  size: PropTypes.oneOf(["small", "medium", "large"]),
-  icon: PropTypes.node,
-  iconPosition: PropTypes.oneOf(["left", "right"]),
-  disabled: PropTypes.bool,
-  loading: PropTypes.bool,
-  /** For the moment out of use, but it keeps the keyboard focus, unlike `disabled`. */
-  unavailable: PropTypes.bool,
-  type: PropTypes.oneOf(["button", "submit", "reset"]),
-  onClick: PropTypes.func,
-  className: PropTypes.string,
-  ariaLabel: PropTypes.string,
 };
 
 export default Button;

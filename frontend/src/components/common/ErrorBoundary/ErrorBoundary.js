@@ -1,5 +1,4 @@
 import React from "react";
-import PropTypes from "prop-types";
 import Button from "../Button/Button";
 import "./ErrorBoundary.css";
 
@@ -64,12 +63,6 @@ class ErrorBoundary extends React.Component {
     return this.props.children;
   }
 }
-
-ErrorBoundary.propTypes = {
-  children: PropTypes.node.isRequired,
-  fallback: PropTypes.node,
-  onReset: PropTypes.func,
-};
 
 export default ErrorBoundary;
 

@@ -1,5 +1,3 @@
-import React from "react";
-import PropTypes from "prop-types";
 import { Button, Input } from "../../common";
 import Modal from "../../modals/Modal/Modal";
 import "./FirstLoginModal.css";
@@ -62,17 +60,6 @@ function FirstLoginModal({
     </Modal>
   );
 }
-
-FirstLoginModal.propTypes = {
-  isOpen: PropTypes.bool.isRequired,
-  isReauth: PropTypes.bool.isRequired,
-  otpCode: PropTypes.string.isRequired,
-  onOtpChange: PropTypes.func.isRequired,
-  error: PropTypes.string,
-  loading: PropTypes.bool.isRequired,
-  onCancel: PropTypes.func.isRequired,
-  onSubmit: PropTypes.func.isRequired,
-};
 
 export default FirstLoginModal;
 

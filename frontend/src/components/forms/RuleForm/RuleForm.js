@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from "react";
-import PropTypes from "prop-types";
 import { FiPlus, FiTrash2 } from "react-icons/fi";
 import { Input, Select, Checkbox as CheckboxComponent, Button } from "../../common";
 import {
@@ -58,14 +57,6 @@ const Section = ({ id, title, summary, startOpen, children }) => {
       <div className="rule-form-group">{children}</div>
     </details>
   );
-};
-
-Section.propTypes = {
-  id: PropTypes.string.isRequired,
-  title: PropTypes.string.isRequired,
-  summary: PropTypes.string.isRequired,
-  startOpen: PropTypes.bool.isRequired,
-  children: PropTypes.node.isRequired,
 };
 
 /** What the folded section holds: the settings that aren't the usual ones. */
@@ -572,26 +563,6 @@ const RuleForm = ({
       </div>
     </form>
   );
-};
-
-RuleForm.propTypes = {
-  fields: PropTypes.object.isRequired,
-  onChange: PropTypes.func.isRequired,
-  onSubmit: PropTypes.func.isRequired,
-  onCancel: PropTypes.func.isRequired,
-  onOpenAclManager: PropTypes.func,
-  /** Called with true while the header text can't be read, and with false afterwards */
-  onHeadersInvalid: PropTypes.func,
-  aclVersion: PropTypes.number,
-  editingRule: PropTypes.shape({ id: PropTypes.string, name: PropTypes.string }),
-  isOff: PropTypes.bool,
-  /** The name of the rule that this new one started from */
-  copyOf: PropTypes.string,
-  loading: PropTypes.bool,
-  errors: PropTypes.shape({
-    fields: PropTypes.objectOf(PropTypes.string).isRequired,
-    messages: PropTypes.arrayOf(PropTypes.string).isRequired,
-  }),
 };
 
 export default RuleForm;

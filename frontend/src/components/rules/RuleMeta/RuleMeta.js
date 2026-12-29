@@ -1,5 +1,3 @@
-import React from "react";
-import PropTypes from "prop-types";
 import "./RuleMeta.css";
 
 const DEFAULT_TIMEOUT = 60;
@@ -54,18 +52,6 @@ const RuleMeta = ({
       )}
     </ul>
   );
-};
-
-RuleMeta.propTypes = {
-  unencrypted: PropTypes.bool,
-  hsts: PropTypes.bool,
-  /** The name of the profile that limits who can open the rule */
-  accessProfile: PropTypes.string,
-  profileMissing: PropTypes.bool,
-  customHeadersCount: PropTypes.number.isRequired,
-  connectTimeout: PropTypes.number.isRequired,
-  readTimeout: PropTypes.number.isRequired,
-  sendTimeout: PropTypes.number.isRequired,
 };
 
 export default RuleMeta;

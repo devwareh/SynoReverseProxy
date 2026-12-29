@@ -1,5 +1,4 @@
-import React, { useEffect, useId, useRef } from "react";
-import PropTypes from "prop-types";
+import { useEffect, useId, useRef } from "react";
 import { FiX } from "react-icons/fi";
 import Button from "../../common/Button/Button";
 import "./Modal.css";
@@ -154,22 +153,6 @@ const Modal = ({
       </div>
     </div>
   );
-};
-
-Modal.propTypes = {
-  isOpen: PropTypes.bool.isRequired,
-  onClose: PropTypes.func.isRequired,
-  title: PropTypes.node,
-  ariaLabel: PropTypes.string,
-  children: PropTypes.node.isRequired,
-  footer: PropTypes.node,
-  size: PropTypes.oneOf(["small", "medium"]),
-  className: PropTypes.string,
-  closeOnOverlayClick: PropTypes.bool,
-  closeOnEscape: PropTypes.bool,
-  role: PropTypes.oneOf(["dialog", "alertdialog"]),
-  /** The id of the text that explains the question */
-  describedBy: PropTypes.string,
 };
 
 export default Modal;

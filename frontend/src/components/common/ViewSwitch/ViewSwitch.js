@@ -1,5 +1,3 @@
-import React from "react";
-import PropTypes from "prop-types";
 import { FiGrid, FiList } from "react-icons/fi";
 import Button from "../Button/Button";
 import "./ViewSwitch.css";
@@ -36,12 +34,6 @@ const ViewSwitch = ({ value, onChange, compact = false }) => {
       ))}
     </div>
   );
-};
-
-ViewSwitch.propTypes = {
-  value: PropTypes.oneOf(["list", "cards"]).isRequired,
-  onChange: PropTypes.func.isRequired,
-  compact: PropTypes.bool,
 };
 
 export default ViewSwitch;

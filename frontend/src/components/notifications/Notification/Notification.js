@@ -1,5 +1,3 @@
-import React from "react";
-import PropTypes from "prop-types";
 import { FiCheck, FiAlertCircle } from "react-icons/fi";
 import "./Notification.css";
 
@@ -16,13 +14,6 @@ const Notification = ({ message, type = "success", action, className = "" }) => 
       {action}
     </div>
   );
-};
-
-Notification.propTypes = {
-  message: PropTypes.string,
-  type: PropTypes.oneOf(["success", "error"]),
-  action: PropTypes.node,
-  className: PropTypes.string,
 };
 
 export default Notification;

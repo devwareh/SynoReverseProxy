@@ -1,5 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from "react";
-import PropTypes from "prop-types";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { FiArrowLeft } from "react-icons/fi";
 import { Button } from "../../common";
 import Modal from "../../modals/Modal/Modal";
@@ -216,22 +215,5 @@ function AclManager({ onClose, onChange, changes = [], savedCount = 0, draft = n
     </Modal>
   );
 }
-
-AclManager.propTypes = {
-  onClose: PropTypes.func.isRequired,
-  /** Puts a change in the line. Returns { success, error }. */
-  onChange: PropTypes.func.isRequired,
-  /** The changes of access profiles that are in the line */
-  changes: PropTypes.array,
-  /** Goes up when a profile was saved, so that the list is loaded again */
-  savedCount: PropTypes.number,
-  /** What was entered before, for a change that didn't work: { uuid, name, rules, error } */
-  draft: PropTypes.object,
-  /** Whether the form holds changes that aren't saved */
-  onDirtyChange: PropTypes.func,
-  rules: PropTypes.array,
-  /** False while the list of rules is missing, so nobody can tell which rules use a profile */
-  rulesKnown: PropTypes.bool,
-};
 
 export default AclManager;

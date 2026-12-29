@@ -1,5 +1,4 @@
-import React, { useState, useEffect } from 'react';
-import PropTypes from 'prop-types';
+import { useState, useEffect } from 'react';
 import { useAuth } from '../../../contexts/AuthContext';
 import Button from '../../common/Button/Button';
 import Input from '../../common/Input/Input';
@@ -98,12 +97,6 @@ const Login = ({ notice, onDefaultLogin }) => {
       </form>
     </main>
   );
-};
-
-Login.propTypes = {
-  /** Why the user has to log in again */
-  notice: PropTypes.string,
-  onDefaultLogin: PropTypes.func,
 };
 
 export default Login;

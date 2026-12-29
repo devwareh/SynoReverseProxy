@@ -1,5 +1,4 @@
-import React, { useId } from "react";
-import PropTypes from "prop-types";
+import { useId } from "react";
 import "./Input.css";
 
 const Input = ({
@@ -59,21 +58,6 @@ const Input = ({
       )}
     </div>
   );
-};
-
-Input.propTypes = {
-  label: PropTypes.string,
-  id: PropTypes.string,
-  name: PropTypes.string,
-  type: PropTypes.string,
-  value: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
-  onChange: PropTypes.func.isRequired,
-  placeholder: PropTypes.string,
-  required: PropTypes.bool,
-  disabled: PropTypes.bool,
-  error: PropTypes.string,
-  helpText: PropTypes.string,
-  className: PropTypes.string,
 };
 
 export default Input;

@@ -1,5 +1,4 @@
-import React, { useId } from "react";
-import PropTypes from "prop-types";
+import { useId } from "react";
 import "./Checkbox.css";
 
 const Checkbox = ({
@@ -43,17 +42,6 @@ const Checkbox = ({
       )}
     </div>
   );
-};
-
-Checkbox.propTypes = {
-  id: PropTypes.string,
-  name: PropTypes.string,
-  checked: PropTypes.bool.isRequired,
-  onChange: PropTypes.func.isRequired,
-  label: PropTypes.node,
-  disabled: PropTypes.bool,
-  indeterminate: PropTypes.bool,
-  className: PropTypes.string,
 };
 
 export default Checkbox;

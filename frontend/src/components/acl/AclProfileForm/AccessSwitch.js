@@ -1,5 +1,3 @@
-import React from "react";
-import PropTypes from "prop-types";
 
 /** Allow or Deny, side by side. */
 const AccessSwitch = ({ label, allow, onChange }) => (
@@ -22,11 +20,5 @@ const AccessSwitch = ({ label, allow, onChange }) => (
     </button>
   </div>
 );
-
-AccessSwitch.propTypes = {
-  label: PropTypes.string.isRequired,
-  allow: PropTypes.bool.isRequired,
-  onChange: PropTypes.func.isRequired,
-};
 
 export default AccessSwitch;

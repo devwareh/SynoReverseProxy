@@ -1,5 +1,3 @@
-import React from "react";
-import PropTypes from "prop-types";
 import "./Toolbar.css";
 
 const Toolbar = ({ left, right, className = "" }) => {
@@ -9,12 +7,6 @@ const Toolbar = ({ left, right, className = "" }) => {
       {right && <div className="toolbar-right">{right}</div>}
     </div>
   );
-};
-
-Toolbar.propTypes = {
-  left: PropTypes.node,
-  right: PropTypes.node,
-  className: PropTypes.string,
 };
 
 export default Toolbar;

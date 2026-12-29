@@ -1,5 +1,4 @@
-import React, { useState } from "react";
-import PropTypes from "prop-types";
+import { useState } from "react";
 import { FiPlus, FiTrash2, FiEdit2 } from "react-icons/fi";
 import { Button } from "../../common";
 import ConfirmDialog from "../../modals/ConfirmDialog/ConfirmDialog";
@@ -12,10 +11,6 @@ const ChangeStatus = ({ change: { kind, status } }) => (
     {getRowText(kind, status)}
   </span>
 );
-
-ChangeStatus.propTypes = {
-  change: PropTypes.shape({ kind: PropTypes.string, status: PropTypes.string }).isRequired,
-};
 
 function AclProfileList({ profiles, changes = [], rules = [], rulesKnown = true, loading, onEdit, onDelete, onNew }) {
   const [confirmDialog, setConfirmDialog] = useState(null);
@@ -150,17 +145,5 @@ function AclProfileList({ profiles, changes = [], rules = [], rulesKnown = true,
     </>
   );
 }
-
-AclProfileList.propTypes = {
-  profiles: PropTypes.array.isRequired,
-  /** The changes of access profiles that are in the line */
-  changes: PropTypes.array,
-  rules: PropTypes.array,
-  rulesKnown: PropTypes.bool,
-  loading: PropTypes.bool.isRequired,
-  onEdit: PropTypes.func.isRequired,
-  onDelete: PropTypes.func.isRequired,
-  onNew: PropTypes.func.isRequired,
-};
 
 export default AclProfileList;

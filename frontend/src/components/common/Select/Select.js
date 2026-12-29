@@ -1,5 +1,4 @@
-import React, { useId } from "react";
-import PropTypes from "prop-types";
+import { useId } from "react";
 import "./Select.css";
 
 const Select = ({
@@ -69,29 +68,6 @@ const Select = ({
       )}
     </div>
   );
-};
-
-Select.propTypes = {
-  label: PropTypes.string,
-  id: PropTypes.string,
-  name: PropTypes.string,
-  value: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
-  onChange: PropTypes.func.isRequired,
-  options: PropTypes.arrayOf(
-    PropTypes.oneOfType([
-      PropTypes.string,
-      PropTypes.number,
-      PropTypes.shape({
-        value: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
-        label: PropTypes.string,
-      }),
-    ])
-  ),
-  required: PropTypes.bool,
-  disabled: PropTypes.bool,
-  error: PropTypes.string,
-  helpText: PropTypes.string,
-  className: PropTypes.string,
 };
 
 export default Select;

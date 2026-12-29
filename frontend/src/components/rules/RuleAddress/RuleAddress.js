@@ -1,5 +1,3 @@
-import React from "react";
-import PropTypes from "prop-types";
 import "./RuleAddress.css";
 
 /**
@@ -49,14 +47,6 @@ const RuleAddress = ({ side, protocol, fqdn, port, href }) => {
       {parts}
     </span>
   );
-};
-
-RuleAddress.propTypes = {
-  side: PropTypes.oneOf(["frontend", "backend"]).isRequired,
-  protocol: PropTypes.string.isRequired,
-  fqdn: PropTypes.string,
-  port: PropTypes.number,
-  href: PropTypes.string,
 };
 
 export default RuleAddress;

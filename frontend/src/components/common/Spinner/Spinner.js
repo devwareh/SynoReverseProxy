@@ -1,5 +1,3 @@
-import React from "react";
-import PropTypes from "prop-types";
 import "./Spinner.css";
 
 const Spinner = ({ size = "medium", className = "", ...props }) => {
@@ -11,11 +9,6 @@ const Spinner = ({ size = "medium", className = "", ...props }) => {
       <span className="sr-only">Loading...</span>
     </div>
   );
-};
-
-Spinner.propTypes = {
-  size: PropTypes.oneOf(["small", "medium", "large"]),
-  className: PropTypes.string,
 };
 
 export default Spinner;

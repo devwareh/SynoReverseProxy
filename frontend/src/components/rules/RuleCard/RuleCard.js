@@ -1,5 +1,4 @@
-import React, { memo, useLayoutEffect, useRef } from "react";
-import PropTypes from "prop-types";
+import { memo, useLayoutEffect, useRef } from "react";
 import { FiEdit2, FiTrash2, FiCopy, FiArrowRight, FiMoreHorizontal, FiPower } from "react-icons/fi";
 import Checkbox from "../../common/Checkbox/Checkbox";
 import Button from "../../common/Button/Button";
@@ -264,56 +263,6 @@ const RuleCard = ({
       </div>
     </div>
   );
-};
-
-RuleCard.propTypes = {
-  rule: PropTypes.shape({
-    UUID: PropTypes.string,
-    uuid: PropTypes.string,
-    id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
-    description: PropTypes.string,
-    enabled: PropTypes.bool,
-    frontend: PropTypes.shape({
-      protocol: PropTypes.number,
-      port: PropTypes.number,
-      fqdn: PropTypes.string,
-      acl: PropTypes.string,
-      https: PropTypes.shape({
-        hsts: PropTypes.bool,
-      }),
-    }),
-    backend: PropTypes.shape({
-      protocol: PropTypes.number,
-      port: PropTypes.number,
-      fqdn: PropTypes.string,
-    }),
-    proxy_connect_timeout: PropTypes.number,
-    proxy_read_timeout: PropTypes.number,
-    proxy_send_timeout: PropTypes.number,
-    customize_headers: PropTypes.array,
-  }).isRequired,
-  isSelected: PropTypes.bool,
-  onSelect: PropTypes.func.isRequired,
-  onEdit: PropTypes.func.isRequired,
-  onDelete: PropTypes.func.isRequired,
-  onDuplicate: PropTypes.func.isRequired,
-  onToggleEnabled: PropTypes.func,
-  loading: PropTypes.bool,
-  operationState: PropTypes.shape({
-    status: PropTypes.string,
-    operationId: PropTypes.string,
-    kind: PropTypes.string,
-    /** What the rule will be once the waiting changes are saved */
-    plan: PropTypes.shape({ enabled: PropTypes.bool, isDeleted: PropTypes.bool, rule: PropTypes.object }),
-  }),
-  accessProfileName: PropTypes.string,
-  /** The rule names a profile that the NAS no longer has */
-  isProfileMissing: PropTypes.bool,
-  /** This rule is open in the form */
-  isEditing: PropTypes.bool,
-  /** Phone: all actions but Edit go into a menu with words */
-  compact: PropTypes.bool,
-  view: PropTypes.oneOf(["list", "cards"]),
 };
 
 export default memo(RuleCard);

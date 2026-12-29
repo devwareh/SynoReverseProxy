@@ -1,5 +1,3 @@
-import React from "react";
-import PropTypes from "prop-types";
 import Toast from "../Toast/Toast";
 import "./ToastContainer.css";
 
@@ -11,12 +9,5 @@ const ToastContainer = ({ notifications, onClose }) => (
     ))}
   </div>
 );
-
-ToastContainer.propTypes = {
-  notifications: PropTypes.arrayOf(
-    PropTypes.shape({ id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired })
-  ).isRequired,
-  onClose: PropTypes.func.isRequired,
-};
 
 export default ToastContainer;

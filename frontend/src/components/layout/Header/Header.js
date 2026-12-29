@@ -1,5 +1,3 @@
-import React from "react";
-import PropTypes from "prop-types";
 import "./Header.css";
 
 const Header = ({ title, className = "", rightActions }) => {
@@ -9,12 +7,6 @@ const Header = ({ title, className = "", rightActions }) => {
       {rightActions && <div className="header-actions">{rightActions}</div>}
     </header>
   );
-};
-
-Header.propTypes = {
-  title: PropTypes.string.isRequired,
-  className: PropTypes.string,
-  rightActions: PropTypes.node,
 };
 
 export default Header;

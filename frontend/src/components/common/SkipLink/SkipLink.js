@@ -1,4 +1,3 @@
-import React from "react";
 import "./SkipLink.css";
 
 const SkipLink = ({ targetId = "main-content", label = "Skip to main content" }) => {

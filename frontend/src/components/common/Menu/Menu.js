@@ -1,5 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from "react";
-import PropTypes from "prop-types";
+import { useEffect, useId, useRef, useState } from "react";
 import Button from "../Button/Button";
 import "./Menu.css";
 
@@ -78,23 +77,6 @@ const Menu = ({ label, ariaLabel, icon, variant = "quiet", items, buttonProps = 
       )}
     </div>
   );
-};
-
-Menu.propTypes = {
-  label: PropTypes.string,
-  ariaLabel: PropTypes.string,
-  icon: PropTypes.node,
-  variant: PropTypes.string,
-  items: PropTypes.arrayOf(
-    PropTypes.shape({
-      label: PropTypes.string.isRequired,
-      onSelect: PropTypes.func.isRequired,
-      icon: PropTypes.node,
-      danger: PropTypes.bool,
-      describedBy: PropTypes.string,
-    })
-  ).isRequired,
-  buttonProps: PropTypes.object,
 };
 
 export default Menu;

@@ -1,5 +1,4 @@
-import React, { memo } from "react";
-import PropTypes from "prop-types";
+import { memo } from "react";
 import { FiArrowUp, FiArrowDown } from "react-icons/fi";
 import Checkbox from "../../common/Checkbox/Checkbox";
 import useMediaQuery from "../../../hooks/useMediaQuery";
@@ -121,28 +120,6 @@ const RuleGrid = ({
       </div>
     </div>
   );
-};
-
-RuleGrid.propTypes = {
-  rules: PropTypes.arrayOf(PropTypes.object).isRequired,
-  selectedRules: PropTypes.instanceOf(Set).isRequired,
-  onSelectRule: PropTypes.func.isRequired,
-  onToggleAll: PropTypes.func,
-  sortBy: PropTypes.string,
-  sortOrder: PropTypes.oneOf(["asc", "desc"]),
-  onSort: PropTypes.func,
-  onEditRule: PropTypes.func.isRequired,
-  onDeleteRule: PropTypes.func.isRequired,
-  onDuplicateRule: PropTypes.func.isRequired,
-  onToggleRuleEnabled: PropTypes.func,
-  loading: PropTypes.bool,
-  skeletonCount: PropTypes.number,
-  operationStateByRuleId: PropTypes.object,
-  /** Names of the access profiles by ID. Null until they are known. */
-  profileNames: PropTypes.objectOf(PropTypes.string),
-  openingRuleId: PropTypes.string,
-  editingRuleId: PropTypes.string,
-  view: PropTypes.oneOf(["list", "cards"]),
 };
 
 export default memo(RuleGrid);

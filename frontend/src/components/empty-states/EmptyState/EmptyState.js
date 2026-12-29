@@ -1,5 +1,3 @@
-import React from "react";
-import PropTypes from "prop-types";
 import "./EmptyState.css";
 
 const EmptyState = ({
@@ -15,13 +13,6 @@ const EmptyState = ({
       {action && <div className="empty-action">{action}</div>}
     </div>
   );
-};
-
-EmptyState.propTypes = {
-  title: PropTypes.string,
-  message: PropTypes.string,
-  action: PropTypes.node,
-  className: PropTypes.string,
 };
 
 export default EmptyState;

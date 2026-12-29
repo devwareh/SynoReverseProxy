@@ -1,5 +1,4 @@
-import React, { useEffect, useState } from "react";
-import PropTypes from "prop-types";
+import { useEffect, useState } from "react";
 import { FiX, FiCheck, FiAlertCircle } from "react-icons/fi";
 import Button from "../../common/Button/Button";
 import "./Toast.css";
@@ -49,17 +48,6 @@ const Toast = ({ notification, onClose }) => {
       </button>
     </div>
   );
-};
-
-Toast.propTypes = {
-  notification: PropTypes.shape({
-    id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
-    message: PropTypes.string.isRequired,
-    type: PropTypes.oneOf(["success", "error", "info"]),
-    duration: PropTypes.number,
-    action: PropTypes.shape({ label: PropTypes.string.isRequired, onSelect: PropTypes.func.isRequired }),
-  }).isRequired,
-  onClose: PropTypes.func.isRequired,
 };
 
 export default Toast;
