@@ -550,6 +550,23 @@ def test_an_import_answers_at_once(connected, nas, gate):
     assert sorted((e["description"], e["enabled"]) for e in entries) == [("Rule", True), ("b", True), ("c", False)]
 
 
+def test_a_long_import_is_counted_whole(connected, nas, gate):
+    """Each save takes most of a minute, and finished changes are listed for one minute."""
+    connected.post("/rules/import?background=true", json=[
+        {"description": n, "backend": {"fqdn": "localhost", "port": 1}, "frontend": {"fqdn": f"{n}.example.com", "port": 443}}
+        for n in "ab"
+    ])
+    gate.wait_for(1)
+    gate.let_through()
+    gate.wait_for(2)
+    save_line._changes[0].finished_at -= 61
+    gate.let_through()
+    _all_finished(connected)
+    assert _statuses(connected) == ["done", "done"]
+    save_line._changes[1].finished_at -= 61
+    assert _changes(connected) == []
+
+
 # -- access profiles -------------------------------------------------------------------
 
 def test_access_profiles_go_through_the_line(connected, nas):

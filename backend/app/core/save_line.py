@@ -242,12 +242,13 @@ class SaveLine:
         return change is [c for c in self._changes if not c.is_finished][-1]
 
     def _drop_old(self) -> None:
-        busy_groups = {c.group["id"] for c in self._changes if c.group and not c.is_finished}
+        """Changes made with one click stay until the last of them is old, so that they can be counted."""
+        def group_of(change: Change) -> str:
+            return change.group["id"] if change.group else change.id
+
         limit = time.time() - _KEEP_DONE
-        self._changes = [
-            c for c in self._changes
-            if c.status != DONE or (c.group and c.group["id"] in busy_groups) or (c.finished_at or 0) > limit
-        ]
+        recent = {group_of(c) for c in self._changes if not c.is_finished or (c.finished_at or 0) > limit}
+        self._changes = [c for c in self._changes if c.status != DONE or group_of(c) in recent]
 
     @staticmethod
     def _describe(change: Change, now: float) -> Dict[str, Any]:
