@@ -379,13 +379,15 @@ def test_an_unchanged_rule_isnt_saved_again(connected, nas):
     assert len(nas.calls(RULES, "update")) == 1
 
 
-def test_the_time_limit_grows_with_the_rules(connected, nas, monkeypatch):
+@pytest.mark.parametrize("kind", ["delete", "create", "profile-create", "turn-off"])
+def test_the_time_limit_grows_with_the_rules(connected, nas, monkeypatch, kind):
     """100 rules take longer than the two minutes that used to be the limit."""
     monkeypatch.setattr(nas_http, "NAS_CHANGE_TIMEOUT", (5, 0.1))
     monkeypatch.setattr(nas_http, "MORE_TIME_PER_RULE", 0.2)
     ids = [nas.add_rule(fqdn=f"{n}.example.com") for n in "abc"]
-    nas.before_answer = lambda api, method: method == "delete" and time.sleep(0.3)
-    _add(connected, "delete", ids[0])
+    nas.before_answer = lambda api, method: method in ("create", "update", "delete") and time.sleep(0.3)
+    body = {"create": {"rule": _rule()}, "profile-create": {"profile": {"name": "Family", "rules": []}}}
+    _add(connected, kind, *([] if kind in body else ids[:1]), **body.get(kind, {}))
     seen = set()
     _until(lambda: seen.update(_statuses(connected)) or "done" in seen)
     assert "checking" not in seen

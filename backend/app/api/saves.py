@@ -175,6 +175,7 @@ _HOW = {
 
 
 def _save(mgr: SynoReverseProxyManager, batch: List[Change]) -> Dict[str, Any]:
+    mgr.list_rules()  # How long a change may take depends on the number of rules
     first = batch[0]
     return _delete(mgr, batch) if first.kind == "delete" else _HOW[first.kind](mgr, first)
 
