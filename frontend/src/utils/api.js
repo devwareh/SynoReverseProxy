@@ -56,9 +56,9 @@ api.interceptors.response.use(
       // probe in App.js and must not log the user out of the web UI.
       //
       // Contract note: requires_first_login is set on 401s from the rules API
-      // (dependencies.py). The /auth/first-login endpoint currently returns 400
-      // for 2FA errors and sets requires_otp — a separate field on a different
-      // HTTP status code. If that contract changes, both paths need to be revisited.
+      // (dependencies.py). The /auth/first-login endpoint returns 400 for 2FA
+      // errors and sets requires_otp — a separate field on a different HTTP
+      // status code. If that contract changes, both paths need to be revisited.
       const isWebAuthRequired =
         errorDetail &&
         typeof errorDetail === 'object' &&
@@ -76,16 +76,22 @@ api.interceptors.response.use(
 // API methods
 export const rulesAPI = {
   getAll: () => api.get('/rules'),
-  getById: (id) => api.get(`/rules/${id}`),
+  getById: (id) => api.get(`/rules/${encodeURIComponent(id)}`),
   create: (data) => api.post('/rules', data),
-  update: (id, data) => api.put(`/rules/${id}`, data),
-  delete: (id) => api.delete(`/rules/${id}`),
+  update: (id, data) => api.put(`/rules/${encodeURIComponent(id)}`, data),
+  delete: (id) => api.delete(`/rules/${encodeURIComponent(id)}`),
   bulkDelete: (ids) => api.post('/rules/bulk-delete', ids),
+  /**
+   * Turn rules on or off. A rule that is off stays on the NAS, but nobody can reach it.
+   * @param {string[]} ids - Rule UUIDs.
+   * @param {boolean} enabled - true to turn on, false to turn off.
+   */
+  setEnabled: (ids, enabled) => api.post('/rules/switch', { ids, enabled }),
   export: () => api.get('/rules/export'),
   import: (rules) => api.post('/rules/import', { rules }),
   validate: (data, excludeId = null) => {
-    const url = excludeId ? `/rules/validate?exclude_rule_id=${excludeId}` : '/rules/validate';
-    return api.post(url, data);
+    const params = excludeId ? { exclude_rule_id: excludeId } : undefined;
+    return api.post('/rules/validate', data, { params });
   },
 };
 
@@ -112,14 +118,14 @@ export const aclAPI = {
    * @param {Object} data - The updated ACL profile data.
    * @returns {Promise<import('axios').AxiosResponse>}
    */
-  update: (uuid, data) => api.put(`/acl/${uuid}`, data),
+  update: (uuid, data) => api.put(`/acl/${encodeURIComponent(uuid)}`, data),
 
   /**
    * Delete an ACL profile.
    * @param {string} uuid - The unique identifier of the ACL profile.
    * @returns {Promise<import('axios').AxiosResponse>}
    */
-  delete: (uuid) => api.delete(`/acl/${uuid}`),
+  delete: (uuid) => api.delete(`/acl/${encodeURIComponent(uuid)}`),
 };
 
 export const authAPI = {
