@@ -108,7 +108,6 @@ const Login = ({ onDefaultLogin }) => {
             type="submit"
             variant="primary"
             size="large"
-            fullWidth
             disabled={loading}
             loading={loading}
           >
