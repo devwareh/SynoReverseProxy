@@ -37,12 +37,6 @@ export const ruleToFields = (rule) => ({
   acl: getAclWhenOn(rule),
 });
 
-/** The fields for a copy of a rule. A copy of a rule that is off starts switched on. */
-export const ruleToCopyFields = (rule) => ({
-  ...ruleToFields(rule),
-  description: `${rule.description || "Unnamed Rule"} (Copy)`,
-});
-
 /** Whether this is a list of headers, as opposed to any other valid JSON. */
 export const isHeaderList = (value) =>
   Array.isArray(value) && value.every((header) => header && typeof header === "object" && !Array.isArray(header));

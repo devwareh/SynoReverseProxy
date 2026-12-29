@@ -338,7 +338,7 @@ const RuleForm = ({
                 aclLoading
                   ? [{ value: fields.acl || "", label: "Loading profiles…" }]
                   : [
-                      { value: "", label: "None, open to everyone" },
+                      { value: "", label: "None, not limited" },
                       ...profileOptions,
                     ]
               }

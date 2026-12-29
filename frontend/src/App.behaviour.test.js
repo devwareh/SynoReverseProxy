@@ -2,16 +2,16 @@ import React from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import App from "./App";
 import { AuthProvider } from "./contexts/AuthContext";
-import { aclAPI, authAPI, rulesAPI } from "./utils/api";
+import { aclAPI, authAPI, changesAPI, rulesAPI } from "./utils/api";
+import fakeLine from "./testing/fakeLine";
 
 jest.mock("./utils/api", () => {
   const methods = (...names) => Object.fromEntries(names.map((name) => [name, jest.fn()]));
   return {
     API_BASE: "",
-    rulesAPI: methods(
-      "getAll", "getById", "create", "update", "delete", "bulkDelete", "setEnabled", "export", "import", "validate"
-    ),
-    aclAPI: methods("getAll", "create", "update", "delete"),
+    rulesAPI: methods("getAll", "getById", "export", "import", "validate"),
+    aclAPI: methods("getAll"),
+    changesAPI: methods("getAll", "add", "retry", "remove", "resume"),
     authAPI: methods("checkSetup", "completeSetup", "firstLogin", "login", "logout", "checkAuth", "changePassword"),
   };
 });
@@ -41,6 +41,10 @@ const sessionExpired = {
   },
 };
 
+// The line of changes. A test says when the NAS starts and finishes one.
+let nas;
+const added = () => changesAPI.add.mock.calls.map(([change]) => change);
+
 const setUp = ({ loggedIn = true, setupRequired = () => false } = {}) => {
   authAPI.checkSetup.mockImplementation(async () => (
     { data: { setup_required: setupRequired(), needs_username: true, needs_password: true } }
@@ -54,8 +58,7 @@ const setUp = ({ loggedIn = true, setupRequired = () => false } = {}) => {
     data: { data: { entry: RULES.find((r) => r.UUID === id) } },
   }));
   rulesAPI.validate.mockResolvedValue({ data: { valid: true, errors: [], conflicts: [] } });
-  rulesAPI.create.mockResolvedValue({ data: { success: true } });
-  rulesAPI.setEnabled.mockResolvedValue({ data: { success: true } });
+  nas = fakeLine(changesAPI);
   return render(<AuthProvider><App /></AuthProvider>);
 };
 
@@ -158,8 +161,8 @@ describe("the rule form", () => {
     expect(group("Frontend").getByLabelText("Protocol")).toHaveValue("0");
     expect(screen.getByLabelText("HTTP version")).toHaveValue("0");
     fireEvent.click(screen.getByRole("button", { name: "Create rule" }));
-    await waitFor(() => expect(rulesAPI.create).toHaveBeenCalledTimes(1));
-    expect(rulesAPI.create.mock.calls[0][0]).toMatchObject({ frontend_protocol: 0, proxy_http_version: 0 });
+    await waitFor(() => expect(added()).toHaveLength(1));
+    expect(added()[0].rule).toMatchObject({ frontend_protocol: 0, proxy_http_version: 0 });
   });
 
   test("a double click saves only once", async () => {
@@ -170,7 +173,7 @@ describe("the rule form", () => {
     fireEvent.submit(save);
     fireEvent.submit(save);
     await waitFor(() => expect(save).not.toBeInTheDocument());
-    expect(rulesAPI.create).toHaveBeenCalledTimes(1);
+    expect(added()).toHaveLength(1);
   });
 
   describe("while the NAS is still checking the rule", () => {
@@ -189,7 +192,7 @@ describe("the rule form", () => {
       const finish = await submitAndWait();
       screen.getAllByRole("button", { name: "Cancel" }).forEach((button) => fireEvent.click(button));
       await finish();
-      expect(rulesAPI.create).not.toHaveBeenCalled();
+      expect(added().filter(({ kind }) => kind === "create")).toEqual([]);
     });
 
     test("another rule that was opened stays open", async () => {
@@ -199,32 +202,30 @@ describe("the rule form", () => {
       typeInto(box, "Half typed");
       await finish();
       expect(screen.getByDisplayValue("Half typed")).toBeInTheDocument();
-      expect(rulesAPI.create).not.toHaveBeenCalled();
+      expect(added().filter(({ kind }) => kind === "create")).toEqual([]);
     });
 
     test("another form can be saved without waiting for the first check", async () => {
       const finish = await submitAndWait();
-      rulesAPI.update.mockResolvedValue({ data: { success: true } });
       rulesAPI.validate.mockResolvedValue({ data: { valid: true, errors: [], conflicts: [] } });
       fireEvent.click(within(card("Plain site")).getByRole("button", { name: "Edit rule" }));
       fireEvent.submit(await screen.findByRole("button", { name: "Save changes" }));
-      await waitFor(() => expect(rulesAPI.update).toHaveBeenCalled());
+      await waitFor(() => expect(added()).toHaveLength(1));
       await finish();
-      expect(rulesAPI.create).not.toHaveBeenCalled();
+      expect(added().filter(({ kind }) => kind === "create")).toEqual([]);
     });
   });
 
   test("a rule that is off is saved with the profile it has while it is on", async () => {
     setUp();
-    rulesAPI.update.mockResolvedValue({ data: { success: true } });
     rulesAPI.getById.mockResolvedValue({ data: { data: { entry: {
       ...RULES[1], enabled: false, acl_when_on: "family", frontend: { ...RULES[1].frontend, acl: "off-profile" },
     } } } });
     await screen.findByText("Photos");
     fireEvent.click(within(card("Photos")).getByRole("button", { name: "Edit rule" }));
     fireEvent.submit(await screen.findByRole("button", { name: "Save changes" }));
-    await waitFor(() => expect(rulesAPI.update).toHaveBeenCalled());
-    expect(rulesAPI.update.mock.calls[0][1].acl).toBe("family");
+    await waitFor(() => expect(added()).toHaveLength(1));
+    expect(added()[0].rule.acl).toBe("family");
   });
 
   test("a half-filled form survives a login that ran out, but not another user", async () => {
@@ -307,12 +308,13 @@ describe("the rule form", () => {
   test("a rule that the NAS refuses later can be corrected", async () => {
     setUp();
     await screen.findByText("Photos");
-    rulesAPI.create.mockRejectedValue({ response: { status: 409, data: { detail: { message: "Name is taken." } } } });
     fireEvent.click(screen.getByRole("button", { name: "New rule" }));
     typeInto(await screen.findByLabelText("Name"), "Wiki");
     typeInto(group("Frontend").getByLabelText("Host"), "wiki.example.com");
     typeInto(group("Backend").getByLabelText("Host"), "http://10.0.0.5:3000/start");
     fireEvent.submit(screen.getByRole("button", { name: "Create rule" }));
+    await screen.findByText("Waiting for your NAS");
+    await nas.fail("Wiki", "Name is taken.");
     fireEvent.click(await screen.findByRole("button", { name: "Open the form again: Wiki" }));
     expect(await screen.findByLabelText("Name")).toHaveValue("Wiki");
     // The pasted address was taken apart
@@ -393,7 +395,7 @@ describe("the rule form", () => {
     typeInto(screen.getByLabelText("Password"), "correct horse");
     fireEvent.click(screen.getByRole("button", { name: /log in/i }));
     expect(await screen.findByDisplayValue("9999")).toBeInTheDocument();
-    expect(rulesAPI.update).not.toHaveBeenCalled();
+    expect(added()).toEqual([]);
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(await question()).toBeInTheDocument();
   });
@@ -458,17 +460,16 @@ describe("the rule form", () => {
     const own = { ...RULES[1], frontend: { ...RULES[1].frontend, fqdn: "localhost" } };
     rulesAPI.getAll.mockResolvedValue({ data: { data: { entries: [own] } } });
     rulesAPI.getById.mockResolvedValue({ data: { data: { entry: own } } });
-    rulesAPI.update.mockResolvedValue({ data: { success: true } });
     await openPhotos();
     typeInto(await screen.findByDisplayValue("2283"), "9999");
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     expect(await question()).toHaveAccessibleDescription(/using this address right now/);
     await answer("Keep editing");
-    expect(rulesAPI.update).not.toHaveBeenCalled();
+    expect(added()).toEqual([]);
     await waitFor(() => expect(screen.getByRole("button", { name: "Save changes" })).not.toHaveAttribute("aria-disabled"));
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await answer("Save changes");
-    await waitFor(() => expect(rulesAPI.update).toHaveBeenCalled());
+    await waitFor(() => expect(added()).toHaveLength(1));
   });
 
   test("a mistake in the header text opens its section and says so", async () => {
@@ -562,12 +563,12 @@ describe("the list", () => {
     expect(within(card("Photos")).getByText("Off")).toBeInTheDocument();
 
     fireEvent.click(within(card("Photos")).getByRole("button", { name: "Turn on rule" }));
-    await waitFor(() => expect(rulesAPI.setEnabled).toHaveBeenCalledWith(["r-nas"], true));
+    await waitFor(() => expect(added()).toContainEqual(expect.objectContaining({ kind: "turn-on", ids: ["r-nas"] })));
 
     fireEvent.click(within(card("Plain site")).getByRole("button", { name: "Turn off rule" }));
-    expect(rulesAPI.setEnabled).toHaveBeenCalledTimes(1);
+    expect(added()).toHaveLength(1);
     await answer("Turn off rule");
-    await waitFor(() => expect(rulesAPI.setEnabled).toHaveBeenCalledWith(["r-http"], false));
+    await waitFor(() => expect(added()).toContainEqual(expect.objectContaining({ kind: "turn-off", ids: ["r-http"] })));
   });
 
   test("warns before the address of this page is turned off", async () => {
@@ -592,10 +593,11 @@ describe("the list", () => {
   test("a finished change is announced, and an empty list offers a start", async () => {
     setUp();
     await screen.findByText("Photos");
-    rulesAPI.delete.mockResolvedValue({ data: { success: true } });
     rulesAPI.getAll.mockResolvedValue({ data: { data: { entries: [] } } });
     fireEvent.click(within(card("Photos")).getByRole("button", { name: "Delete rule" }));
     await answer("Delete rule");
+    await screen.findByText("Waiting for your NAS");
+    await nas.finish("Photos");
     expect(await screen.findByText("Deleted: Photos")).toHaveAttribute("role", "status");
     expect(await screen.findByText("No rules yet")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Import rules" })).toBeInTheDocument();
@@ -636,7 +638,7 @@ describe("the list", () => {
     expect(screen.getByRole("button", { name: /import rules/i })).toBeInTheDocument();
     rulesAPI.import.mockResolvedValue({
       data: {
-        success: true, total: 2, created: 1, skipped: 0, failed: 1,
+        success: true, total: 2, created: 0, queued: 1, skipped: 0, failed: 1,
         errors: [{ rule: "Wiki", error: "Backend port must be between 1 and 65535" }],
       },
     });
@@ -705,7 +707,11 @@ describe("rules as cards", () => {
     await showCards();
     press("Photos", "Turn off rule");
     await answer("Turn off rule");
-    await waitFor(() => expect(rulesAPI.setEnabled).toHaveBeenCalledWith(["r-nas"], false));
+    await waitFor(() => expect(added()).toContainEqual(expect.objectContaining({ kind: "turn-off", ids: ["r-nas"] })));
+    expect(await within(ruleCard("Photos")).findByText("Waiting")).toBeInTheDocument();
+    await nas.start("Photos");
+    expect(within(ruleCard("Photos")).getByText("Turning off")).toBeInTheDocument();
+    await nas.finish("Photos");
     expect(await within(ruleCard("Photos")).findByText("Turned off")).toBeInTheDocument();
   });
 
@@ -717,24 +723,25 @@ describe("rules as cards", () => {
     fireEvent.click(screen.getByRole("button", { name: "Show as cards" }));
     expect(ruleCard("Photos")).toHaveTextContent("Off");
     press("Photos", "Turn on rule");
-    await waitFor(() => expect(rulesAPI.setEnabled).toHaveBeenCalledWith(["r-nas"], true));
+    await waitFor(() => expect(added()).toContainEqual(expect.objectContaining({ kind: "turn-on", ids: ["r-nas"] })));
   });
 
   test("Delete asks first, then deletes the rule of that card", async () => {
     await showCards();
-    rulesAPI.delete.mockResolvedValue({ data: { success: true } });
     press("Photos", "Delete rule");
     await answer("Delete rule");
-    await waitFor(() => expect(rulesAPI.delete).toHaveBeenCalledWith("r-nas"));
+    await waitFor(() => expect(added()).toEqual([{ kind: "delete", ids: ["r-nas"], names: { "r-nas": "Photos" } }]));
   });
 
   test("after a delete the focus goes on with the card beside it", async () => {
     await showCards();
-    rulesAPI.delete.mockResolvedValue({ data: { success: true } });
     rulesAPI.getAll.mockResolvedValue({ data: { data: { entries: [RULES[0]] } } });
     within(ruleCard("Photos")).getByRole("button", { name: "Delete rule" }).focus();
     press("Photos", "Delete rule");
     await answer("Delete rule");
+    await within(ruleCard("Photos")).findByText("Waiting");
+    // The question gave the focus back to the button that opened it
+    await nas.finish("Photos");
     await waitFor(() => expect(screen.queryByRole("listitem", { name: "Photos" })).not.toBeInTheDocument());
     await waitFor(() => expect(within(ruleCard("Plain site")).getByRole("button", { name: "Plain site" })).toHaveFocus());
   });
@@ -819,5 +826,88 @@ describe("changing the password", () => {
     fireEvent.submit(within(dialog).getByLabelText("New password"));
     expect(await screen.findByText("Password changed. Log in with the new one.")).toBeInTheDocument();
     expect(screen.getByLabelText("Username")).toBeInTheDocument();
+  });
+});
+
+describe("the line of changes", () => {
+  const photosRow = () => screen.getByRole("row", { name: "Photos" });
+  const press = (card, name) => fireEvent.click(within(card).getByRole("button", { name }));
+
+  test("a rule that waits can be changed again, and the form starts from the unsaved edit", async () => {
+    setUp();
+    await screen.findByRole("row", { name: "Photos" });
+    press(photosRow(), "Edit rule");
+    typeInto(await screen.findByDisplayValue("2283"), "9999");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await within(photosRow()).findByText("Waiting")).toBeInTheDocument();
+    // The form is closed, and nothing claims that it is saved
+    expect(screen.queryByRole("heading", { name: "Edit Photos" })).not.toBeInTheDocument();
+    expect(within(photosRow()).queryByText("Saved")).not.toBeInTheDocument();
+
+    press(photosRow(), "Edit rule");
+    expect(await screen.findByDisplayValue("9999")).toBeInTheDocument();
+    expect(rulesAPI.getById).toHaveBeenCalledTimes(1);
+  });
+
+  test("a failed save says so on the rule, and is only saved after another try worked", async () => {
+    setUp();
+    await screen.findByRole("row", { name: "Photos" });
+    press(photosRow(), "Turn off rule");
+    await answer("Turn off rule");
+    await within(photosRow()).findByText("Waiting");
+    await nas.start("Photos");
+    await nas.fail("Photos", "Your NAS did not answer in time.");
+    expect(within(photosRow()).getByText("Not turned off")).toBeInTheDocument();
+    expect(screen.getByText("Your NAS did not answer in time.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Try again: Photos" }));
+    expect(await within(photosRow()).findByText("Waiting")).toBeInTheDocument();
+    await nas.finish("Photos");
+    expect(within(photosRow()).getByText("Turned off")).toBeInTheDocument();
+  });
+
+  test("the list loads again after a save, also one from another page", async () => {
+    setUp();
+    await screen.findByRole("row", { name: "Photos" });
+    await nas.put({ kind: "create", rule: { description: "Wiki" } });
+    expect(await screen.findByText("Waiting for your NAS")).toBeInTheDocument();
+    const wiki = { ...RULES[1], UUID: "r-wiki", description: "Wiki" };
+    rulesAPI.getAll.mockResolvedValue({ data: { data: { entries: [...RULES, wiki] } } });
+    await nas.finish("Wiki");
+    expect(await screen.findByRole("row", { name: "Wiki" })).toBeInTheDocument();
+    // In the corner, and for screen readers
+    expect(screen.getAllByText("Created: Wiki")).toHaveLength(2);
+  });
+
+  test("a reload shows the line as it stands", async () => {
+    const { unmount } = setUp();
+    await screen.findByRole("row", { name: "Photos" });
+    press(photosRow(), "Turn off rule");
+    await answer("Turn off rule");
+    await within(photosRow()).findByText("Waiting");
+    unmount();
+    render(<AuthProvider><App /></AuthProvider>);
+    expect(await within(await screen.findByRole("row", { name: "Photos" })).findByText("Waiting")).toBeInTheDocument();
+  });
+
+  test("a new rule that still waits can be opened and changed, or cancelled", async () => {
+    setUp();
+    await screen.findByRole("row", { name: "Photos" });
+    await nas.put({ kind: "create", rule: { description: "Wiki", frontend_fqdn: "wiki.example.com" } });
+    fireEvent.click(await screen.findByRole("button", { name: "1 waiting" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit Wiki" }));
+    expect(await screen.findByDisplayValue("wiki.example.com")).toBeInTheDocument();
+    expect(changesAPI.remove).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Waiting for your NAS")).not.toBeInTheDocument();
+  });
+
+  test("a login that ended opens the login of the NAS, and keeps the line", async () => {
+    setUp();
+    await screen.findByRole("row", { name: "Photos" });
+    await nas.put({ kind: "turn-off", ids: ["r-nas"], names: { "r-nas": "Photos" } });
+    authAPI.firstLogin.mockRejectedValue({ response: { status: 401, data: { detail: { requires_otp: true } } } });
+    await nas.set({ hold: { reason: "login", message: "Log in to go on." } });
+    expect(await screen.findByRole("dialog")).toHaveTextContent(/code/i);
+    expect(changesAPI.remove).not.toHaveBeenCalled();
   });
 });

@@ -122,6 +122,7 @@ def nas_request(
     verify: bool = True,
     is_change: bool = False,
     rule_count: int = 0,
+    read_timeout: Optional[float] = None,
 ) -> Dict[str, Any]:
     """Send a request to DSM and return the decoded JSON answer.
 
@@ -129,10 +130,13 @@ def nas_request(
     usable answer. An answer that says ``success: false`` is returned as is.
 
     ``is_change`` waits longer, and longer still with many rules (``rule_count``).
+    ``read_timeout`` is for questions that aren't worth the usual wait.
     """
     connect, read = NAS_CHANGE_TIMEOUT if is_change else NAS_TIMEOUT
     if is_change:
         read += rule_count * MORE_TIME_PER_RULE
+    elif read_timeout:
+        read = min(read, read_timeout)
     for _ in range(_MAX_REDIRECTS + 1):
         try:
             # requests would turn a redirected POST into a GET and lose the body,

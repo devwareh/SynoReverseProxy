@@ -15,7 +15,7 @@ import requests
 import yaml
 
 NGINX = shutil.which("nginx") or shutil.which("nginx", path="/usr/sbin")
-API_PATHS = ["/auth/me", "/rules", "/rules/export", "/acl", "/version", "/docs", "/redoc", "/openapi.json"]
+API_PATHS = ["/auth/me", "/rules", "/rules/export", "/acl", "/changes", "/version", "/docs", "/redoc", "/openapi.json"]
 
 
 def _free_port():
@@ -58,6 +58,7 @@ def site(tmp_path_factory):
         "${NGINX_PORT}": f"127.0.0.1:{port}",
         "http://backend:${BACKEND_PORT}": f"http://127.0.0.1:{backend.server_port}",
         "/usr/share/nginx/html": str(html),
+        "/var/log/nginx/access.log": str(folder / "access.log"),
     }.items():
         assert name in conf
         conf = conf.replace(name, value)
@@ -80,6 +81,8 @@ def site(tmp_path_factory):
                 pytest.fail(process.stderr.read().decode())
             time.sleep(0.05)
     yield url
+    log = (folder / "access.log").read_text()
+    assert "GET /rules " in log and "GET /changes " not in log
     process.terminate()
     process.wait(5)
     backend.shutdown()
@@ -121,6 +124,14 @@ class TestNginx:
     @pytest.mark.parametrize("path", API_PATHS)
     def test_api_paths_reach_the_backend(self, site, path):
         assert requests.get(site + path, timeout=5).headers.get("X-Backend") == "yes"
+
+    def test_every_path_of_the_api_is_passed_on(self):
+        from app.main import app
+
+        (passed_on,) = re.findall(r"location ~ (\S+) \{", Path("frontend/nginx.conf.template").read_text())
+        paths = [path for path in app.openapi()["paths"] if path != "/"]
+        assert "/changes" in paths
+        assert [path for path in paths if not re.match(passed_on, path)] == []
 
     @pytest.mark.parametrize("path", ["/", "/rulesets", "/docsearch", "/authors.html", "/openapi_json"])
     def test_other_paths_are_the_web_ui(self, site, path):

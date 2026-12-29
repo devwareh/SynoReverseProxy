@@ -66,6 +66,7 @@ class SynoReverseProxyManager:
         self.on_unclear: Optional[Callable[[], None]] = None
         # How long DSM took for each change that it confirmed
         self.change_seconds: List[float] = []
+        self.read_timeout: Optional[float] = None
         self._rule_count = 0
 
     def _get_params(self, **kwargs) -> Dict[str, Any]:
@@ -86,6 +87,7 @@ class SynoReverseProxyManager:
             verify=self.ssl_verify,
             is_change=data is not None,
             rule_count=self._rule_count,
+            read_timeout=self.read_timeout,
         )
         if data is not None and result.get("success"):
             self.change_seconds.append(time.monotonic() - started)

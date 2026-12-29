@@ -1,20 +1,16 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import useRules from "./useRules";
-import { rulesAPI } from "../utils/api";
+import { changesAPI, rulesAPI } from "../utils/api";
 
 jest.mock("../utils/api", () => ({
   rulesAPI: {
     getAll: jest.fn(),
     getById: jest.fn(),
-    create: jest.fn(),
-    update: jest.fn(),
-    delete: jest.fn(),
-    bulkDelete: jest.fn(),
-    setEnabled: jest.fn(),
     export: jest.fn(),
     import: jest.fn(),
     validate: jest.fn(),
   },
+  changesAPI: { getAll: jest.fn(), add: jest.fn() },
 }));
 
 const list = (...entries) => ({ data: { data: { entries } } });
@@ -40,6 +36,7 @@ const deferred = () => {
 beforeEach(() => {
   jest.resetAllMocks();
   rulesAPI.getAll.mockResolvedValue(list());
+  changesAPI.getAll.mockResolvedValue({ data: { changes: [], hold: null, estimate: null, revision: "1" } });
 });
 
 describe("loading the rules", () => {
@@ -63,8 +60,8 @@ describe("loading the rules", () => {
     const fast = deferred();
     rulesAPI.getAll.mockReturnValueOnce(slow.promise).mockReturnValueOnce(fast.promise);
     await act(async () => {
-      const first = result.current.fetchRules({ silent: true });
-      const second = result.current.fetchRules({ silent: true });
+      const first = result.current.fetchRules();
+      const second = result.current.fetchRules();
       fast.resolve(list(rule("kept", "a.example.com")));
       await second;
       slow.resolve(list(rule("kept", "a.example.com"), rule("deleted", "b.example.com")));
@@ -107,82 +104,4 @@ test("a look in the background that fails leaves the list alone", async () => {
   await act(async () => { await result.current.fetchRules({ quiet: true }); });
   expect(result.current).toMatchObject({ error: null, loadFailed: false, loading: false });
   expect(result.current.rules).toHaveLength(1);
-});
-
-describe("checking a create that timed out", () => {
-  const payload = {
-    description: "new",
-    frontend_fqdn: "a.example.com",
-    frontend_port: 8443,
-    frontend_protocol: 1,
-    acl: null,
-  };
-
-  test("a rule on the same hostname but another port isn't mistaken for it", async () => {
-    const other = rule("other", "a.example.com", 443);
-    const created = rule("new", "a.example.com", 8443);
-    rulesAPI.getAll.mockResolvedValue(list(other));
-    const { result } = renderHook(() => useRules());
-    await waitFor(() => expect(result.current.rules).toHaveLength(1));
-
-    rulesAPI.create.mockImplementation(async () => {
-      rulesAPI.getAll.mockResolvedValue(list(other, created));
-      throw timeoutError();
-    });
-    let outcome;
-    await act(async () => { outcome = await result.current.createRule(payload); });
-    // `created` has no acl key, as the NAS leaves it out for "none"
-    expect(outcome.success).toBe(true);
-    expect(result.current.operations[0].targetRuleId).toBe("new");
-  });
-});
-
-describe("operations panel", () => {
-  test("auto-clear works again after the panel disappeared while paused", async () => {
-    jest.useFakeTimers();
-    try {
-      rulesAPI.delete.mockResolvedValue({ data: { success: true } });
-      const { result } = renderHook(() => useRules());
-      await act(async () => { await result.current.deleteRule("r1"); });
-      act(() => result.current.setAutoClearPaused(true));
-      act(() => result.current.dismissOperation(result.current.operations[0].id));
-
-      await act(async () => { await result.current.deleteRule("r2"); });
-      expect(result.current.operations).toHaveLength(1);
-      act(() => jest.advanceTimersByTime(13000));
-      expect(result.current.operations).toHaveLength(0);
-    } finally {
-      jest.useRealTimers();
-    }
-  });
-});
-
-describe("turning rules on and off", () => {
-  test("sends the ids and refreshes the list", async () => {
-    rulesAPI.setEnabled.mockResolvedValue({ data: { success: true } });
-    rulesAPI.getAll.mockResolvedValue(list(rule("r1", "a.example.com", 443, { enabled: false })));
-    const { result } = renderHook(() => useRules());
-    await waitFor(() => expect(result.current.rules).toHaveLength(1));
-    await act(async () => { await result.current.setRulesEnabled(["r1"], false, { targetLabel: "Plex" }); });
-    expect(rulesAPI.setEnabled).toHaveBeenCalledWith(["r1"], false);
-    expect(result.current.operations[0]).toMatchObject({
-      kind: "turn-off", status: "succeeded", targetLabel: "Plex", targetRuleId: "r1",
-    });
-  });
-
-  test("a failure keeps its message and can be tried again", async () => {
-    rulesAPI.setEnabled.mockRejectedValueOnce({
-      response: { status: 409, data: { detail: { message: "Pick a profile first." } } },
-    });
-    const { result } = renderHook(() => useRules());
-    await waitFor(() => expect(result.current.loading).toBe(false));
-    await act(async () => { await result.current.setRulesEnabled(["r1"], true); });
-    expect(result.current.error).toBe("Pick a profile first.");
-    expect(result.current.operations[0].status).toBe("failed");
-
-    rulesAPI.setEnabled.mockResolvedValueOnce({ data: { success: true } });
-    await act(async () => { await result.current.retryOperation(result.current.operations[0].id); });
-    expect(rulesAPI.setEnabled).toHaveBeenLastCalledWith(["r1"], true);
-    expect(result.current.operations[0].status).toBe("succeeded");
-  });
 });

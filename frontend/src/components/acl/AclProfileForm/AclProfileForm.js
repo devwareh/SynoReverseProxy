@@ -48,22 +48,22 @@ const isValidAddress = (addr) => {
 const contentOf = (name, entries, allowOthers) =>
   JSON.stringify([name.trim(), entries.map(({ access, address }) => [access, address]), allowOthers]);
 
-function AclProfileForm({ editingProfile, onSave, onCancel, onDirtyChange, usedBy = [], initialName, initialRules }) {
+function AclProfileForm({ editingProfile, onSave, onCancel, onDirtyChange, usedBy = [], initialName, initialRules, isDraft = false }) {
   const isNew = editingProfile === "new";
   const [stored] = useState(() => splitEntries(initialRules));
 
   const [formName, setFormName] = useState(initialName);
   const [entries, setEntries] = useState(() =>
-    isNew ? [makeEntry()] : stored.entries.map((entry) => ({ ...entry, _id: entry._id || genId() }))
+    isNew && !isDraft ? [makeEntry()] : stored.entries.map((entry) => ({ ...entry, _id: entry._id || genId() }))
   );
   // A new profile keeps everyone else out: that is what a profile is for
-  const [allowOthers, setAllowOthers] = useState(isNew ? false : stored.allowOthers);
+  const [allowOthers, setAllowOthers] = useState(isNew && !isDraft ? false : stored.allowOthers);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [nameError, setNameError] = useState(null);
   const [entryErrors, setEntryErrors] = useState({});
 
-  const [initialContent] = useState(() => contentOf(formName, entries, allowOthers));
+  const [initialContent] = useState(() => (isDraft ? null : contentOf(formName, entries, allowOthers)));
   const dirty = contentOf(formName, entries, allowOthers) !== initialContent;
   useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
 
@@ -137,7 +137,7 @@ function AclProfileForm({ editingProfile, onSave, onCancel, onDirtyChange, usedB
     entries.map((entry) => ({ ...entry, address: entry.address.trim() })).filter(({ address }) => isValidAddress(address)),
     allowOthers
   );
-  const isOpenToAll = result.startsWith("Everyone");
+  const isOpenToAll = result.startsWith("Anyone");
   const [spokenResult, setSpokenResult] = useState("");
   useEffect(() => {
     const timer = setTimeout(() => setSpokenResult(result), 1000);
@@ -235,6 +235,8 @@ AclProfileForm.propTypes = {
   usedBy: PropTypes.arrayOf(PropTypes.string),
   initialName: PropTypes.string.isRequired,
   initialRules: PropTypes.array.isRequired,
+  /** This was entered before and isn't saved */
+  isDraft: PropTypes.bool,
 };
 
 export default AclProfileForm;

@@ -53,9 +53,13 @@ Manage your proxies without lifting your hands from the keyboard:
 ### ⏸️ Turn Rules Off
 DSM can only delete a rule. The power button on a rule turns it off instead: visitors are refused until you turn it on again. The rule keeps its settings and its certificate. (While a rule is off, DSM may be unable to renew a Let's Encrypt certificate for its name, because the check comes from outside.) To do this, the app creates an access control profile named "SynoReverseProxy Off" on your NAS, which refuses every address, and remembers the profile the rule had before in `data/disabled_rules.json`.
 
+### ⏳ Saves in the Background
+DSM can take a while to save a change: it redoes the certificate files of every active rule each time, about 2 seconds a rule on one NAS. So your changes go into a line on the server, and DSM gets one at a time. You can keep working, change or cancel what still waits, or close the page. Each rule says whether it waits, is being saved, is saved or failed, and a failed change can be tried again. The times shown are estimates from your last saves. The line is kept in `data/changes.json` and goes on after a restart.
+
 ![Dashboard](docs/assets/screenshots/dashboard.png)
 
 ![Edit Rule](docs/assets/screenshots/edit-rule.png)
+
 ## Quick Start
 
 ### Prerequisites
@@ -389,6 +393,8 @@ Interactive API documentation is available at the address of the web UI:
 - ReDoc: `http://your-nas-ip:8889/redoc`
 
 The API has the same address, for example `http://your-nas-ip:8889/rules`. Every path except the login needs the session cookie that `POST /auth/login` sets.
+
+Saving can take longer than a script wants to wait. `POST /changes` puts a change in the line and answers at once; `GET /changes` says how it is going. The other paths, such as `POST /rules`, wait for their turn and then answer with the result, for up to 5 minutes through the web UI's address.
 
 ## Backup & Restore
 

@@ -4,9 +4,20 @@ import { FiPlus, FiTrash2, FiEdit2 } from "react-icons/fi";
 import { Button } from "../../common";
 import ConfirmDialog from "../../modals/ConfirmDialog/ConfirmDialog";
 import { describeAccess, isOffProfile, listNames, rulesUsing, splitEntries } from "../../../utils/accessProfiles";
+import { getRowText, isActive, isUnfinished } from "../../../utils/operationText";
 
-function AclProfileList({ profiles, rules = [], rulesKnown = true, loading, onEdit, onDelete, onNew }) {
-  const [deletingId, setDeletingId] = useState(null);
+const ChangeStatus = ({ change: { kind, status } }) => (
+  <span className={`rule-status rule-status-${status}`}>
+    {isActive(status) && <span className="spinner" aria-hidden="true" />}
+    {getRowText(kind, status)}
+  </span>
+);
+
+ChangeStatus.propTypes = {
+  change: PropTypes.shape({ kind: PropTypes.string, status: PropTypes.string }).isRequired,
+};
+
+function AclProfileList({ profiles, changes = [], rules = [], rulesKnown = true, loading, onEdit, onDelete, onNew }) {
   const [confirmDialog, setConfirmDialog] = useState(null);
 
   const handleDelete = (uuid, name) => {
@@ -17,19 +28,18 @@ function AclProfileList({ profiles, rules = [], rulesKnown = true, loading, onEd
     if (!confirmDialog) return;
     const { uuid } = confirmDialog;
     setConfirmDialog(null);
-    setDeletingId(uuid);
-    try {
-      await onDelete(uuid);
-    } finally {
-      setDeletingId(null);
-    }
+    await onDelete(uuid);
   };
+
+  // The change of a profile that is in the line, and the new ones that aren't on the NAS yet
+  const changeOf = (uuid) => changes.filter((change) => change.ids[0] === uuid).pop();
+  const newOnes = changes.filter((change) => change.kind === "profile-create" && isUnfinished(change.status));
 
   const describeDelete = ({ uuid, name }) => {
     const users = rulesUsing(rules, uuid);
     if (rulesKnown && users.length === 0) return { message: `No rule uses "${name}". This cannot be undone.` };
     return {
-      warning: `${rulesKnown ? listNames(users) : "Every rule that uses it"} will be open to everyone.`,
+      warning: `${rulesKnown ? listNames(users) : "Every rule that uses it"} will then be open to anyone who can reach your NAS.`,
       message: `"${name}" will be removed from your NAS. This cannot be undone.`,
     };
   };
@@ -38,7 +48,7 @@ function AclProfileList({ profiles, rules = [], rulesKnown = true, loading, onEd
     return <div className="acl-loading">Loading profiles…</div>;
   }
 
-  if (profiles.length === 0) {
+  if (profiles.length === 0 && newOnes.length === 0) {
     return (
       <div className="acl-empty">
         <p className="acl-empty-title">No access profiles yet</p>
@@ -58,10 +68,15 @@ function AclProfileList({ profiles, rules = [], rulesKnown = true, loading, onEd
           const users = rulesUsing(rules, profile.UUID);
           // Belongs to this app: it blocks the rules that are turned off
           const isOwn = isOffProfile(profile);
+          const change = changeOf(profile.UUID);
+          const isGoing = change?.kind === "profile-delete" && isUnfinished(change.status);
           return (
             <li key={profile.UUID} className="acl-profile">
               <div className="acl-profile-main">
-                <span className="acl-profile-name">{profile.name}</span>
+                <span className="acl-profile-name">
+                  {profile.name}
+                  {change && <ChangeStatus change={change} />}
+                </span>
                 <span className="acl-profile-access">
                   {isOwn ? "This app uses it for the rules you turned off." : describeAccess(entries, allowOthers)}
                 </span>
@@ -86,6 +101,7 @@ function AclProfileList({ profiles, rules = [], rulesKnown = true, loading, onEd
                   onClick={() => onEdit(profile)}
                   ariaLabel={`Edit ${profile.name}`}
                   title="Edit"
+                  unavailable={isGoing}
                 >
                   <FiEdit2 />
                 </Button>
@@ -93,7 +109,7 @@ function AclProfileList({ profiles, rules = [], rulesKnown = true, loading, onEd
                   variant="icon"
                   className="btn-delete"
                   onClick={() => handleDelete(profile.UUID, profile.name)}
-                  disabled={deletingId === profile.UUID}
+                  unavailable={isGoing}
                   ariaLabel={`Delete ${profile.name}`}
                   title="Delete"
                 >
@@ -103,6 +119,17 @@ function AclProfileList({ profiles, rules = [], rulesKnown = true, loading, onEd
             </li>
           );
         })}
+        {newOnes.map((change) => (
+          <li key={change.id} className="acl-profile">
+            <div className="acl-profile-main">
+              <span className="acl-profile-name">
+                {change.label}
+                <ChangeStatus change={change} />
+              </span>
+              <span className="form-help">You can choose it for a rule once it is on your NAS.</span>
+            </div>
+          </li>
+        ))}
       </ul>
       <div className="acl-list-footer">
         <Button id="new-profile" variant="secondary" onClick={onNew} icon={<FiPlus />}>
@@ -126,6 +153,8 @@ function AclProfileList({ profiles, rules = [], rulesKnown = true, loading, onEd
 
 AclProfileList.propTypes = {
   profiles: PropTypes.array.isRequired,
+  /** The changes of access profiles that are in the line */
+  changes: PropTypes.array,
   rules: PropTypes.array,
   rulesKnown: PropTypes.bool,
   loading: PropTypes.bool.isRequired,

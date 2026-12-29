@@ -9,6 +9,7 @@ import time
 
 import pytest
 
+from app.api.routes import import_export
 from app.api.saves import save_line
 from app.core import nas_http, save_line as save_line_module
 from tests.fake_nas import PROFILES, RULES
@@ -222,6 +223,19 @@ def test_a_waiting_rule_already_takes_its_address(connected, nas, gate):
         {"description": "x", "backend": {"fqdn": "localhost", "port": 1}, "frontend": {"fqdn": "NEXT.example.com", "port": 443}}
     ]).json()
     assert (result["skipped"], result["queued"]) == (1, 0)
+
+
+def test_the_check_of_the_form_doesnt_wait_for_a_busy_nas(connected, nas, gate, monkeypatch):
+    monkeypatch.setattr(import_export, "_PATIENCE_DURING_A_SAVE", 0.1)
+    _add(connected, "create", rule=_rule())
+    gate.wait_for(1)
+    held, enter = threading.Event(), nas.before_answer
+    nas.before_answer = lambda api, method: held.wait(3) if method == "list" else enter(api, method)
+    began = time.monotonic()
+    answer = connected.post("/rules/validate", json=_rule("other.example.com")).json()
+    held.set()
+    assert time.monotonic() - began < 2
+    assert answer == {"valid": True, "conflicts": [], "errors": []}
 
 
 def test_a_waiting_change_can_be_cancelled_but_not_a_running_one(connected, nas, gate):

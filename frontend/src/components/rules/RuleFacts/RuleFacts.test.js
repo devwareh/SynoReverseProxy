@@ -53,7 +53,7 @@ test("the rest is on one line", () => {
       proxy_read_timeout: 600,
       proxy_send_timeout: 600,
     }).Also
-  ).toBe("HSTS, 1 header, read and send 600 s");
+  ).toBe("HSTS, 1 header, read and send 600\u00a0s");
 });
 
 test("Access names the profile, a missing one, and a rule that is off", () => {

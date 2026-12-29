@@ -18,6 +18,10 @@ from app.models.schemas import ReverseProxyRule, ReverseProxyRuleDraft
 
 router = APIRouter(prefix="/rules", tags=["import-export"])
 
+# Seconds. Nobody knows how fast DSM answers questions while it saves a rule.
+_PATIENCE_DURING_A_SAVE = 5
+
+
 def _problems(exc: ValidationError) -> List[str]:
     """What is wrong with a rule, one line per problem."""
     lines = []
@@ -216,6 +220,8 @@ def validate_rule(
         errors = _problems(exc)
 
     # Check for conflicts: same frontend FQDN + port combination
+    if save_line.is_busy():
+        mgr.read_timeout = _PATIENCE_DURING_A_SAVE
     try:
         listed = require_success(mgr.list_rules(), "list the rules", status_code=502)
     except NasRequestError:

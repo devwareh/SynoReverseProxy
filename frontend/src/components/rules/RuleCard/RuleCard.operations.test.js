@@ -31,10 +31,28 @@ describe("RuleCard operation state", () => {
     expect(screen.getByRole("button", { name: /edit rule/i })).not.toHaveAttribute("aria-disabled");
   });
 
-  test("while a change runs, the buttons do nothing but keep the focus", () => {
+  test("while a change waits or runs, the rule can be changed again", () => {
     const onEdit = jest.fn();
-    renderCard({ onEdit, operationState: { kind: "update", status: "running", operationId: "op-2" } });
-    expect(screen.getByText("Saving")).toBeInTheDocument();
+    renderCard({ onEdit, operationState: { kind: "update", status: "waiting", operationId: "op-2", plan: {} } });
+    expect(screen.getByText("Waiting")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /edit rule/i }));
+    expect(onEdit).toHaveBeenCalledWith("rule-1");
+  });
+
+  test("the power button offers the opposite of what waits", () => {
+    const onToggleEnabled = jest.fn();
+    renderCard({
+      onToggleEnabled,
+      operationState: { kind: "turn-off", status: "waiting", operationId: "op-3", plan: { enabled: false } },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Turn on rule" }));
+    expect(onToggleEnabled).toHaveBeenCalledWith("rule-1", true, "Plex");
+  });
+
+  test("while it is being deleted, the buttons do nothing but keep the focus", () => {
+    const onEdit = jest.fn();
+    renderCard({ onEdit, operationState: { kind: "delete", status: "saving", operationId: "op-2", plan: { isDeleted: true } } });
+    expect(screen.getByText("Deleting")).toBeInTheDocument();
     const edit = screen.getByRole("button", { name: /edit rule/i });
     edit.focus();
     fireEvent.click(edit);

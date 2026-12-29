@@ -11,7 +11,7 @@ export const describeTimeouts = (timeouts) => {
     .filter(([, seconds]) => seconds !== DEFAULT_TIMEOUT)
     .forEach(([name, seconds]) => bySeconds.set(seconds, [...(bySeconds.get(seconds) || []), name]));
   const text = [...bySeconds]
-    .map(([seconds, names]) => (names.length === 3 ? `all timeouts ${seconds} s` : `${names.join(" and ")} ${seconds} s`))
+    .map(([seconds, names]) => (names.length === 3 ? `all timeouts ${seconds}\u00a0s` : `${names.join(" and ")} ${seconds}\u00a0s`))
     .join(", ");
   return text.charAt(0).toUpperCase() + text.slice(1);
 };

@@ -30,11 +30,6 @@
   min-height: var(--control);
 }
 
-.rules-cards .rule-off-label,
-.rules-cards .rule-status {
-  margin-left: 0;
-}
-
 /* Every other card says "Turn off", so the state has to stand out from that. */
 .rules-cards .rule-off:not(.rule-selected, .rule-editing) {
   background: var(--off);

@@ -55,3 +55,33 @@
   flex: none;
   margin: -3px 0;
 }
+
+.operation-total {
+  align-self: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+/* In the order in which the NAS gets them */
+.operation-line {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.operation-line li {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  border-top: 1px solid var(--line);
+}
+
+.operation-line li > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.operation-line .btn {
+  flex: none;
+}

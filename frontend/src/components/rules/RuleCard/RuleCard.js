@@ -42,8 +42,11 @@ const RuleCard = ({
   const frontendHref = getRuleUrl(rule);
 
   const status = operationState?.status;
-  const rowBusy = isActive(status);
-  const unavailable = loading || rowBusy;
+  const plan = operationState?.plan;
+  // The rule can be changed again while it is being saved. Only what is about to go can't.
+  const unavailable = loading || status === "opening" || Boolean(plan?.isDeleted);
+  // Another press turns around what is planned, not what the NAS has now
+  const willBeOff = plan?.enabled === undefined ? isOff : !plan.enabled;
 
   // A deleted rule takes the focused button with it. Go on with the rule beside it.
   const rowRef = useRef(null);
@@ -78,12 +81,12 @@ const RuleCard = ({
   };
 
   const handleToggleEnabled = () => {
-    onToggleEnabled(ruleId, isOff, name);
+    onToggleEnabled(ruleId, willBeOff, name);
   };
 
   const isCard = view === "cards";
   const cell = isCard ? undefined : "cell";
-  const switchLabel = isOff ? "Turn on rule" : "Turn off rule";
+  const switchLabel = willBeOff ? "Turn on rule" : "Turn off rule";
 
   // A card has room for words on the two actions that are used most
   const wordButton = isCard ? { variant: "quiet", size: "small" } : { variant: "icon" };
@@ -101,7 +104,7 @@ const RuleCard = ({
       {isCard ? "Edit" : <FiEdit2 />}
     </Button>
   );
-  const switchWords = isOff ? "Turn on" : "Turn off";
+  const switchWords = willBeOff ? "Turn on" : "Turn off";
   const switchButton = onToggleEnabled && (
     <Button
       {...wordButton}
@@ -156,7 +159,7 @@ const RuleCard = ({
         <Checkbox
           checked={isSelected}
           onChange={handleSelect}
-          disabled={loading || rowBusy}
+          disabled={unavailable}
           aria-label={`Select rule: ${name}`}
         />
       </div>
@@ -179,7 +182,7 @@ const RuleCard = ({
         )}
         {status && (
           <span className={`rule-status rule-status-${status}`}>
-            {rowBusy && <span className="spinner" aria-hidden="true" />}
+            {isActive(status) && <span className="spinner" aria-hidden="true" />}
             {getRowText(operationState.kind, status)}
           </span>
         )}
@@ -300,6 +303,8 @@ RuleCard.propTypes = {
     status: PropTypes.string,
     operationId: PropTypes.string,
     kind: PropTypes.string,
+    /** What the rule will be once the waiting changes are saved */
+    plan: PropTypes.shape({ enabled: PropTypes.bool, isDeleted: PropTypes.bool, rule: PropTypes.object }),
   }),
   accessProfileName: PropTypes.string,
   /** The rule names a profile that the NAS no longer has */

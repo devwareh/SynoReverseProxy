@@ -198,7 +198,7 @@ describe("AclProfileForm — addresses", () => {
     const everyone = within(screen.getByRole("group", { name: "Everyone else" }));
     await userEvent.click(everyone.getByRole("button", { name: "Allow" }));
     expect(everyone.getByRole("button", { name: "Allow" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByText("Everyone can open it.")).toBeInTheDocument();
+    expect(screen.getByText("Anyone who can reach your NAS can open it.")).toBeInTheDocument();
   });
 });
 

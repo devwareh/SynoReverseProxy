@@ -1,4 +1,4 @@
-import { fieldsToPayload, getRuleUrl, ruleToCopyFields, ruleToFields } from "./ruleFields";
+import { fieldsToPayload, getRuleUrl, ruleToFields } from "./ruleFields";
 import { DEFAULT_RULE_FIELDS } from "./constants";
 
 const httpRule = {
@@ -9,7 +9,7 @@ const httpRule = {
   proxy_http_version: 0,
 };
 
-describe("ruleToFields", () => {
+describe("ruleToFields, for a form or a copy", () => {
   test("keeps HTTP and HTTP 1.0, which the NAS stores as 0", () => {
     const fields = ruleToFields(httpRule);
     expect(fields.frontend_protocol).toBe(0);
@@ -18,20 +18,19 @@ describe("ruleToFields", () => {
   });
 });
 
-describe("ruleToCopyFields", () => {
-  test("a copy keeps the protocol of the original", () => {
-    const fields = ruleToCopyFields(httpRule);
+describe("ruleToFields", () => {
+  test("keeps the protocol", () => {
+    const fields = ruleToFields(httpRule);
     expect(fields.frontend_protocol).toBe(0);
     expect(fields.proxy_http_version).toBe(0);
-    expect(fields.description).toBe("Plain (Copy)");
   });
 
-  test("a copy of a rule that is off gets the profile the rule normally has", () => {
+  test("a rule that is off gets the profile it normally has", () => {
     const off = { ...httpRule, enabled: false, frontend: { ...httpRule.frontend, acl: "off-profile" } };
-    expect(ruleToCopyFields({ ...off, acl_when_on: "family" }).acl).toBe("family");
-    expect(ruleToCopyFields({ ...off, acl_when_on: null }).acl).toBeNull();
+    expect(ruleToFields({ ...off, acl_when_on: "family" }).acl).toBe("family");
+    expect(ruleToFields({ ...off, acl_when_on: null }).acl).toBeNull();
     // Unknown: stays blocked, never open to everyone by accident
-    expect(ruleToCopyFields(off).acl).toBe("off-profile");
+    expect(ruleToFields(off).acl).toBe("off-profile");
   });
 });
 

@@ -70,18 +70,9 @@ api.interceptors.response.use(
 export const rulesAPI = {
   getAll: () => api.get('/rules'),
   getById: (id) => api.get(`/rules/${encodeURIComponent(id)}`),
-  create: (data) => api.post('/rules', data),
-  update: (id, data) => api.put(`/rules/${encodeURIComponent(id)}`, data),
-  delete: (id) => api.delete(`/rules/${encodeURIComponent(id)}`),
-  bulkDelete: (ids) => api.post('/rules/bulk-delete', ids),
-  /**
-   * Turn rules on or off. A rule that is off stays on the NAS, but nobody can reach it.
-   * @param {string[]} ids - Rule UUIDs.
-   * @param {boolean} enabled - true to turn on, false to turn off.
-   */
-  setEnabled: (ids, enabled) => api.post('/rules/switch', { ids, enabled }),
   export: () => api.get('/rules/export'),
-  import: (rules) => api.post('/rules/import', { rules }),
+  /** Puts the rules in the line of changes. The answer says which ones can't be imported. */
+  import: (rules) => api.post('/rules/import', { rules }, { params: { background: true } }),
   validate: (data, excludeId = null) => {
     const params = excludeId ? { exclude_rule_id: excludeId } : undefined;
     return api.post('/rules/validate', data, { params });
@@ -97,28 +88,29 @@ export const aclAPI = {
    * @returns {Promise<import('axios').AxiosResponse>}
    */
   getAll: () => api.get('/acl'),
+};
 
+/**
+ * Everything that changes the NAS. It takes the NAS a while to save, so changes wait in a
+ * line on the server. Each of these answers at once, with the line as it is then.
+ */
+export const changesAPI = {
+  getAll: () => api.get('/changes'),
   /**
-   * Create a new ACL profile.
-   * @param {Object} data - The ACL profile data.
-   * @returns {Promise<import('axios').AxiosResponse>}
+   * @param {Object} change
+   * @param {string} change.kind - create, update, delete, turn-on, turn-off,
+   *   profile-create, profile-update or profile-delete.
+   * @param {string[]} [change.ids] - The rules, or the access profile.
+   * @param {Object} [change.names] - Their names by ID, to report how it goes.
+   * @param {Object} [change.rule] - What the rule should be.
+   * @param {Object} [change.profile] - What the access profile should be.
    */
-  create: (data) => api.post('/acl', data),
-
-  /**
-   * Update an existing ACL profile.
-   * @param {string} uuid - The unique identifier of the ACL profile.
-   * @param {Object} data - The updated ACL profile data.
-   * @returns {Promise<import('axios').AxiosResponse>}
-   */
-  update: (uuid, data) => api.put(`/acl/${encodeURIComponent(uuid)}`, data),
-
-  /**
-   * Delete an ACL profile.
-   * @param {string} uuid - The unique identifier of the ACL profile.
-   * @returns {Promise<import('axios').AxiosResponse>}
-   */
-  delete: (uuid) => api.delete(`/acl/${encodeURIComponent(uuid)}`),
+  add: (change) => api.post('/changes', change),
+  retry: (id) => api.post(`/changes/${encodeURIComponent(id)}/retry`),
+  /** Cancel a change that waits, or stop showing one that failed. */
+  remove: (id) => api.delete(`/changes/${encodeURIComponent(id)}`),
+  /** Try again after the NAS couldn't be reached. */
+  resume: () => api.post('/changes/resume'),
 };
 
 export const authAPI = {

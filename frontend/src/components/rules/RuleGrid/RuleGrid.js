@@ -14,7 +14,7 @@ const SORT_COLUMNS = [
   { key: "backend", label: "Backend" },
 ];
 
-const OPENING = { kind: "open", status: "running" };
+const OPENING = { kind: "open", status: "opening" };
 
 const RuleGrid = ({
   rules,

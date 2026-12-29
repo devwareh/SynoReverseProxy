@@ -5,7 +5,7 @@
 map $uri $cache_control {
     default                                "no-cache";
     ~^/static/                             "public, max-age=31536000, immutable";
-    ~^/(auth|rules|acl|version)(/|$)       "no-store";
+    ~^/(auth|rules|acl|changes|version)(/|$)   "no-store";
 }
 
 map $uri $content_security_policy {
@@ -14,11 +14,18 @@ map $uri $content_security_policy {
     ~^/(docs|redoc)(/|$)                   "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://fastapi.tiangolo.com https://cdn.redoc.ly; worker-src blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'";
 }
 
+# An open page asks for the waiting changes over and over, which would fill the log
+map "$request_method $uri" $is_logged {
+    default                                1;
+    "GET /changes"                         0;
+}
+
 server {
     listen ${NGINX_PORT};
     server_name _;
     root /usr/share/nginx/html;
     index index.html;
+    access_log /var/log/nginx/access.log combined if=$is_logged;
 
     server_tokens off;
 
@@ -43,7 +50,7 @@ server {
     client_body_timeout 30s;
 
     # The API. The browser only ever talks to this address, so CORS isn't involved.
-    location ~ ^/(auth|rules|acl|version|docs|redoc|openapi\.json)(/|$) {
+    location ~ ^/(auth|rules|acl|changes|version|docs|redoc|openapi\.json)(/|$) {
         proxy_pass http://backend:${BACKEND_PORT};
         proxy_http_version 1.1;
         proxy_set_header Host $http_host;

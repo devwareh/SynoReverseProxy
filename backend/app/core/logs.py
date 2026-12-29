@@ -9,6 +9,11 @@ _FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
 _LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
 
 
+def _is_worth_logging(record: logging.LogRecord) -> bool:
+    """An open page asks for the waiting changes over and over, which would fill the log."""
+    return '"GET /changes HTTP' not in record.getMessage()
+
+
 def configure_logging() -> None:
     """Set up the "app" logger once. The level comes from LOG_LEVEL (default INFO)."""
     app_logger = logging.getLogger("app")
@@ -36,3 +41,4 @@ def configure_logging() -> None:
     for name in ("uvicorn", "uvicorn.error"):
         for handler in logging.getLogger(name).handlers:
             handler.setFormatter(RedactingFormatter(handler.formatter or logging.Formatter(_FORMAT)))
+    logging.getLogger("uvicorn.access").addFilter(_is_worth_logging)

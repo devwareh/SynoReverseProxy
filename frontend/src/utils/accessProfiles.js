@@ -79,7 +79,7 @@ export const describeAccess = (allEntries, allowOthers) => {
   );
   const apart = exceptions.length > 0 ? `, apart from ${listAddresses(exceptions)}` : "";
 
-  if (others) return main.length === 0 ? "Everyone can open it." : `Everyone can open it, except ${listAddresses(main)}${apart}.`;
+  if (others) return main.length === 0 ? "Anyone who can reach your NAS can open it." : `Anyone who can reach your NAS can open it, except ${listAddresses(main)}${apart}.`;
   return main.length === 0 ? "Nobody can open it." : `Only ${listAddresses(main)} can open it${apart}.`;
 };
 

@@ -8,24 +8,50 @@ const WORDS = {
   open: ["Opening", "Opened", "Not opened", "opened"],
   "turn-off": ["Turning off", "Turned off", "Not turned off", "turned off"],
 };
-WORDS["bulk-delete"] = WORDS.delete;
+WORDS["profile-create"] = WORDS.create;
+WORDS["profile-update"] = WORDS.update;
+WORDS["profile-delete"] = WORDS.delete;
 
 const FALLBACK = ["Working", "Done", "Failed", "changed"];
 
-export const isActive = (status) => status === "queued" || status === "running" || status === "verifying";
+/** Something is going on right now, so a spinner turns. */
+export const isActive = (status) => status === "saving" || status === "checking" || status === "opening";
+export const isUnfinished = (status) => status === "waiting" || isActive(status);
+
+export const isProfileChange = ({ kind }) => kind.startsWith("profile-");
+
+const nameOf = (change) => (isProfileChange(change) ? `access profile ${change.label}` : change.label);
 
 export const getRowText = (kind, status) => {
   const [running, done, failed] = WORDS[kind] || FALLBACK;
-  if (status === "verifying") return "Checking";
-  if (status === "succeeded") return done;
+  if (status === "waiting") return "Waiting";
+  if (status === "checking") return "Checking";
+  if (status === "done") return done;
   if (status === "failed") return failed;
   return running;
 };
 
-export const getOperationMessage = ({ kind, status, targetLabel }) => {
+export const getOperationMessage = (change) => {
+  const { kind, status } = change;
   const [running, done, , participle] = WORDS[kind] || FALLBACK;
-  if (status === "verifying") return `${targetLabel}: no clear answer, checking on your NAS`;
-  if (status === "succeeded") return `${done}: ${targetLabel}`;
-  if (status === "failed") return `${targetLabel} couldn't be ${participle}`;
-  return `${running}: ${targetLabel}`;
+  const name = nameOf(change);
+  if (status === "checking") return `${name}: no clear answer yet, looking on your NAS`;
+  if (status === "done") return `${done}: ${name}`;
+  if (status === "failed") return `${name.charAt(0).toUpperCase()}${name.slice(1)} couldn't be ${participle}`;
+  return `${running}: ${name}`;
+};
+
+/** "about 45 seconds". Rounded, because it is a guess. */
+export const describeSeconds = (seconds) => {
+  if (seconds < 90) return `about ${Math.max(5, Math.round(seconds / 5) * 5)} seconds`;
+  const minutes = Math.round(seconds / 60);
+  return `about ${minutes} minutes`;
+};
+
+/** What to say about the time that the change on the NAS takes. */
+export const describeTime = (seconds, estimate) => {
+  if (seconds === null || seconds === undefined) return null;
+  if (!estimate) return `${seconds} ${seconds === 1 ? "second" : "seconds"} so far.`;
+  if (estimate.current) return `Probably ${describeSeconds(estimate.current)} left, going by your last saves.`;
+  return `Taking longer than usual: ${seconds} seconds so far. Your last saves took ${describeSeconds(estimate.usual)}.`;
 };

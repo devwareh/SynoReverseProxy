@@ -30,3 +30,5 @@ Your rules, your web login and your NAS connection stay as they are. Things to k
 8. **A damaged `config/.web_auth.json` locks the app** instead of offering the setup page to whoever opens it first. Delete the file to set up a new login.
 
 9. **`APP_SESSION_SECRET_KEY` is gone.** It never had an effect.
+
+10. **Changes are saved one after another, in the background.** The page doesn't wait for DSM any more. Changes that haven't been saved yet are kept in `data/changes.json`, and the app goes on with them after a restart. Scripts work as before: `POST /rules` and the like still answer when the change is saved. They now also wait for the changes before them, and the web server ends a request after 5 minutes. For many changes, use `POST /changes` or `POST /rules/import?background=true`, and ask `GET /changes` how it is going.

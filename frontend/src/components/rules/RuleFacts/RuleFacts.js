@@ -26,11 +26,14 @@ const RuleFacts = ({ rule, accessProfileName = null, isProfileMissing = false, h
   else if (isProfileMissing) access = <span className="rule-facts-warn">Access profile deleted</span>;
   else if (hasProfile) access = accessProfileName || "Access profile";
 
+  const isPlain = frontend.protocol === 0 && !isOff;
+  const hasOthers = isPlain || frontend.https?.hsts || headers > 0;
   const extras = [
-    frontend.protocol === 0 && !isOff && <span className="rule-facts-warn">Not encrypted</span>,
+    isPlain && <span className="rule-facts-warn">Not encrypted</span>,
     frontend.https?.hsts && <span title="Browsers always use HTTPS for this address">HSTS</span>,
     headers > 0 && `${headers} ${headers === 1 ? "header" : "headers"}`,
-    timeouts && `${timeouts.charAt(0).toLowerCase()}${timeouts.slice(1)}`,
+    // After other facts it goes on in small letters
+    timeouts && (hasOthers ? `${timeouts.charAt(0).toLowerCase()}${timeouts.slice(1)}` : timeouts),
   ].filter(Boolean);
 
   return (

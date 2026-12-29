@@ -8,16 +8,19 @@ import { aclAPI } from "../../../utils/api";
 import { toErrorString } from "../../../utils/errors";
 import { getAclWhenOn, isOwnAddress } from "../../../utils/ruleFields";
 import { rulesUsing } from "../../../utils/accessProfiles";
+import { isUnfinished } from "../../../utils/operationText";
 import AclProfileList from "../AclProfileList";
 import AclProfileForm from "../AclProfileForm";
 import "./AclManager.css";
 
-function AclManager({ onClose, onProfilesChange, onDirtyChange, rules = [], rulesKnown = true }) {
+const NEW_PROFILE = { uuid: null, name: "", rules: [] };
+
+function AclManager({ onClose, onChange, changes = [], savedCount = 0, draft = null, onDirtyChange, rules = [], rulesKnown = true }) {
   const [profiles, setProfiles] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState(draft?.error || null);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [editingProfile, setEditingProfile] = useState(null); // null | "new" | { uuid, name, rules }
+  const [editingProfile, setEditingProfile] = useState(draft); // null | { uuid (null for a new one), name, rules }
   const [dirty, setDirty] = useState(false);
   useEffect(() => {
     onDirtyChange?.(dirty);
@@ -26,22 +29,33 @@ function AclManager({ onClose, onProfilesChange, onDirtyChange, rules = [], rule
   // Something to confirm first: { onConfirm, onCancel, and the words }
   const [question, setQuestion] = useState(null);
 
-  const fetchProfiles = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    setLoadFailed(false);
+  const fetchProfiles = useCallback(async (options = {}) => {
+    // In the background, after a change was saved. If it fails, the list stays.
+    const quiet = options.quiet === true;
+    if (!quiet) {
+      setLoading(true);
+      setLoadFailed(false);
+    }
     try {
       const res = await aclAPI.getAll();
       setProfiles(res.data?.data?.entries || []);
+      setLoadFailed(false);
     } catch (err) {
+      if (quiet) return;
       setError(toErrorString(err, "Failed to load access profiles"));
       setLoadFailed(true);
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   }, []);
 
   useEffect(() => { fetchProfiles(); }, [fetchProfiles]);
+  const savedRef = useRef(savedCount);
+  useEffect(() => {
+    if (savedRef.current === savedCount) return;
+    savedRef.current = savedCount;
+    fetchProfiles({ quiet: true });
+  }, [savedCount, fetchProfiles]);
 
   const isEditing = editingProfile !== null;
 
@@ -56,13 +70,16 @@ function AclManager({ onClose, onProfilesChange, onDirtyChange, rules = [], rule
 
   const openNew = () => {
     returnToRef.current = "new-profile";
-    setEditingProfile("new");
+    setEditingProfile(NEW_PROFILE);
     setError(null);
   };
 
   const openEdit = (profile) => {
     returnToRef.current = `edit-profile-${profile.UUID}`;
-    setEditingProfile({ uuid: profile.UUID, name: profile.name, rules: profile.rules || [] });
+    // An edit that isn't saved yet is what the next one starts from
+    const planned = changes.find((change) => change.kind === "profile-update" && isUnfinished(change.status) && change.ids[0] === profile.UUID);
+    const { name, rules: lines } = planned?.payload?.profile || profile;
+    setEditingProfile({ uuid: profile.UUID, name, rules: lines || [] });
     setError(null);
   };
 
@@ -107,28 +124,22 @@ function AclManager({ onClose, onProfilesChange, onDirtyChange, rules = [], rule
 
   const handleSave = async (uuid, payload) => {
     if (!(await confirmOwnAddress(uuid, payload))) return;
-    if (uuid) {
-      await aclAPI.update(uuid, payload);
-    } else {
-      await aclAPI.create(payload);
-    }
+    const result = await onChange({
+      kind: uuid ? "profile-update" : "profile-create",
+      ids: uuid ? [uuid] : [],
+      profile: payload,
+    });
+    if (!result.success) throw new Error(result.error);
     showList();
-    onProfilesChange?.();
-    await fetchProfiles();
   };
 
   const handleDelete = async (uuid) => {
-    try {
-      await aclAPI.delete(uuid);
-      returnToRef.current = "new-profile";
-      onProfilesChange?.();
-      await fetchProfiles();
-    } catch (err) {
-      setError(toErrorString(err, "Failed to delete profile"));
-    }
+    const name = profiles.find((profile) => profile.UUID === uuid)?.name || "Access profile";
+    const result = await onChange({ kind: "profile-delete", ids: [uuid], names: { [uuid]: name } });
+    setError(result.success ? null : result.error);
   };
 
-  const isNew = editingProfile === "new";
+  const isNew = isEditing && !editingProfile.uuid;
   const title = !isEditing ? "Access profiles" : isNew ? "New profile" : `Edit ${editingProfile.name}`;
 
   return (
@@ -152,25 +163,27 @@ function AclManager({ onClose, onProfilesChange, onDirtyChange, rules = [], rule
           </div>
         )}
         {loadFailed && !isEditing && (
-          <Button variant="secondary" onClick={fetchProfiles}>
+          <Button variant="secondary" onClick={() => { setError(null); fetchProfiles(); }}>
             Try again
           </Button>
         )}
 
         {isEditing ? (
           <AclProfileForm
-            key={isNew ? "new" : editingProfile.uuid}
-            editingProfile={editingProfile}
+            key={editingProfile.uuid || "new"}
+            editingProfile={isNew ? "new" : editingProfile}
+            isDraft={editingProfile === draft}
             onSave={handleSave}
             onCancel={() => leaveForm(showList)}
             onDirtyChange={setDirty}
             usedBy={isNew ? [] : rulesUsing(rules, editingProfile.uuid)}
-            initialName={isNew ? "" : editingProfile.name || ""}
-            initialRules={isNew ? [] : editingProfile.rules || []}
+            initialName={editingProfile.name || ""}
+            initialRules={editingProfile.rules || []}
           />
         ) : loadFailed && profiles.length === 0 ? null : (
           <AclProfileList
             profiles={profiles}
+            changes={changes}
             rules={rules}
             rulesKnown={rulesKnown}
             loading={loading}
@@ -206,8 +219,14 @@ function AclManager({ onClose, onProfilesChange, onDirtyChange, rules = [], rule
 
 AclManager.propTypes = {
   onClose: PropTypes.func.isRequired,
-  /** After a profile was saved or deleted. Rules may have changed with it. */
-  onProfilesChange: PropTypes.func,
+  /** Puts a change in the line. Returns { success, error }. */
+  onChange: PropTypes.func.isRequired,
+  /** The changes of access profiles that are in the line */
+  changes: PropTypes.array,
+  /** Goes up when a profile was saved, so that the list is loaded again */
+  savedCount: PropTypes.number,
+  /** What was entered before, for a change that didn't work: { uuid, name, rules, error } */
+  draft: PropTypes.object,
   /** Whether the form holds changes that aren't saved */
   onDirtyChange: PropTypes.func,
   rules: PropTypes.array,

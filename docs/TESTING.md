@@ -44,6 +44,11 @@ The automatic tests use a stand-in for DSM (`tests/fake_nas.py`). It was built f
 | Turn the rule off | Visitors are refused; DSM shows the profile "SynoReverseProxy Off" |
 | Turn it on again | Visitors get in; the rule has its old profile, and its certificate under Control Panel > Security > Certificate |
 | Export, delete the rule, import the file | The rule is back |
+| Turn off three rules at once, and keep using the page | One is saved at a time. The list, the search and the form keep working meanwhile |
+| Compare the time shown with a clock | After the first save, the estimate is about right |
+| Close the page during a save, and open it again | It shows the line as it stands |
+| `docker compose restart backend` during a save | The page says that it lost contact, then "Checking", and ends with what DSM really has |
+| Edit a rule while another one is saved | The form opens and checks at once, also if DSM answers slowly |
 | A wrong `SYNOLOGY_PASSWORD` | The web UI says that the username or password is incorrect. Try this once: DSM blocks the address after a few failed logins |
 
 To see the first connection again, stop the app and delete `data/syno_session.json.enc`.
