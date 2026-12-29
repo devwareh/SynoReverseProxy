@@ -5,7 +5,7 @@ import Input from '../../common/Input/Input';
 import Checkbox from '../../common/Checkbox/Checkbox';
 import './Login.css';
 
-const Login = () => {
+const Login = ({ onDefaultLogin }) => {
   const { login } = useAuth();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -39,6 +39,7 @@ const Login = () => {
         setError(result.error || 'Login failed');
         setLoading(false);
       } else {
+        if (result.defaultLogin) onDefaultLogin?.();
         // Login successful - AuthContext will update state
         // Component will re-render and redirect automatically
         setLoading(false);

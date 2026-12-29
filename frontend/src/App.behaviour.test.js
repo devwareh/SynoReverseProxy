@@ -1,0 +1,274 @@
+import React from "react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import App from "./App";
+import { AuthProvider } from "./contexts/AuthContext";
+import { aclAPI, authAPI, rulesAPI } from "./utils/api";
+
+jest.mock("./utils/api", () => {
+  const methods = (...names) => Object.fromEntries(names.map((name) => [name, jest.fn()]));
+  return {
+    API_BASE: "",
+    rulesAPI: methods(
+      "getAll", "getById", "create", "update", "delete", "bulkDelete", "setEnabled", "export", "import", "validate"
+    ),
+    aclAPI: methods("getAll", "create", "update", "delete"),
+    authAPI: methods("checkSetup", "completeSetup", "firstLogin", "login", "logout", "checkAuth", "changePassword"),
+  };
+});
+
+const RULES = [
+  {
+    UUID: "r-http",
+    description: "Plain site",
+    frontend: { fqdn: "plain.example.com", port: 80, protocol: 0, https: { hsts: false } },
+    backend: { fqdn: "localhost", port: 8080, protocol: 0 },
+    customize_headers: [],
+    proxy_http_version: 0,
+  },
+  {
+    UUID: "r-nas",
+    description: "Photos",
+    frontend: { fqdn: "photos.example.com", port: 5001, protocol: 1, https: { hsts: false } },
+    backend: { fqdn: "localhost", port: 2283, protocol: 0 },
+    customize_headers: [],
+    proxy_http_version: 1,
+  },
+];
+const sessionExpired = {
+  response: {
+    status: 401,
+    data: { detail: { error: "authentication_required", message: "Please log in to access this resource." } },
+  },
+};
+
+const setUp = ({ loggedIn = true } = {}) => {
+  authAPI.checkSetup.mockResolvedValue({ data: { setup_required: false } });
+  if (loggedIn) authAPI.checkAuth.mockResolvedValue({ data: { success: true, username: "pat" } });
+  else authAPI.checkAuth.mockRejectedValue({ response: { status: 401 } });
+  authAPI.logout.mockResolvedValue({ data: { success: true } });
+  aclAPI.getAll.mockResolvedValue({ data: { data: { entries: [] } } });
+  rulesAPI.getAll.mockResolvedValue({ data: { data: { entries: RULES } } });
+  rulesAPI.getById.mockImplementation(async (id) => ({
+    data: { data: { entry: RULES.find((r) => r.UUID === id) } },
+  }));
+  rulesAPI.validate.mockResolvedValue({ data: { valid: true, errors: [], conflicts: [] } });
+  rulesAPI.create.mockResolvedValue({ data: { success: true } });
+  rulesAPI.setEnabled.mockResolvedValue({ data: { success: true } });
+  return render(<AuthProvider><App /></AuthProvider>);
+};
+
+const card = (name) => screen.getByRole("article", { name });
+const typeInto = (element, value) => fireEvent.change(element, { target: { value } });
+const pressEscape = () => fireEvent.keyDown(document.activeElement || document.body, { key: "Escape" });
+
+beforeEach(() => {
+  jest.resetAllMocks();
+  window.scrollTo = jest.fn();
+});
+
+describe("logging in", () => {
+  test("the rules load right after the login, and not before", async () => {
+    setUp({ loggedIn: false });
+    typeInto(await screen.findByLabelText("Username"), "pat");
+    typeInto(screen.getByLabelText("Password"), "correct horse");
+    expect(rulesAPI.getAll).not.toHaveBeenCalled();
+
+    authAPI.login.mockResolvedValue({ data: { success: true, username: "pat" } });
+    fireEvent.click(screen.getByRole("button", { name: /log in/i }));
+    expect(await screen.findByText("Plain site")).toBeInTheDocument();
+  });
+
+  test("warns when the login is still admin / admin", async () => {
+    setUp({ loggedIn: false });
+    typeInto(await screen.findByLabelText("Username"), "admin");
+    typeInto(screen.getByLabelText("Password"), "admin");
+    authAPI.login.mockResolvedValue({ data: { success: true, username: "admin", default_login: true } });
+    fireEvent.click(screen.getByRole("button", { name: /log in/i }));
+    expect(await screen.findByText(/anyone can guess/i)).toBeInTheDocument();
+  });
+
+  test("a failed login doesn't write the password to the console", async () => {
+    const consoleError = jest.spyOn(console, "error").mockImplementation(() => {});
+    setUp({ loggedIn: false });
+    typeInto(await screen.findByLabelText("Username"), "pat");
+    typeInto(screen.getByLabelText("Password"), "s3cret-value");
+    authAPI.login.mockRejectedValue({
+      message: "Request failed",
+      config: { data: '{"password":"s3cret-value"}' },
+      response: { status: 401, data: { detail: { message: "Username or password is incorrect." } } },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /log in/i }));
+    expect(await screen.findByText("Username or password is incorrect.")).toBeInTheDocument();
+    expect(JSON.stringify(consoleError.mock.calls)).not.toContain("s3cret-value");
+    consoleError.mockRestore();
+  });
+});
+
+describe("the rule form", () => {
+  test("a copy of an HTTP rule stays HTTP", async () => {
+    setUp();
+    await screen.findByText("Plain site");
+    fireEvent.click(within(card("Plain site")).getByRole("button", { name: "Duplicate rule" }));
+    expect(await screen.findByLabelText("Frontend Protocol")).toHaveValue("0");
+    expect(screen.getByLabelText("HTTP Version")).toHaveValue("0");
+    fireEvent.click(screen.getByRole("button", { name: "Create Rule" }));
+    await waitFor(() => expect(rulesAPI.create).toHaveBeenCalledTimes(1));
+    expect(rulesAPI.create.mock.calls[0][0]).toMatchObject({ frontend_protocol: 0, proxy_http_version: 0 });
+  });
+
+  test("a double click saves only once", async () => {
+    setUp();
+    await screen.findByText("Plain site");
+    fireEvent.click(within(card("Photos")).getByRole("button", { name: "Duplicate rule" }));
+    const form = (await screen.findByRole("button", { name: "Create Rule" })).closest("form");
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    await waitFor(() => expect(rulesAPI.create).toHaveBeenCalled());
+    await act(async () => {});
+    expect(rulesAPI.create).toHaveBeenCalledTimes(1);
+  });
+
+  test("Escape closes the window in front, not the form behind it", async () => {
+    setUp();
+    await screen.findByText("Plain site");
+    fireEvent.click(screen.getByRole("button", { name: "Create New Rule" }));
+    typeInto(await screen.findByLabelText(/^Description/), "Half typed");
+    fireEvent.click(screen.getByRole("button", { name: "Change password" }));
+    await screen.findByRole("dialog");
+
+    pressEscape();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByLabelText(/^Description/)).toHaveValue("Half typed");
+
+    pressEscape();
+    await waitFor(() => expect(screen.queryByLabelText(/^Description/)).not.toBeInTheDocument());
+  });
+
+  test("the header text box shows the headers of the rule that is open", async () => {
+    setUp();
+    rulesAPI.getById.mockImplementation(async (id) => ({
+      data: { data: { entry: { ...RULES[0], UUID: id, customize_headers: [{ name: "X-Rule", value: id }] } } },
+    }));
+    await screen.findByText("Plain site");
+    const openJson = async (name, id) => {
+      fireEvent.click(within(card(name)).getByRole("button", { name: "Edit rule" }));
+      await waitFor(() => expect(screen.queryByDisplayValue(id)).toBeInTheDocument());
+      fireEvent.click(screen.getByRole("button", { name: "Switch to JSON view" }));
+      return screen.getByLabelText("Custom Headers (JSON array)");
+    };
+    expect((await openJson("Plain site", "r-http")).value).toContain("r-http");
+    fireEvent.click(within(card("Photos")).getByRole("button", { name: "Edit rule" }));
+    await waitFor(() => expect(screen.getByDisplayValue("r-nas")).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Switch to JSON view" }));
+    const box = screen.getByLabelText("Custom Headers (JSON array)");
+    fireEvent.blur(box);
+    expect(box.value).toContain("r-nas");
+    expect(box.value).not.toContain("r-http");
+  });
+});
+
+describe("the list", () => {
+  test("the link opens the port the rule listens on", async () => {
+    setUp();
+    await screen.findByText("Photos");
+    expect(within(card("Photos")).getByRole("link")).toHaveAttribute("href", "https://photos.example.com:5001");
+    expect(within(card("Plain site")).getByRole("link")).toHaveAttribute("href", "http://plain.example.com");
+  });
+
+  test("an expired session shows a message instead of crashing", async () => {
+    setUp();
+    await screen.findByText("Photos");
+    rulesAPI.getById.mockRejectedValue(sessionExpired);
+    fireEvent.click(within(card("Photos")).getByRole("button", { name: "Edit rule" }));
+    expect(await screen.findByText("Please log in to access this resource.")).toBeInTheDocument();
+  });
+
+  test("a failed load isn't shown as an empty list", async () => {
+    setUp();
+    rulesAPI.getAll.mockRejectedValue({
+      response: { status: 502, data: { detail: { message: "The NAS didn't answer in time." } } },
+    });
+    expect(await screen.findByText("The NAS didn't answer in time.")).toBeInTheDocument();
+    expect(screen.queryByText("No rules configured yet")).not.toBeInTheDocument();
+  });
+
+  test("select all works on the rules that the search shows", async () => {
+    setUp();
+    await screen.findByText("Photos");
+    fireEvent.click(within(card("Plain site")).getByRole("checkbox"));
+    typeInto(screen.getByLabelText("Search rules"), "photos");
+    await waitFor(() => expect(screen.queryByText("Plain site")).not.toBeInTheDocument());
+    // One rule is selected and one is visible, but they aren't the same one
+    fireEvent.click(screen.getByRole("button", { name: "Select all rules" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete 2 selected rule(s)" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Your search is hiding 1 of them.");
+  });
+
+  test("turning a rule off asks first, turning it on doesn't", async () => {
+    setUp();
+    rulesAPI.getAll.mockResolvedValue({ data: { data: { entries: [RULES[0], { ...RULES[1], enabled: false }] } } });
+    await screen.findByText("Photos");
+    expect(within(card("Photos")).getByText("OFF")).toBeInTheDocument();
+
+    fireEvent.click(within(card("Photos")).getByRole("button", { name: "Turn rule on" }));
+    await waitFor(() => expect(rulesAPI.setEnabled).toHaveBeenCalledWith(["r-nas"], true));
+
+    fireEvent.click(within(card("Plain site")).getByRole("button", { name: "Turn rule off" }));
+    expect(rulesAPI.setEnabled).toHaveBeenCalledTimes(1);
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Turn Off" }));
+    await waitFor(() => expect(rulesAPI.setEnabled).toHaveBeenCalledWith(["r-http"], false));
+  });
+
+  test("import can be started from the keyboard and names what failed", async () => {
+    setUp();
+    await screen.findByText("Photos");
+    expect(screen.getByRole("button", { name: /import rules/i })).toBeInTheDocument();
+    rulesAPI.import.mockResolvedValue({
+      data: {
+        success: true, total: 2, created: 1, skipped: 0, failed: 1,
+        errors: [{ rule: "Wiki", error: "Backend port must be between 1 and 65535" }],
+      },
+    });
+    const file = new File([], "rules.json", { type: "application/json" });
+    file.text = async () => JSON.stringify([{ description: "a" }, { description: "Wiki" }]);
+    fireEvent.change(screen.getByTestId("import-file"), { target: { files: [file] } });
+    expect(await screen.findByText(/Wiki: Backend port must be between 1 and 65535/)).toBeInTheDocument();
+  });
+});
+
+describe("connecting to the NAS", () => {
+  test("closing the OTP window leaves a way to open it again", async () => {
+    setUp();
+    rulesAPI.getAll.mockRejectedValue({
+      response: {
+        status: 401,
+        data: { detail: { error: "authentication_required", message: "Log in to the NAS first.", requires_first_login: true } },
+      },
+    });
+    authAPI.firstLogin.mockRejectedValue({
+      response: { status: 400, data: { detail: { requires_otp: true, message: "Please provide an OTP code." } } },
+    });
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByText("Log in to the NAS first.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /connect to nas/i }));
+    expect(await screen.findByLabelText(/OTP Code/)).toBeInTheDocument();
+  });
+});
+
+describe("changing the password", () => {
+  test("leads to the login page, because every session has ended", async () => {
+    setUp();
+    await screen.findByText("Photos");
+    fireEvent.click(screen.getByRole("button", { name: "Change password" }));
+    const dialog = await screen.findByRole("dialog");
+    typeInto(within(dialog).getByLabelText("Current Password"), "old-password");
+    typeInto(within(dialog).getByLabelText("New Password"), "new-password");
+    typeInto(within(dialog).getByLabelText("Confirm New Password"), "new-password");
+    authAPI.changePassword.mockResolvedValue({ data: { success: true, message: "Password changed." } });
+    fireEvent.submit(dialog.querySelector("form"));
+    expect(await screen.findByText("Password changed.")).toBeInTheDocument();
+    pressEscape();
+    expect(await screen.findByLabelText("Username")).toBeInTheDocument();
+  });
+});

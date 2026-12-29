@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../../contexts/AuthContext';
 import Button from '../../common/Button/Button';
 import Input from '../../common/Input/Input';
@@ -6,13 +6,25 @@ import Modal from '../../modals/Modal/Modal';
 import './ChangePassword.css';
 
 const ChangePassword = ({ isOpen, onClose }) => {
-  const { changePassword } = useAuth();
+  const { changePassword, logout } = useAuth();
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
+
+  // The server ends every session when the password changes, so the user has to log
+  // in again. Give them a moment to read that before the login page appears.
+  const logoutTimerRef = useRef(null);
+  const finish = () => {
+    clearTimeout(logoutTimerRef.current);
+    logoutTimerRef.current = null;
+    setSuccess('');
+    onClose();
+    logout();
+  };
+  useEffect(() => () => clearTimeout(logoutTimerRef.current), []);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -50,11 +62,7 @@ const ChangePassword = ({ isOpen, onClose }) => {
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
-      // Close modal after 2 seconds
-      setTimeout(() => {
-        onClose();
-        setSuccess('');
-      }, 2000);
+      logoutTimerRef.current = setTimeout(finish, 2000);
     } else {
       setError(result.error || 'Password change failed');
     }
@@ -63,6 +71,10 @@ const ChangePassword = ({ isOpen, onClose }) => {
   };
 
   const handleClose = () => {
+    if (logoutTimerRef.current) {
+      finish();
+      return;
+    }
     setCurrentPassword('');
     setNewPassword('');
     setConfirmPassword('');
@@ -152,13 +164,3 @@ const ChangePassword = ({ isOpen, onClose }) => {
 };
 
 export default ChangePassword;
-
-
-
-
-
-
-
-
-
-

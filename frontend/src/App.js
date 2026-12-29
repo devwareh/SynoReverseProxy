@@ -1,11 +1,14 @@
 // Refactored App.js using modern component architecture
 import React, { useState, useEffect, useLayoutEffect, useMemo, useCallback, lazy, Suspense, useRef } from "react";
-import { FiPlus, FiX, FiSearch, FiGlobe, FiDownload, FiUpload, FiTrash2, FiArrowUp, FiArrowDown, FiLayers, FiCheckCircle, FiLogOut, FiLock } from "react-icons/fi";
+import { FiPlus, FiX, FiSearch, FiGlobe, FiDownload, FiUpload, FiTrash2, FiArrowUp, FiArrowDown, FiLayers, FiCheckCircle, FiLogOut, FiLock, FiPower, FiRefreshCw } from "react-icons/fi";
 import useRules from "./hooks/useRules";
 import useNotifications from "./hooks/useNotifications";
 import { useAuth } from "./contexts/AuthContext";
 import { authAPI } from "./utils/api";
 import { DEFAULT_RULE_FIELDS } from "./utils/constants";
+import { fieldsToPayload, getRuleId, ruleToCopyFields, ruleToFields } from "./utils/ruleFields";
+import { toErrorString } from "./utils/errors";
+import { isAnyModalOpen } from "./components/modals/Modal/Modal";
 import { Header, Container, Toolbar, Footer } from "./components/layout";
 import { Button, SkipLink, Select } from "./components/common";
 import { RuleGrid } from "./components/rules";
@@ -29,18 +32,20 @@ const AclManager = lazy(() => import("./components/acl/AclManager/AclManager"));
 
 function App() {
   // Authentication
-  const { isAuthenticated, loading: authLoading, user, logout, setupRequired, checkSetupAndAuth } = useAuth();
+  const { isAuthenticated, loading: authLoading, user, logout, setupRequired, authDisabled, checkSetupAndAuth } = useAuth();
   // Use custom hooks
   const {
     rules,
     loading,
     error: rulesError,
+    loadFailed,
     requiresFirstLogin,
     fetchRules,
     createRule,
     updateRule,
     deleteRule,
     bulkDeleteRules,
+    setRulesEnabled,
     getRuleById,
     validateRule,
     exportRules,
@@ -52,7 +57,7 @@ function App() {
     clearCompletedOperations,
     setAutoClearPaused,
     operationStateByRuleId,
-  } = useRules();
+  } = useRules({ enabled: isAuthenticated });
 
   const { notifications, showNotification, removeNotification } = useNotifications();
 
@@ -63,6 +68,12 @@ function App() {
   const [sortOrder, setSortOrder] = useState("asc"); // Options: "asc", "desc"
   const [showForm, setShowForm] = useState(false);
   const [fields, setFields] = useState(DEFAULT_RULE_FIELDS);
+  // Counts how often a rule was loaded into the form. The form keeps some text of
+  // its own, so it has to start afresh each time.
+  const [formSession, setFormSession] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  const importInputRef = useRef(null);
   const [selectedRules, setSelectedRules] = useState(new Set());
   const [showFirstLogin, setShowFirstLogin] = useState(false);
   const [isReauth, setIsReauth] = useState(false);
@@ -173,6 +184,30 @@ function App() {
     return sorted;
   }, [rules, searchTerm, sortBy, sortOrder]);
 
+  // A rule can disappear while it is selected, for example when it is deleted in DSM
+  useEffect(() => {
+    setSelectedRules((prev) => {
+      if (prev.size === 0) return prev;
+      const existing = new Set(rules.map(getRuleId));
+      const kept = [...prev].filter((id) => existing.has(id));
+      return kept.length === prev.size ? prev : new Set(kept);
+    });
+  }, [rules]);
+
+  // Leave nothing of one user's work on screen for the next one
+  useEffect(() => {
+    if (isAuthenticated) return;
+    setFields(DEFAULT_RULE_FIELDS);
+    setEditingRule(null);
+    setShowForm(false);
+    setSearchTerm("");
+    setConfirmDialog(null);
+    setShowChangePassword(false);
+    setShowFirstLogin(false);
+    setOtpCode("");
+    setIsReauth(false);
+  }, [isAuthenticated]);
+
   // Handlers
   const handleFirstLogin = async () => {
     setFirstLoginLoading(true);
@@ -187,9 +222,7 @@ function App() {
         await fetchRules();
       }
     } catch (err) {
-      const detail = err.response?.data?.detail;
-      const msg = (detail && typeof detail === 'object' ? detail.message || detail.error : detail) || "First login failed";
-      showNotification(msg, "error");
+      showNotification(toErrorString(err, "First login failed"), "error");
     } finally {
       setFirstLoginLoading(false);
     }
@@ -201,9 +234,29 @@ function App() {
     setShowForm(false);
   }, []);
 
+  const openNewForm = useCallback(() => {
+    setFields(DEFAULT_RULE_FIELDS);
+    setEditingRule(null);
+    setFormSession((n) => n + 1);
+    setShowForm(true);
+  }, []);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
-    const validation = await validateRule(fields, editingRule?.id);
+    // A double click would otherwise create the rule twice
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    setSubmitting(true);
+    try {
+      await submitRule(fieldsToPayload(fields));
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
+  };
+
+  const submitRule = async (payload) => {
+    const validation = await validateRule(payload, editingRule?.id);
     if (!validation.valid) {
       const errorMessages = [
         ...(validation.errors || []),
@@ -214,13 +267,13 @@ function App() {
     }
 
     if (editingRule) {
-      const result = await updateRule(editingRule.id, fields, { background: true });
+      const result = await updateRule(editingRule.id, payload, { background: true });
       if (result.success) {
         showNotification("Rule update queued.", "success");
         resetForm();
       }
     } else {
-      const result = await createRule(fields, { background: true });
+      const result = await createRule(payload, { background: true });
       if (result.success) {
         showNotification("Rule creation queued.", "success");
         resetForm();
@@ -231,24 +284,8 @@ function App() {
   const handleEdit = useCallback(async (ruleId) => {
     const result = await getRuleById(ruleId);
     if (result.success && result.data) {
-      const rule = result.data;
-      setFields({
-        description: rule.description || "",
-        backend_fqdn: rule.backend?.fqdn || "",
-        backend_port: rule.backend?.port || 5000,
-        frontend_fqdn: rule.frontend?.fqdn || "",
-        frontend_port: rule.frontend?.port || 443,
-        backend_protocol: rule.backend?.protocol ?? 0,
-        frontend_protocol: rule.frontend?.protocol ?? 1,
-        frontend_hsts: rule.frontend?.https?.hsts || false,
-        customize_headers: rule.customize_headers || [],
-        proxy_connect_timeout: rule.proxy_connect_timeout || 60,
-        proxy_read_timeout: rule.proxy_read_timeout || 60,
-        proxy_send_timeout: rule.proxy_send_timeout || 60,
-        proxy_http_version: rule.proxy_http_version || 1,
-        proxy_intercept_errors: rule.proxy_intercept_errors || false,
-        acl: rule.frontend?.acl || null,
-      });
+      setFields(ruleToFields(result.data));
+      setFormSession((n) => n + 1);
       setEditingRule({ id: ruleId });
       setShowForm(true);
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -275,21 +312,26 @@ function App() {
     });
   }, [deleteRule, showNotification]);
 
-  const handleBulkDelete = () => {
-    const selectedArray = Array.from(selectedRules);
-    if (selectedArray.length === 0) return;
+  // Name the selected rules in a confirmation, also the ones a search is hiding
+  const describeSelection = () => {
+    const selected = rules.filter((rule) => selectedRules.has(getRuleId(rule)));
+    const visible = new Set(filteredRules.map(getRuleId));
+    const names = selected.map((rule) => rule.description || "Unnamed Rule");
+    const hiddenCount = selected.filter((rule) => !visible.has(getRuleId(rule))).length;
+    const lines = names.slice(0, 5);
+    if (names.length > 5) lines.push(`...and ${names.length - 5} more`);
+    if (hiddenCount > 0) lines.push("", `Your search is hiding ${hiddenCount} of them.`);
+    return { ids: selected.map(getRuleId), names, list: lines.join("\n") };
+  };
 
-    const selectedRuleDescriptions = rules
-      .filter((rule) => {
-        const ruleId = rule.UUID || rule.uuid || rule.id;
-        return selectedRules.has(ruleId);
-      })
-      .map((rule) => rule.description || "Unnamed Rule");
+  const handleBulkDelete = () => {
+    const { ids: selectedArray, names: selectedRuleDescriptions, list } = describeSelection();
+    if (selectedArray.length === 0) return;
 
     setConfirmDialog({
       isOpen: true,
       title: "Delete Multiple Rules",
-      message: `Are you sure you want to delete ${selectedArray.length} rule(s)?\n\n${selectedRuleDescriptions.slice(0, 5).join("\n")}${selectedRuleDescriptions.length > 5 ? `\n...and ${selectedRuleDescriptions.length - 5} more` : ""}\n\nThis cannot be undone.`,
+      message: `Are you sure you want to delete ${selectedArray.length} rule(s)?\n\n${list}\n\nThis cannot be undone.`,
       onConfirm: async () => {
         setConfirmDialog(null);
         const result = await bulkDeleteRules(selectedArray, {
@@ -307,28 +349,51 @@ function App() {
     });
   };
 
+  const switchRules = useCallback(async (ids, turnOn, targetLabel) => {
+    const result = await setRulesEnabled(ids, turnOn, { background: true, targetLabel });
+    if (result.success) {
+      showNotification(turnOn ? "Turning on..." : "Turning off...", "success");
+      setSelectedRules(new Set());
+    }
+  }, [setRulesEnabled, showNotification]);
+
+  const confirmTurnOff = useCallback((ids, targetLabel, message) => {
+    setConfirmDialog({
+      isOpen: true,
+      title: "Turn Off",
+      confirmText: "Turn Off",
+      message: `${message}\n\nVisitors are refused until you turn it back on. The rule and its settings stay on the NAS.`,
+      onConfirm: () => {
+        setConfirmDialog(null);
+        switchRules(ids, false, targetLabel);
+      },
+    });
+  }, [switchRules]);
+
+  const handleToggleRule = useCallback((ruleId, turnOn, description) => {
+    if (turnOn) {
+      switchRules([ruleId], true, description);
+    } else {
+      confirmTurnOff([ruleId], description, `Turn off "${description}"?`);
+    }
+  }, [confirmTurnOff, switchRules]);
+
+  const handleBulkSwitch = (turnOn) => {
+    const { ids, names, list } = describeSelection();
+    if (ids.length === 0) return;
+    const targetLabel = ids.length === 1 ? names[0] : `${ids.length} selected rules`;
+    if (turnOn) {
+      switchRules(ids, true, targetLabel);
+    } else {
+      confirmTurnOff(ids, targetLabel, `Turn off ${ids.length} rule(s)?\n\n${list}`);
+    }
+  };
+
   const handleDuplicate = useCallback(async (ruleId) => {
     const result = await getRuleById(ruleId);
     if (result.success && result.data) {
-      const rule = result.data;
-      setFields({
-        ...DEFAULT_RULE_FIELDS,
-        description: `${rule.description || "Unnamed Rule"} (Copy)`,
-        backend_fqdn: rule.backend?.fqdn || "",
-        backend_port: rule.backend?.port || 5000,
-        frontend_fqdn: rule.frontend?.fqdn || "",
-        frontend_port: rule.frontend?.port || 443,
-        backend_protocol: rule.backend?.protocol || 0,
-        frontend_protocol: rule.frontend?.protocol || 1,
-        frontend_hsts: rule.frontend?.https?.hsts || false,
-        customize_headers: rule.customize_headers || [],
-        proxy_connect_timeout: rule.proxy_connect_timeout || 60,
-        proxy_read_timeout: rule.proxy_read_timeout || 60,
-        proxy_send_timeout: rule.proxy_send_timeout || 60,
-        proxy_http_version: rule.proxy_http_version || 1,
-        proxy_intercept_errors: rule.proxy_intercept_errors || false,
-        acl: rule.frontend?.acl || null,
-      });
+      setFields(ruleToCopyFields(result.data));
+      setFormSession((n) => n + 1);
       setEditingRule(null);
       setShowForm(true);
       window.scrollTo({ top: 0, behavior: "smooth" });
@@ -360,18 +425,23 @@ function App() {
     try {
       const fileText = await file.text();
       const importData = JSON.parse(fileText);
-      if (!importData.rules || !Array.isArray(importData.rules)) {
+      const importedRules = Array.isArray(importData) ? importData : importData?.rules;
+      if (!Array.isArray(importedRules)) {
         throw new Error("Invalid import file format. Expected {rules: [...]}");
       }
-      const result = await importRules(importData.rules);
+      const result = await importRules(importedRules);
       if (result.success) {
-        const { created, failed, skipped, total } = result.data;
+        const { created, failed, skipped, total, errors = [] } = result.data;
         let messageParts = [];
         if (created > 0) messageParts.push(`${created} created`);
         if (skipped > 0) messageParts.push(`${skipped} skipped`);
         if (failed > 0) messageParts.push(`${failed} failed`);
         const message = `Import completed: ${messageParts.join(", ")} out of ${total} rules.`;
-        showNotification(message, failed > 0 ? "error" : "success");
+        const reasons = errors.slice(0, 3).map(({ rule, error }) =>
+          `${rule}: ${typeof error === "string" ? error : error?.message || "refused by the NAS"}`
+        );
+        // A list of reasons takes longer to read
+        showNotification([message, ...reasons].join(" "), failed > 0 ? "error" : "success", failed > 0 ? 15000 : 5000);
       }
     } catch (err) {
       showNotification(`Failed to import rules: ${err.message}`, "error");
@@ -401,13 +471,16 @@ function App() {
     });
   }, []);
 
+  // "Select all" is about the rules on screen; a search may be hiding selected ones
+  const visibleIds = filteredRules.map(getRuleId).filter(Boolean);
+  const allVisibleSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedRules.has(id));
+
   const toggleSelectAll = () => {
-    if (selectedRules.size === filteredRules.length) {
-      setSelectedRules(new Set());
-    } else {
-      const allIds = filteredRules.map((rule) => rule.UUID || rule.uuid || rule.id).filter(Boolean);
-      setSelectedRules(new Set(allIds));
-    }
+    setSelectedRules((prev) => {
+      const next = new Set(prev);
+      visibleIds.forEach((id) => (allVisibleSelected ? next.delete(id) : next.add(id)));
+      return next;
+    });
   };
 
   const clearSelection = () => {
@@ -422,26 +495,17 @@ function App() {
       const searchInput = document.querySelector('.search-input');
       if (searchInput) searchInput.focus();
     },
-    'ctrl+n': (e) => {
+    // Browsers keep Ctrl+N and Cmd+N for themselves, so this is a plain letter
+    'n': (e) => {
+      if (isAnyModalOpen() || showForm || !isAuthenticated) return;
       e.preventDefault();
-      if (!showForm) {
-        resetForm();
-        setShowForm(true);
-      }
+      openNewForm();
     },
-    'Escape': (e) => {
-      if (showForm) {
-        resetForm();
-      }
-      if (confirmDialog) {
-        setConfirmDialog(null);
-      }
-      if (showFirstLogin) {
-        setShowFirstLogin(false);
-        setOtpCode("");
-      }
+    'Escape': () => {
+      // An open modal closes itself; the form behind it must stay
+      if (showForm && !isAnyModalOpen()) resetForm();
     },
-  }, [showForm, confirmDialog, showFirstLogin]);
+  }, [showForm, isAuthenticated]);
 
 
   // Handle logout event from API interceptor
@@ -476,7 +540,15 @@ function App() {
     return (
       <>
         <SkipLink />
-        <Login />
+        <Login
+          onDefaultLogin={() =>
+            showNotification(
+              "This app still uses the login admin / admin, which anyone can guess. Please change the password now.",
+              "error",
+              0
+            )
+          }
+        />
       </>
     );
   }
@@ -489,7 +561,7 @@ function App() {
           title="Synology Reverse Proxy Manager"
           subtitle={`Manage your reverse proxy rules${user ? ` • Logged in as ${user}` : ''}`}
           rightActions={
-            <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+            !authDisabled && <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
               <Button
                 variant="secondary"
                 size="small"
@@ -523,8 +595,14 @@ function App() {
             onAutoClearPauseChange={setAutoClearPaused}
           />
 
-          {rulesError && !requiresFirstLogin && (
+          {rulesError && !showFirstLogin && (
             <Notification message={rulesError} type="error" />
+          )}
+          {/* Without this, closing the OTP window left no way back but a page reload */}
+          {requiresFirstLogin && !showFirstLogin && (
+            <Button variant="primary" onClick={() => probeAuthentication(true)} icon={<FiRefreshCw />}>
+              Connect to NAS
+            </Button>
           )}
 
           {/* First Login Modal */}
@@ -551,6 +629,7 @@ function App() {
                 onConfirm={confirmDialog.onConfirm}
                 title={confirmDialog.title}
                 message={confirmDialog.message}
+                confirmText={confirmDialog.confirmText}
                 variant="danger"
               />
             </Suspense>
@@ -573,22 +652,35 @@ function App() {
                       <FiX /> Clear Selection
                     </Button>
                     <span className="selection-count">{selectedRules.size} selected</span>
+                    <Button variant="secondary" onClick={() => handleBulkSwitch(true)} disabled={loading} ariaLabel={`Turn on ${selectedRules.size} selected rule(s)`}>
+                      <FiPower /> Turn On
+                    </Button>
+                    <Button variant="secondary" onClick={() => handleBulkSwitch(false)} disabled={loading} ariaLabel={`Turn off ${selectedRules.size} selected rule(s)`}>
+                      <FiPower /> Turn Off
+                    </Button>
                     <Button variant="danger" onClick={handleBulkDelete} disabled={loading} ariaLabel={`Delete ${selectedRules.size} selected rule(s)`}>
                       <FiTrash2 /> Delete Selected ({selectedRules.size})
                     </Button>
                   </>
                 ) : (
                   <>
-                    <Button variant="primary" onClick={() => { resetForm(); setShowForm(!showForm); }}>
+                    <Button variant="primary" onClick={showForm ? resetForm : openNewForm}>
                       {showForm ? <><FiX /> Cancel</> : <><FiPlus /> Create New Rule</>}
                     </Button>
                     <Button variant="secondary" onClick={handleExport} disabled={loading || rules.length === 0} ariaLabel="Export all rules to JSON">
                       <FiDownload /> Export
                     </Button>
-                    <label className="btn btn-secondary file-input-wrapper">
+                    <Button variant="secondary" onClick={() => importInputRef.current?.click()} disabled={loading} ariaLabel="Import rules from a JSON file">
                       <FiUpload /> Import
-                      <input type="file" accept=".json" onChange={handleImport} disabled={loading} />
-                    </label>
+                    </Button>
+                    <input
+                      ref={importInputRef}
+                      type="file"
+                      accept=".json,application/json"
+                      onChange={handleImport}
+                      hidden
+                      data-testid="import-file"
+                    />
                   </>
                 )}
               </>
@@ -615,6 +707,7 @@ function App() {
           {showForm && (
             <Suspense fallback={<LoadingState message="Loading form..." />}>
               <RuleForm
+                key={formSession}
                 fields={fields}
                 onChange={setFields}
                 onSubmit={handleSubmit}
@@ -622,7 +715,7 @@ function App() {
                 onOpenAclManager={openAclManager}
                 aclVersion={aclVersion}
                 editingRule={editingRule}
-                loading={loading}
+                loading={loading || submitting}
                 error={rulesError}
               />
             </Suspense>
@@ -666,14 +759,14 @@ function App() {
                     </Button>
                   </div>
                   <Button
-                    variant={selectedRules.size === filteredRules.length && filteredRules.length > 0 ? "primary" : "secondary"}
+                    variant={allVisibleSelected ? "primary" : "secondary"}
                     onClick={toggleSelectAll}
                     disabled={loading}
-                    ariaLabel={selectedRules.size === filteredRules.length ? "Deselect all rules" : "Select all rules"}
-                    title={selectedRules.size === filteredRules.length ? "Deselect all" : "Select all"}
+                    ariaLabel={allVisibleSelected ? "Deselect all rules" : "Select all rules"}
+                    title={allVisibleSelected ? "Deselect all" : "Select all"}
                     className="select-all-btn"
                   >
-                    {selectedRules.size === filteredRules.length && filteredRules.length > 0 ? (
+                    {allVisibleSelected ? (
                       <FiCheckCircle />
                     ) : (
                       <FiLayers />
@@ -684,6 +777,19 @@ function App() {
             </div>
             {loading && !showForm ? (
               <LoadingState message="Loading rules..." />
+            ) : rules.length === 0 && loadFailed ? (
+              <EmptyState
+                icon={<FiGlobe />}
+                title="Your rules couldn't be loaded"
+                message="They are still on the NAS. Fix the problem shown above, then try again."
+                action={
+                  !requiresFirstLogin && (
+                    <Button variant="primary" onClick={() => fetchRules()}>
+                      <FiRefreshCw /> Try Again
+                    </Button>
+                  )
+                }
+              />
             ) : filteredRules.length === 0 ? (
               <EmptyState
                 icon={<FiGlobe />}
@@ -691,7 +797,7 @@ function App() {
                 message={searchTerm ? "Try adjusting your search terms" : "Create your first reverse proxy rule to get started"}
                 action={
                   !searchTerm && (
-                    <Button variant="primary" onClick={() => { resetForm(); setShowForm(true); }}>
+                    <Button variant="primary" onClick={openNewForm}>
                       <FiPlus /> Create New Rule
                     </Button>
                   )
@@ -705,6 +811,7 @@ function App() {
                 onEditRule={handleEdit}
                 onDeleteRule={handleDelete}
                 onDuplicateRule={handleDuplicate}
+                onToggleRuleEnabled={handleToggleRule}
                 loading={loading}
                 skeletonCount={6}
                 operationStateByRuleId={operationStateByRuleId}

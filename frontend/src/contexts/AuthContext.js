@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { authAPI, API_BASE } from '../utils/api';
+import { toErrorString } from '../utils/errors';
 
 const AuthContext = createContext(null);
 
@@ -16,6 +17,8 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [setupRequired, setSetupRequired] = useState(false);
+  // True when the server runs with APP_DISABLE_AUTH: there is no login to manage
+  const [authDisabled, setAuthDisabled] = useState(false);
 
   // Check authentication status and setup on mount
   useEffect(() => {
@@ -51,6 +54,7 @@ export const AuthProvider = ({ children }) => {
       const response = await authAPI.checkAuth();
       if (response.data && response.data.success) {
         setUser(response.data.username);
+        setAuthDisabled(response.data.auth_disabled === true);
         setIsAuthenticated(true);
         return { success: true, username: response.data.username };
       } else {
@@ -73,16 +77,11 @@ export const AuthProvider = ({ children }) => {
       if (response.data && response.data.success) {
         setUser(response.data.username);
         setIsAuthenticated(true);
-        return { success: true };
+        return { success: true, defaultLogin: response.data.default_login === true };
       }
       return { success: false, error: response.data?.message || 'Login failed' };
     } catch (error) {
-      // Enhanced error logging for debugging
-      console.error('Login error:', error);
-      console.error('Error response:', error.response);
-      console.error('Error data:', error.response?.data);
-      console.error('Error code:', error.code);
-      console.error('Error message:', error.message);
+      // Don't log the error object: it holds the request, with the password in it.
 
       // Handle network errors specifically
       if (error.code === 'ERR_NETWORK' || error.message === 'Network Error') {
@@ -100,22 +99,17 @@ export const AuthProvider = ({ children }) => {
           }
         } catch (e) {
           // Ignore check auth errors - will return error below
-          console.error('Auth check after network error failed:', e);
         }
 
-        // Get the actual API base URL for better error message
-        const apiUrl = API_BASE || 'http://localhost:8000';
+        // API_BASE is empty when nginx passes the API on under the page's own address
+        const apiUrl = API_BASE || window.location.origin;
         return {
           success: false,
           error: `Network error. Please check if the backend server is running at ${apiUrl}.`
         };
       }
 
-      const errorMessage = error.response?.data?.detail?.message ||
-        error.response?.data?.message ||
-        error.message ||
-        'Login failed. Please check your credentials.';
-      return { success: false, error: errorMessage };
+      return { success: false, error: toErrorString(error, 'Login failed. Please check your credentials.') };
     }
   };
 
@@ -138,10 +132,7 @@ export const AuthProvider = ({ children }) => {
       }
       return { success: false, error: response.data.message || 'Password change failed' };
     } catch (error) {
-      const errorMessage = error.response?.data?.detail?.message ||
-        error.response?.data?.message ||
-        'Password change failed. Please check your current password.';
-      return { success: false, error: errorMessage };
+      return { success: false, error: toErrorString(error, 'Password change failed. Please check your current password.') };
     }
   };
 
@@ -152,6 +143,7 @@ export const AuthProvider = ({ children }) => {
         isAuthenticated,
         loading,
         setupRequired,
+        authDisabled,
         login,
         logout,
         changePassword,
