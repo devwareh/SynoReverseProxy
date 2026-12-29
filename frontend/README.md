@@ -16,7 +16,7 @@ npm install
 npm start
 ```
 
-The app will be available at `http://localhost:3000`
+The app will be available at `http://localhost:3000`. It expects the backend on port 18888.
 
 ### Production Build
 

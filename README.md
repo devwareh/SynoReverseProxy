@@ -13,6 +13,7 @@ A web application for managing reverse proxy rules on Synology NAS. Designed for
 - Secure authentication with device tokens (OTP only needed once)
 - First-run setup wizard (no default passwords)
 - Full CRUD operations on proxy rules
+- Turn rules off and on without deleting them
 - Import/Export rules as JSON
 - Search and filter rules
 - Access Control Profiles — restrict rules to specific IPs/subnets via ACL
@@ -31,7 +32,7 @@ While Synology's built-in reverse proxy is powerful (powered by Nginx), the inte
 | **Search & Find** | ⚠️ **Basic:** Simple text filter. | ✅ **Smart:** Real-time filtering by Name, Frontend Domain, or Backend Target. |
 | **Backup/Restore** | ❌ **Full System Only:** Can only backup *all* DSM settings. | ✅ **Granular:** Export *just* your proxy rules to JSON. Restore anywhere. |
 | **Workflow Speed** | ❌ **Slow:** Create New -> Type all 6 fields manually. | ✅ **Fast:** "Duplicate" button to clone an existing rule. |
-| **Bulk Actions** | ❌ **One by One:** Delete one at a time. | ✅ **Batch:** Select multiple rules -> Bulk Delete. |
+| **Bulk Actions** | ❌ **One by One:** Delete one at a time. | ✅ **Batch:** Select multiple rules -> delete them, or turn them on or off. |
 | **User Safety** | ⚠️ **High Risk:** Requires full Admin access to the entire NAS. | ✅ **Scoped:** Give a user access *only* to this app, keeping your NAS settings safe. |
 | **Validation** | ⚠️ **Post-Submit:** Tells you it failed *after* you save. | ✅ **Pre-Flight:** Checks for port conflicts *before* you submit. |
 
@@ -46,8 +47,11 @@ Migrating to a new NAS? Export your rules to a clean JSON file. The **Smart Impo
 ### ⌨️ Power User Keybinds
 Manage your proxies without lifting your hands from the keyboard:
 - `Ctrl + K` / `Cmd + K`: Focus search bar
-- `Ctrl + N` / `Cmd + N`: Create new rule
-- `Esc`: Close modals
+- `N`: Create new rule
+- `Esc`: Close the window on top
+
+### ⏸️ Turn Rules Off
+DSM can only delete a rule. The power button on a rule turns it off instead: visitors are refused until you turn it on again. The rule keeps its settings and its certificate. To do this, the app creates an access control profile named "SynoReverseProxy Off" on your NAS, which refuses every address, and remembers the profile the rule had before in `data/disabled_rules.json`.
 
 ![Dashboard](docs/assets/screenshots/dashboard.png)
 
@@ -119,17 +123,13 @@ Your folder structure should look like:
 1. Open Portainer at `http://your-nas-ip:9000`
 2. Click **Stacks** → **Add stack**
 3. Name it: `syno-reverse-proxy`
-4. Paste this docker-compose configuration:
+4. Paste this docker compose configuration:
 
 ```yaml
-version: '3.8'
-
 services:
   backend:
     image: ghcr.io/devwareh/syno-reverse-proxy-backend:latest
     container_name: syno-reverse-proxy-backend
-    ports:
-      - "18888:18888"
     volumes:
       - /volume1/docker/SynoReverseProxy/data:/app/data
       - /volume1/docker/SynoReverseProxy/logs:/app/logs
@@ -144,8 +144,11 @@ services:
       - PUID=1026
       - PGID=100
       
-      # Backend port
+      # Backend port inside the Docker network
       - BACKEND_PORT=18888
+
+      # Lets the app count failed logins per visitor (Docker's own address range)
+      - FORWARDED_ALLOW_IPS=127.0.0.1,172.16.0.0/12
     restart: unless-stopped
     networks:
       - syno-network
@@ -172,7 +175,7 @@ networks:
 5. **Important:** Update these values in the configuration:
    - `SYNOLOGY_NAS_URL`: Your NAS IP and port (usually `:5000` or `:5001` for HTTPS)
    - `SYNOLOGY_USERNAME`: Your DSM admin username
-   - `SYNOLOGY_PASSWORD`: Your DSM password
+   - `SYNOLOGY_PASSWORD`: Your DSM password. Write a `$` in it as `$$`, because Compose gives a single `$` a meaning
    - `PUID`: Your user ID from Step 2
    - `PGID`: Your group ID from Step 2
    - **Volume paths**: If your docker folder is not at `/volume1/docker/`, update all three volume paths
@@ -229,16 +232,15 @@ networks:
 git clone https://github.com/devwareh/SynoReverseProxy.git
 cd SynoReverseProxy
 
-# Set environment variables
-export SYNOLOGY_NAS_URL=http://YOUR_NAS_IP:5000
-export SYNOLOGY_USERNAME=your_username
-export SYNOLOGY_PASSWORD=your_password
+# Fill in the address and login of your NAS
+cp config/.env.example .env
+nano .env
 
 # Start the application
-docker-compose up -d
+docker compose up -d
 
 # View logs
-docker-compose logs -f
+docker compose logs -f
 ```
 
 ## First-Time Setup
@@ -268,8 +270,8 @@ After setup, you can log in with your admin credentials.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `SYNOLOGY_OTP_CODE` | - | OTP code for first login (prefer `/auth/first-login` endpoint instead) |
-| `SYNOLOGY_DEVICE_NAME` | Hostname | Trusted device identifier saved after first login |
+| `SYNOLOGY_OTP_CODE` | - | OTP code for first login (the web UI asks for it, so this is rarely needed) |
+| `SYNOLOGY_DEVICE_NAME` | `SynoReverseProxy` | Name under which DSM lists this app as a trusted device |
 | `SYNOLOGY_SESSION_EXPIRY_SECS` | `518400` | NAS session lifetime in seconds (6 days) |
 | `SYNOLOGY_SSL_VERIFY` | `false` | Verify NAS SSL certificate — set `true` if using a trusted/Let's Encrypt cert |
 
@@ -278,8 +280,8 @@ After setup, you can log in with your admin credentials.
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `APP_USERNAME` | - | Pre-set web UI username (skips first-run wizard) |
-| `APP_PASSWORD` | - | Pre-set web UI password (skips first-run wizard) |
-| `APP_SESSION_SECRET_KEY` | auto-generated | Fernet key for encrypting web sessions |
+| `APP_PASSWORD` | - | Pre-set web UI password (skips first-run wizard). Changing it here also changes the login |
+| `APP_DISABLE_AUTH` | `false` | No web login at all. Only use this when something else keeps strangers out |
 | `APP_SESSION_EXPIRY_SECS` | `3600` | Web session lifetime in seconds (1 hour) |
 | `APP_REMEMBER_ME_EXPIRY_SECS` | `2592000` | "Remember me" session lifetime in seconds (30 days) |
 
@@ -287,16 +289,20 @@ After setup, you can log in with your admin credentials.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `APP_USE_HTTPS` | `false` | Set `true` to enable Secure flag on session cookies (requires HTTPS) |
+| `APP_USE_HTTPS` | `false` | Set `true` when you open the web UI with `https://`. Logging in with `http://` doesn't work then |
 | `APP_RATE_LIMIT_ENABLED` | `true` | Enable login rate limiting |
 | `APP_RATE_LIMIT_MAX_ATTEMPTS` | `5` | Max failed login attempts before lockout |
 | `APP_RATE_LIMIT_WINDOW` | `300` | Rate-limit window in seconds (5 minutes) |
+| `CORS_ORIGINS` | - | Other websites that may use the API with your login (comma-separated URLs) |
+| `ENVIRONMENT` | `production` | `development` lets development servers on private addresses use the API |
+| `FORWARDED_ALLOW_IPS` | Docker's addresses | Who may tell the backend the visitor's address. Never use `*` |
+| `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
 
 **Ports & Docker**
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `BACKEND_PORT` | `18888` | Backend API port |
+| `BACKEND_PORT` | `18888` | Port of the backend inside the Docker network |
 | `FRONTEND_PORT` | `8889` | Frontend web UI port |
 | `PUID` | - | Host user ID for file ownership inside the container |
 | `PGID` | - | Host group ID for file ownership inside the container |
@@ -304,12 +310,10 @@ After setup, you can log in with your admin credentials.
 
 ### Port Configuration
 
-To change the default ports, set environment variables before deploying:
+To change the port of the web UI, set it in `.env` before deploying:
 
-```yaml
-environment:
-  - BACKEND_PORT=8000
-  - FRONTEND_PORT=3000
+```bash
+FRONTEND_PORT=3000
 ```
 
 Or in Portainer, add these to the environment variables section.
@@ -374,58 +378,58 @@ The app authenticates with your NAS using:
 If you have 2FA enabled on your NAS:
 
 1. Access the web UI and log in with your admin credentials
-2. If prompted, use the API docs at `http://your-nas-ip:18888/docs`
-3. Find `/auth/first-login` endpoint
-4. Click "Try it out" and enter your OTP code
-5. Execute the request
+2. The app asks for the OTP code of your NAS account. Enter it and confirm
 
 After this, the device token is saved and OTP won't be required again.
 
 ## API Documentation
 
-Interactive API documentation is available at:
-- Swagger UI: `http://your-nas-ip:18888/docs`
-- ReDoc: `http://your-nas-ip:18888/redoc`
+Interactive API documentation is available at the address of the web UI:
+- Swagger UI: `http://your-nas-ip:8889/docs`
+- ReDoc: `http://your-nas-ip:8889/redoc`
+
+The API has the same address, for example `http://your-nas-ip:8889/rules`. Every path except the login needs the session cookie that `POST /auth/login` sets.
 
 ## Backup & Restore
 
 You can back up your reverse proxy rules to a JSON file and restore them later.
 
 ### Export (Backup)
-1. Navigate to the **Import/Export** page
-2. Click **Export Rules**
-3. A JSON file containing all your rules will be downloaded
+1. Click **Export** at the top of the page
+2. A JSON file containing all your rules will be downloaded
+
+The file refers to access control profiles by their ID, but doesn't contain the profiles.
 
 ### Import (Restore)
-1. Navigate to the **Import/Export** page
-2. Paste your JSON content or upload the file
-3. Click **Import Rules**
+1. Click **Import** at the top of the page
+2. Choose the JSON file
 
-**Note:** The import process is **additive**. It will create new rules but will **skip** any rules that conflict with existing ones (same hostname and port). It acts as a "merge" operation and will not delete or overwrite your existing rules.
+**Note:** The import process is **additive**. It will create new rules but will **skip** any rules that conflict with existing ones (same hostname and port). It acts as a "merge" operation and will not delete or overwrite your existing rules. A rule whose access control profile doesn't exist on this NAS is refused, so that a restricted rule never becomes open to everyone.
 
 ## Troubleshooting
 
 ### Cannot access web UI
 
-- Check that containers are running: `docker-compose ps`
+- Check that containers are running: `docker compose ps`
 - Verify ports are not in use: `netstat -tuln | grep 8889`
-- Check logs: `docker-compose logs frontend`
+- Check logs: `docker compose logs frontend`
 
 ### Authentication errors
 
 - Verify `SYNOLOGY_NAS_URL` is correct and accessible
 - Check DSM credentials are valid
-- For 2FA users, complete first login via `/auth/first-login` endpoint
+- The web UI says what the NAS answered. For more, run `docker compose logs backend`
+- "Blocked this app's IP address": remove the address in DSM under Control Panel > Security > Protection, then correct the username and password
 
 ### "Setup required" page won't go away
 
-- Ensure `APP_USERNAME` and `APP_PASSWORD` are set if you want to skip setup
+- Ensure `APP_PASSWORD` is set if you want to skip setup. `APP_USERNAME` is `admin` unless you set it
 - Or complete the setup form to create your admin account
-- Check backend logs: `docker-compose logs backend`
+- Check backend logs: `docker compose logs backend`
 
 ### Password recovery
 
-If you forget your web UI password:
+If you forget your web UI password, and `APP_PASSWORD` isn't set (then that is your password):
 
 **For Docker deployments:**
 
@@ -434,11 +438,11 @@ If you forget your web UI password:
 rm config/.web_auth.json
 
 # Then restart the backend container
-docker-compose restart backend
+docker compose restart backend
 
 # Option 2: Delete from inside the container
-docker-compose exec backend rm /app/config/.web_auth.json
-docker-compose restart backend
+docker compose exec backend rm /app/config/.web_auth.json
+docker compose restart backend
 ```
 
 **For local development:**
@@ -480,7 +484,7 @@ If the setup wizard doesn't appear after resetting:
 2. **Check backend logs**
    ```bash
    # For Docker
-   docker-compose logs backend | tail -50
+   docker compose logs backend | tail -50
    
    # For local development
    tail -50 logs/backend.log
@@ -501,7 +505,7 @@ If the setup wizard doesn't appear after resetting:
 5. **Restart the backend completely**
    ```bash
    # For Docker
-   docker-compose restart backend
+   docker compose restart backend
    
    # For local development
    # Stop the server (Ctrl+C) and run ./scripts/start.sh again
@@ -510,12 +514,14 @@ If the setup wizard doesn't appear after resetting:
 
 ## Updating
 
+> **From 1.6.2 or older:** port 18888 isn't published any more, and a few other things changed. See [Upgrading](docs/UPGRADING.md).
+
 ```bash
 # Pull latest images
-docker-compose pull
+docker compose pull
 
 # Recreate containers
-docker-compose up -d
+docker compose up -d
 
 # Remove old images
 docker image prune -f
@@ -530,7 +536,7 @@ For local development without Docker:
 ```bash
 cd backend
 pip install -r requirements.txt
-uvicorn app.main:app --reload --port 8000
+ENVIRONMENT=development uvicorn app.main:app --reload --port 18888
 ```
 
 ### Frontend
@@ -541,12 +547,14 @@ npm install
 npm start
 ```
 
+The web UI opens on port 3000 and expects the backend on port 18888.
+
 See [CONTRIBUTING.md](CONTRIBUTING.md) for detailed development guidelines.
 
 ## Security
 
 - Web UI credentials are hashed with bcrypt
-- Synology sessions are encrypted and stored locally
+- Synology sessions are encrypted and stored locally, readable only by the app's user
 - HTTPS support via reverse proxy (nginx recommended)
 - Rate limiting on login attempts
 - CSRF protection with SynoToken

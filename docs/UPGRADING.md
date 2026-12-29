@@ -1,0 +1,30 @@
+# Upgrading
+
+## From 1.6.2 or older
+
+Your rules, your web login and your NAS connection stay as they are. Things to know:
+
+1. **The backend port (18888) isn't published any more.** The web UI and the API now share one address: `http://your-nas-ip:8889`. A script that uses `:18888` only needs the other port. This changes when you take over the new `docker-compose.yml`; with your own Compose file, remove the `ports` of the backend and add `FORWARDED_ALLOW_IPS` as shown in the [README](../README.md).
+   To keep the port open, add a file `docker-compose.override.yml`:
+
+   ```yaml
+   services:
+     backend:
+       ports: ["127.0.0.1:18888:18888"]
+   ```
+
+2. **`ENVIRONMENT` now defaults to `production`.** Web pages at other addresses can't use the API with your login any more. This only matters if you have such a page. List its address in `CORS_ORIGINS`.
+
+3. **`/auth/first-login` needs a web login first.** The web UI already works that way. A script has to call `POST /auth/login` before.
+
+4. **The NAS may ask for a 2FA code once more.** Older versions registered the container's random name as the trusted device. The new version uses the fixed name `SynoReverseProxy`, so this doesn't happen again with later updates.
+
+5. **`APP_PASSWORD` takes effect whenever you change it.** Before, it only counted at the very first start. If you changed the password in the web UI, that password stays valid until you change `APP_PASSWORD`.
+
+6. **No more `admin`/`admin`.** The old Compose file set this login when you chose none. If you still use it, the app keeps working and asks you to change the password. New installations show the setup page.
+
+7. **Blank `APP_USERNAME` or `APP_PASSWORD` never turns the login off.** If you want no login, set `APP_DISABLE_AUTH=true`.
+
+8. **A damaged `config/.web_auth.json` locks the app** instead of offering the setup page to whoever opens it first. Delete the file to set up a new login.
+
+9. **`APP_SESSION_SECRET_KEY` is gone.** It never had an effect.
