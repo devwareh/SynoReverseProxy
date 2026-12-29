@@ -848,6 +848,38 @@ describe("the line of changes", () => {
     expect(rulesAPI.getById).toHaveBeenCalledTimes(1);
   });
 
+  test("a rule that was just saved opens with the new values, even while the next save runs", async () => {
+    setUp();
+    await screen.findByRole("row", { name: "Photos" });
+    const saved = { ...RULES[1], backend: { ...RULES[1].backend, port: 9999 } };
+    await nas.put({ kind: "update", ids: ["r-nas"], rule: { description: "Photos", backend_port: 9999 } });
+    await nas.start("Photos");
+    // DSM is busy with the next save, so the list isn't loaded again yet
+    rulesAPI.getAll.mockReturnValue(new Promise(() => {}));
+    rulesAPI.getById.mockResolvedValue({ data: { data: { entry: saved } } });
+    await nas.put({ kind: "update", ids: ["r-http"], rule: { description: "Plain site" } });
+    await nas.finish("Photos");
+    await nas.start("Plain site");
+    press(photosRow(), "Edit rule");
+    expect(await screen.findByDisplayValue("9999")).toBeInTheDocument();
+  });
+
+  test("any other rule opens at once, because the NAS is busy", async () => {
+    setUp();
+    const notes = { ...RULES[1], UUID: "r-notes", description: "Notes" };
+    rulesAPI.getAll.mockResolvedValue({ data: { data: { entries: [...RULES, notes] } } });
+    await screen.findByRole("row", { name: "Notes" });
+    await nas.put({ kind: "update", ids: ["r-nas"], rule: { description: "Photos" } });
+    await nas.start("Photos");
+    await nas.put({ kind: "update", ids: ["r-http"], rule: { description: "Plain site" } });
+    rulesAPI.getAll.mockReturnValue(new Promise(() => {}));
+    await nas.finish("Photos");
+    await nas.start("Plain site");
+    press(screen.getByRole("row", { name: "Notes" }), "Edit rule");
+    expect(await screen.findByRole("heading", { name: "Edit Notes" })).toBeInTheDocument();
+    expect(rulesAPI.getById).not.toHaveBeenCalled();
+  });
+
   test("a failed save says so on the rule, and is only saved after another try worked", async () => {
     setUp();
     await screen.findByRole("row", { name: "Photos" });

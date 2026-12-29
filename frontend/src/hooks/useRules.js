@@ -24,6 +24,8 @@ function useRules({ enabled = true } = {}) {
   // Whether the list itself couldn't be loaded, as opposed to a failed change
   const [loadFailed, setLoadFailed] = useState(false);
   const [requiresFirstLogin, setRequiresFirstLogin] = useState(false);
+  // The rules that were saved since the list was loaded
+  const [outdatedIds, setOutdatedIds] = useState([]);
   // Several refreshes can run at once and finish in any order. Only the newest
   // one may change the list, or a deleted rule could come back on screen.
   const latestFetchRef = useRef(0);
@@ -40,6 +42,7 @@ function useRules({ enabled = true } = {}) {
       const res = await rulesAPI.getAll();
       if (isLatest()) {
         setRules(res.data.data?.entries || []);
+        setOutdatedIds([]);
         setLoadFailed(false);
         setRequiresFirstLogin(false);
       }
@@ -58,7 +61,9 @@ function useRules({ enabled = true } = {}) {
 
   const enabledRef = useRef(enabled);
   useEffect(() => { enabledRef.current = enabled; });
-  const loadSaved = useCallback(async () => {
+  const loadSaved = useCallback(async (latestChanges) => {
+    const finished = latestChanges.filter((change) => !isUnfinished(change.status)).flatMap((change) => change.ids);
+    setOutdatedIds((prev) => [...prev, ...finished]);
     for (const pause of LOOK_AGAIN_MS) {
       const own = latestFetchRef.current;
       if (pause) await new Promise((resolve) => { setTimeout(resolve, pause); });
@@ -186,6 +191,7 @@ function useRules({ enabled = true } = {}) {
     importRules,
     line,
     isSaving,
+    outdatedIds,
     operationStateByRuleId,
   };
 }

@@ -22,7 +22,7 @@ const EMPTY = { changes: [], hold: null, estimate: null, revision: null };
  *
  * @param {Object} options
  * @param {boolean} options.enabled - Whether the user is logged in.
- * @param {Function} options.onSaved - Called when something on the NAS changed.
+ * @param {Function} options.onSaved - Called with the changes when something on the NAS changed.
  */
 export default function useChanges({ enabled, onSaved }) {
   const [line, setLine] = useState(EMPTY);
@@ -48,7 +48,7 @@ export default function useChanges({ enabled, onSaved }) {
       if (old.length > 0) setGone((prev) => new Set([...prev, ...old]));
     }
     setLine(next);
-    if (before !== null && before !== next.revision) onSavedRef.current?.();
+    if (before !== null && before !== next.revision) onSavedRef.current(next.changes);
   }, []);
 
   /** Send something to the line and show the line that comes back. */

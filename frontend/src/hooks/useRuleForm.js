@@ -16,7 +16,7 @@ const OWN_ADDRESS_FIELDS = [
  * @param {Function} showNotification
  */
 export default function useRuleForm(ruleStore, ask, showNotification) {
-  const { rules, isSaving, operationStateByRuleId, getRuleById, validateRule, createRule, updateRule } = ruleStore;
+  const { rules, isSaving, outdatedIds, operationStateByRuleId, getRuleById, validateRule, createRule, updateRule } = ruleStore;
 
   const [isOpen, setIsOpen] = useState(false);
   const [fields, setFields] = useState(DEFAULT_RULE_FIELDS);
@@ -108,7 +108,7 @@ export default function useRuleForm(ruleStore, ask, showNotification) {
   const openNew = useCallback(() => leave(() => load(DEFAULT_RULE_FIELDS)), [leave, load]);
 
   const listRef = useRef();
-  useLayoutEffect(() => { listRef.current = { rules, isSaving, operationStateByRuleId }; });
+  useLayoutEffect(() => { listRef.current = { rules, isSaving, outdatedIds, operationStateByRuleId }; });
 
   // Two quick clicks on different rules: the last one counts
   const openRule = useCallback(async (ruleId, open) => {
@@ -123,7 +123,7 @@ export default function useRuleForm(ruleStore, ask, showNotification) {
     }
     // In the middle of a save the NAS may take its time to answer
     const known = list.rules.find((rule) => getRuleId(rule) === ruleId);
-    if (list.isSaving && known) {
+    if (list.isSaving && !list.outdatedIds.includes(ruleId) && known) {
       open(ruleToFields(known));
       return;
     }
