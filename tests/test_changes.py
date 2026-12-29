@@ -285,6 +285,22 @@ def test_a_new_edit_replaces_the_one_that_failed(connected, nas):
     assert _statuses(connected) == ["done"]
 
 
+def test_a_failed_edit_doesnt_stay_beside_a_newer_one(connected, nas, gate):
+    """"Try again" on the old one would undo the new one."""
+    rule_id = nas.add_rule()
+    _add(connected, "update", rule_id, rule=_rule("a.example.com", backend_port=1))
+    gate.wait_for(1)
+    _add(connected, "update", rule_id, rule=_rule("a.example.com", backend_port=2))
+    nas.fail[(RULES, "update")] = 105
+    gate.let_through()
+    _until(lambda: "saving" in _statuses(connected)[-1:])
+    nas.fail.clear()
+    gate.let_through()
+    _all_finished(connected)
+    assert _statuses(connected) == ["done"]
+    assert nas.rules[rule_id]["backend"]["port"] == 2
+
+
 def test_a_change_the_nas_ignored_isnt_called_saved(connected, nas):
     rule_id = nas.add_rule()
     nas.ignore_updates = True

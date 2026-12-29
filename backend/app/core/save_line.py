@@ -44,6 +44,12 @@ _TOPIC = {
 }
 
 
+def _is_about_the_same(change: "Change", other: "Change") -> bool:
+    """Whether the newer one of these makes the older one pointless."""
+    topic = _TOPIC.get(change.kind)
+    return topic is not None and topic == _TOPIC.get(other.kind) and set(change.ids) == set(other.ids)
+
+
 class LineError(Exception):
     """The line can't take this change. ``str()`` is written for the user."""
 
@@ -212,7 +218,7 @@ class SaveLine:
                     return old
                 if old.ids and set(old.ids) <= ids:
                     self._changes.remove(old)
-            elif _TOPIC.get(old.kind) == topic and set(old.ids) == ids:
+            elif _is_about_the_same(old, new):
                 if old.status == FAILED:
                     self._changes.remove(old)  # Trying it again would undo the new one
                 else:
@@ -349,6 +355,8 @@ class SaveLine:
             change.error = problem.message if problem else None
             change.result, change.exception = result, exception
             change.finished_at = now
+            if problem and any(c.status == WAITING and _is_about_the_same(c, change) for c in self._changes):
+                self._changes.remove(change)  # Trying it again would undo the newer one
         # Also after a failure: the NAS may have done part of it
         self._revision += 1
 
