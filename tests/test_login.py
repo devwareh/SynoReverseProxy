@@ -1,58 +1,159 @@
-#!/usr/bin/env python3
-"""
-Quick login test script to debug authentication issues.
-Note: This script does not print actual passwords for security.
-"""
-import sys
-import os
-# Add backend to path (tests/ is at root level, so go up one level then into backend)
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'backend'))
+"""Logging in to the web UI."""
+import threading
+import time
 
-from app.core.web_auth import verify_web_credentials, load_web_auth, hash_password, verify_password
+import pytest
 
-def test_login():
-    print("Testing web authentication...")
-    
-    # Load auth data
-    auth_data = load_web_auth()
-    print(f"\nAuth file exists: {auth_data is not None}")
-    
-    if auth_data:
-        print(f"Stored username: {auth_data.get('username')}")
-        print(f"Has password hash: {bool(auth_data.get('password_hash'))}")
-        if auth_data.get('password_hash'):
-            print(f"Password hash length: {len(auth_data.get('password_hash'))}")
-    
-    # Test with default admin/admin
-    print("\n--- Testing with default credentials (admin/admin) ---")
-    result = verify_web_credentials("admin", "admin")
-    print(f"Result: {'✓ Valid' if result else '✗ Invalid'}")
-    
-    # Test with custom password if provided (but don't print it)
-    if len(sys.argv) > 1:
-        test_password = sys.argv[1]
-        print(f"\n--- Testing with custom password (length: {len(test_password)}) ---")
-        result = verify_web_credentials("admin", test_password)
-        print(f"Result: {'✓ Valid' if result else '✗ Invalid'}")
-    
-    # Test password verification directly (without printing passwords)
-    if auth_data and auth_data.get('password_hash'):
-        print("\n--- Direct password verification test ---")
-        stored_hash = auth_data.get('password_hash')
-        test_passwords = ["admin"]
-        if len(sys.argv) > 1:
-            test_passwords.append(sys.argv[1])
-        
-        for i, pwd in enumerate(test_passwords):
-            result = verify_password(pwd, stored_hash)
-            password_label = "default (admin)" if i == 0 else f"custom (length: {len(pwd)})"
-            print(f"Password '{password_label}': {'✓ Valid' if result else '✗ Invalid'}")
-
-if __name__ == "__main__":
-    test_login()
+from app.core import config, web_auth
+from tests.conftest import WEB_PASSWORD, WEB_USER
 
 
+def _login(client, username=WEB_USER, password=WEB_PASSWORD, **extra):
+    return client.post("/auth/login", json={"username": username, "password": password, **extra})
 
 
+@pytest.fixture
+def with_login():
+    web_auth.save_web_auth(WEB_USER, web_auth.hash_password(WEB_PASSWORD))
 
 
+@pytest.mark.usefixtures("with_login")
+class TestLogin:
+    def test_right_and_wrong_credentials(self, anonymous):
+        assert anonymous.get("/auth/me").status_code == 401
+        wrong_password = _login(anonymous, password="nope")
+        wrong_user = _login(anonymous, username="nobody")
+        assert wrong_password.status_code == wrong_user.status_code == 401
+        assert wrong_password.json() == wrong_user.json(), "The answer must not tell which one was wrong"
+
+        assert _login(anonymous).status_code == 200
+        assert anonymous.get("/auth/me").json()["username"] == WEB_USER
+
+    def test_logout_ends_the_session(self, anonymous):
+        _login(anonymous)
+        cookie = anonymous.cookies["web_session_id"]
+        anonymous.post("/auth/logout")
+        anonymous.cookies.set("web_session_id", cookie)
+        assert anonymous.get("/auth/me").status_code == 401
+
+    def test_session_length_comes_from_the_settings(self, anonymous, monkeypatch):
+        monkeypatch.setenv("APP_SESSION_EXPIRY_SECS", "120")
+        monkeypatch.setenv("APP_REMEMBER_ME_EXPIRY_SECS", "7200")
+        assert "Max-Age=120;" in _login(anonymous).headers["set-cookie"]
+        assert "Max-Age=7200;" in _login(anonymous, remember_me=True).headers["set-cookie"]
+        ends = sorted(s["expires_at"] - time.time() for s in web_auth._sessions.values())
+        assert ends == pytest.approx([120, 7200], abs=5)
+
+    def test_works_without_nas_settings(self, anonymous, monkeypatch):
+        """A missing NAS password must show up as a message in the UI, not as a failed login."""
+        monkeypatch.delenv("SYNOLOGY_PASSWORD")
+        monkeypatch.setattr(config, "_settings", None)
+        assert _login(anonymous).status_code == 200
+        answer = anonymous.get("/rules")
+        assert answer.status_code == 502
+        assert "SYNOLOGY_PASSWORD" in answer.json()["detail"]["message"]
+
+
+@pytest.mark.usefixtures("with_login")
+class TestRateLimit:
+    def test_locks_after_five_wrong_passwords(self, anonymous):
+        codes = [_login(anonymous, password="nope").status_code for _ in range(6)]
+        assert codes == [401] * 5 + [429]
+        assert _login(anonymous).status_code == 429
+
+    def test_a_success_clears_the_count(self, anonymous):
+        for _ in range(4):
+            _login(anonymous, password="nope")
+        assert _login(anonymous).status_code == 200
+        assert _login(anonymous, password="nope").status_code == 401
+
+    def test_a_burst_gets_no_extra_guesses(self, monkeypatch):
+        """All attempts arrive before the first password check is done."""
+        guesses = 20
+        everyone_ready = threading.Barrier(guesses)
+        allowed = []
+
+        def attempt():
+            everyone_ready.wait()
+            allowed.append(web_auth.check_rate_limit("1.2.3.4:pat"))
+
+        threads = [threading.Thread(target=attempt) for _ in range(guesses)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        assert allowed.count(True) == 5
+
+    def test_made_up_usernames_dont_fill_the_memory(self, monkeypatch):
+        now = time.time()
+        monkeypatch.setattr(web_auth.time, "time", lambda: now)
+        for n in range(1500):
+            web_auth.check_rate_limit(f"old:{n}")
+        monkeypatch.setattr(web_auth.time, "time", lambda: now + 1000)
+        web_auth.check_rate_limit("new")
+        assert len(web_auth._failed_attempts) == 1
+
+
+class TestPasswordRules:
+    @pytest.mark.parametrize("password, problem", [
+        ("short", "at least 8"),
+        ("x" * 73, "at most 72"),
+        ("\u00e9" * 40, "at most 72"),  # 80 bytes
+        ("null\x00byte", "can't be used"),
+        ("just fine!", None),
+        ("x" * 72, None),
+    ])
+    def test_new_passwords(self, password, problem):
+        found = web_auth.password_problem(password)
+        assert found is None if problem is None else problem in found
+
+    def test_a_long_password_saved_by_an_older_version_still_works(self):
+        """bcrypt 4 cut passwords at 72 bytes without saying so."""
+        old_hash = web_auth.bcrypt.hashpw(b"x" * 72, web_auth.bcrypt.gensalt()).decode()
+        assert web_auth.verify_password("x" * 100, old_hash)
+
+    def test_change_password(self, client):
+        def change(current, new):
+            return client.post("/auth/change-password", json={"current_password": current, "new_password": new})
+
+        assert change(WEB_PASSWORD, "x" * 100).status_code == 400
+        assert change(WEB_PASSWORD, WEB_PASSWORD).status_code == 400
+        assert change("wrong", "a new password").status_code == 400
+        assert change(WEB_PASSWORD, "a new password").status_code == 200
+        assert client.get("/auth/me").status_code == 401, "Every session ends with the old password"
+        assert _login(client, password="a new password").status_code == 200
+
+    def test_guessing_the_current_password_is_limited(self, client):
+        codes = [
+            client.post("/auth/change-password", json={"current_password": f"guess {n}", "new_password": "a new one"})
+            .status_code for n in range(6)
+        ]
+        assert codes == [400] * 5 + [429]
+
+
+class TestLoginSwitchedOff:
+    """APP_DISABLE_AUTH, for people who rely on an access control profile (issue 15)."""
+
+    @pytest.fixture(autouse=True)
+    def switched_off(self, monkeypatch):
+        monkeypatch.setenv("APP_DISABLE_AUTH", "true")
+        monkeypatch.setattr(config, "_settings", None)
+
+    def test_no_login_and_no_setup(self, anonymous, nas):
+        assert anonymous.get("/auth/setup/check").json()["setup_required"] is False
+        assert anonymous.get("/auth/me").json()["auth_disabled"] is True
+        assert anonymous.post("/auth/first-login", json={}).status_code == 200
+        assert anonymous.get("/rules").status_code == 200
+
+    def test_other_websites_cant_send_commands(self, anonymous, nas):
+        anonymous.post("/auth/first-login", json={})
+        assert anonymous.get("/rules", headers={"Origin": "https://evil.example"}).status_code == 403
+        assert anonymous.get("/rules", headers={"Origin": "http://testserver:8889"}).status_code == 200
+
+
+def test_a_blank_password_doesnt_switch_the_login_off(anonymous, monkeypatch):
+    monkeypatch.setenv("APP_USERNAME", "")
+    monkeypatch.setenv("APP_PASSWORD", "")
+    monkeypatch.setattr(config, "_settings", None)
+    assert anonymous.get("/auth/setup/check").json()["setup_required"] is True
+    assert anonymous.get("/rules").status_code == 401
