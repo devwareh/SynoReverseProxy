@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
 import PropTypes from "prop-types";
-import { FiX, FiLock, FiArrowLeft } from "react-icons/fi";
+import { FiX, FiArrowLeft } from "react-icons/fi";
 import { Button } from "../../common";
 import { aclAPI } from "../../../utils/api";
 import { toErrorString } from "../../../utils/errors";
@@ -72,15 +72,11 @@ function AclManager({ onClose }) {
       {/* Header */}
       <div className="acl-manager-header">
         {isEditing ? (
-          <button type="button" className="acl-back-btn" onClick={cancelEdit}>
-            <FiArrowLeft />
-            <span>All Profiles</span>
-          </button>
+          <Button variant="quiet" className="acl-back-btn" onClick={cancelEdit} icon={<FiArrowLeft />}>
+            All profiles
+          </Button>
         ) : (
-          <div className="acl-manager-title">
-            <FiLock className="acl-manager-icon" />
-            <h2>Access Control Profiles</h2>
-          </div>
+          <h2>Access control profiles</h2>
         )}
         <Button variant="icon" onClick={onClose} ariaLabel="Close">
           <FiX />
@@ -89,8 +85,8 @@ function AclManager({ onClose }) {
 
       {/* Error banner */}
       {error && (
-        <div className="acl-error" role="alert">
-          <FiX className="acl-error-icon" /> {error}
+        <div className="form-message" role="alert">
+          {error}
         </div>
       )}
 

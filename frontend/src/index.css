@@ -1,21 +1,145 @@
-body {
-  margin: 0;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
-    sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  /* Dark theme colors - Aesthetic Black - main styles are in App.css */
-  background: #0a0a0a;
-  min-height: 100vh;
-  color: #e4e6eb;
+/*
+ * Design tokens and page defaults.
+ * Colour carries meaning: amber = plain HTTP in public, red = failed or
+ * destructive, blue = focus, links and selection. Everything else is neutral.
+ */
+:root {
+  color-scheme: dark;
+
+  --bg: #1a1c1e;
+  --raised: #212427;
+  --hover: #25282b;
+  --field: #141618;
+  --line: #2f3337;
+  --field-line: #6b737b;
+  --edge: #474d53;
+
+  --text: #e7e9eb;
+  --muted: #a7aeb5;
+  --faint: #8f979e;
+
+  --accent: #8ab8f2;
+  --accent-tint: #1f2a37;
+  --warn: #e3b35c;
+  --ok: #7cc295;
+  --ok-tint: #1c2a22;
+  --danger: #f28b82;
+  --danger-tint: #2f1f1f;
+  --danger-fill: #b83a34;
+  --danger-fill-hover: #a3312c;
+  --primary-hover: #ffffff;
+  --overlay: rgba(8, 9, 10, 0.7);
+
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+
+  --radius: 6px;
+  --control: 32px;
 }
 
-code {
-  font-family: source-code-pro, Menlo, Monaco, Consolas, 'Courier New',
-    monospace;
-  color: #e4e6eb;
-  background: #1e1e1e;
-  padding: 2px 6px;
-  border-radius: 4px;
+/* The light look follows the setting of the phone or computer. */
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+
+    --bg: #ffffff;
+    --raised: #f7f8f8;
+    --hover: #eef0f1;
+    --field: #ffffff;
+    --line: #dfe2e5;
+    --field-line: #848c94;
+    --edge: #c3c8cd;
+
+    --text: #1a1c1e;
+    --muted: #535b63;
+    --faint: #656d75;
+
+    --accent: #1d5fb4;
+    --accent-tint: #e6effa;
+    --warn: #8a5a00;
+    --ok: #1f7040;
+    --ok-tint: #e5f3ea;
+    --danger: #b3261e;
+    --danger-tint: #fbe9e7;
+    --danger-fill: #b83a34;
+    --danger-fill-hover: #a3312c;
+    --primary-hover: #33383d;
+    --overlay: rgba(26, 28, 30, 0.45);
+  }
+}
+
+/* Fingers need bigger targets than a mouse pointer. */
+@media (pointer: coarse) {
+  :root {
+    --control: 44px;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.45 var(--sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+h1,
+h2,
+h3 {
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+a {
+  color: var(--accent);
+}
+
+fieldset {
+  min-width: 0;
+  border: 0;
+}
+
+ul {
+  list-style: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

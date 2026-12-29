@@ -1,6 +1,5 @@
 import React from "react";
 import PropTypes from "prop-types";
-import { FiAlertCircle } from "react-icons/fi";
 import Button from "../Button/Button";
 import "./ErrorBoundary.css";
 
@@ -38,9 +37,8 @@ class ErrorBoundary extends React.Component {
       return (
         <div className="error-boundary">
           <div className="error-boundary-content">
-            <FiAlertCircle className="error-boundary-icon" />
             <h2>Something went wrong</h2>
-            <p>An unexpected error occurred. Please try refreshing the page.</p>
+            <p>This page hit an error it could not recover from. Your rules on the NAS are not affected. Reload the page to continue.</p>
             {process.env.NODE_ENV === "development" && this.state.error && (
               <details className="error-boundary-details">
                 <summary>Error Details (Development Only)</summary>
@@ -51,11 +49,11 @@ class ErrorBoundary extends React.Component {
               </details>
             )}
             <div className="error-boundary-actions">
-              <Button variant="primary" onClick={this.handleReset}>
-                Try Again
+              <Button variant="primary" onClick={() => window.location.reload()}>
+                Reload page
               </Button>
-              <Button variant="secondary" onClick={() => window.location.reload()}>
-                Reload Page
+              <Button variant="secondary" onClick={this.handleReset}>
+                Try again
               </Button>
             </div>
           </div>

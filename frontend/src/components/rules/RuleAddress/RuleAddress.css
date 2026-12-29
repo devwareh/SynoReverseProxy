@@ -1,0 +1,35 @@
+.address {
+  display: inline-flex;
+  max-width: 100%;
+  min-width: 0;
+  font: 13px/1.45 var(--mono);
+  vertical-align: bottom;
+}
+
+.address-scheme,
+.address-port {
+  flex: none;
+  color: var(--faint);
+}
+
+.address-scheme-plain {
+  color: var(--warn);
+}
+
+.address-host {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.address-link {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.address-link:hover .address-host {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

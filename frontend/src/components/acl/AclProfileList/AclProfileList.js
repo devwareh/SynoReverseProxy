@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import PropTypes from "prop-types";
-import { FiPlus, FiTrash2, FiEdit2, FiLock } from "react-icons/fi";
+import { FiPlus, FiTrash2, FiEdit2 } from "react-icons/fi";
 import { Button } from "../../common";
 import ConfirmDialog from "../../modals/ConfirmDialog/ConfirmDialog";
 
@@ -31,10 +31,9 @@ function AclProfileList({ profiles, loading, onEdit, onDelete, onNew }) {
   if (profiles.length === 0) {
     return (
       <div className="acl-empty">
-        <FiLock className="acl-empty-icon" />
         <p className="acl-empty-title">No access control profiles</p>
-        <p className="acl-empty-hint">Create a profile to restrict rules to specific IPs or subnets.</p>
-        <Button variant="primary" onClick={onNew} icon={<FiPlus />}>
+        <p className="acl-empty-hint">A profile limits a rule to the IP addresses or subnets you choose.</p>
+        <Button variant="primary" onClick={onNew}>
           Create your first profile
         </Button>
       </div>
@@ -46,56 +45,50 @@ function AclProfileList({ profiles, loading, onEdit, onDelete, onNew }) {
       <ul className="acl-profile-list">
         {profiles.map((profile) => {
           const hasRules = (profile.rules?.length || 0) > 0;
-          const hasAllow = profile.rules?.some((r) => r.access);
-          const hasDeny = profile.rules?.some((r) => !r.access);
           return (
-            <li
-              key={profile.UUID}
-              className={`acl-profile-card${hasAllow && hasDeny ? " mixed" : hasAllow ? " allow" : hasDeny ? " deny" : ""}`}
-            >
-              <div className="acl-card-top">
-                <span className="acl-card-name">{profile.name}</span>
-                <div className="acl-card-actions">
-                  <button
-                    type="button"
-                    className="acl-card-btn"
-                    onClick={() => onEdit(profile)}
-                    aria-label={`Edit ${profile.name}`}
-                    title="Edit"
-                  >
-                    <FiEdit2 />
-                  </button>
-                  <button
-                    type="button"
-                    className="acl-card-btn acl-card-btn-delete"
-                    onClick={() => handleDelete(profile.UUID, profile.name)}
-                    disabled={deletingId === profile.UUID}
-                    aria-label={`Delete ${profile.name}`}
-                    title="Delete"
-                  >
-                    <FiTrash2 />
-                  </button>
-                </div>
+            <li key={profile.UUID} className="acl-profile">
+              <div className="acl-profile-main">
+                <span className="acl-profile-name">{profile.name}</span>
+                {hasRules ? (
+                  <ol className="acl-profile-rules">
+                    {profile.rules.map((r, i) => (
+                      <li key={`${profile.UUID}-${r.access ? "allow" : "deny"}-${r.address || "all"}-${i}`}>
+                        <span className="acl-access">{r.access ? "Allow" : "Deny"}</span>
+                        <span className="acl-address">{r.address || "All"}</span>
+                      </li>
+                    ))}
+                  </ol>
+                ) : (
+                  <span className="form-help">No rules, so everyone is allowed</span>
+                )}
               </div>
-              {hasRules ? (
-                <div className="acl-card-rules">
-                  {profile.rules.map((r, i) => (
-                    <span key={`${profile.UUID}-${r.access ? "allow" : "deny"}-${r.address || "all"}-${i}`} className={`acl-rule-pill ${r.access ? "allow" : "deny"}`}>
-                      <span className="acl-pill-label">{r.access ? "Allow" : "Deny"}</span>
-                      <span className="acl-pill-addr">{r.address || "All"}</span>
-                    </span>
-                  ))}
-                </div>
-              ) : (
-                <span className="acl-card-no-rules">No rules — add some to restrict access</span>
-              )}
+              <div className="acl-profile-actions">
+                <Button
+                  variant="icon"
+                  onClick={() => onEdit(profile)}
+                  ariaLabel={`Edit ${profile.name}`}
+                  title="Edit"
+                >
+                  <FiEdit2 />
+                </Button>
+                <Button
+                  variant="icon"
+                  className="btn-delete"
+                  onClick={() => handleDelete(profile.UUID, profile.name)}
+                  disabled={deletingId === profile.UUID}
+                  ariaLabel={`Delete ${profile.name}`}
+                  title="Delete"
+                >
+                  <FiTrash2 />
+                </Button>
+              </div>
             </li>
           );
         })}
       </ul>
       <div className="acl-list-footer">
         <Button variant="secondary" onClick={onNew} icon={<FiPlus />}>
-          New Profile
+          New profile
         </Button>
       </div>
       {confirmDialog && (
@@ -103,10 +96,10 @@ function AclProfileList({ profiles, loading, onEdit, onDelete, onNew }) {
           isOpen={true}
           onClose={() => setConfirmDialog(null)}
           onConfirm={confirmDeleteAction}
-          title="Delete Profile"
-          message={`Delete "${confirmDialog.name}"? Rules assigned to this profile will no longer be access-controlled.`}
+          title="Delete profile"
+          message={`Rules that use "${confirmDialog.name}" will be open to everyone.`}
           variant="danger"
-          confirmText="Delete"
+          confirmText="Delete profile"
         />
       )}
     </>

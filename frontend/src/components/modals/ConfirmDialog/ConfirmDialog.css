@@ -1,6 +1,5 @@
-/* ConfirmDialog uses Modal styles, additional styles can be added here if needed */
-
-/* Messages list one item per line */
-.confirm-dialog-message {
+/* Messages list the affected rules on lines of their own. */
+.confirm-message {
   white-space: pre-line;
+  overflow-wrap: anywhere;
 }

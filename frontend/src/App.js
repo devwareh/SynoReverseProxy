@@ -1,6 +1,5 @@
-// Refactored App.js using modern component architecture
 import React, { useState, useEffect, useLayoutEffect, useMemo, useCallback, lazy, Suspense, useRef } from "react";
-import { FiPlus, FiX, FiSearch, FiGlobe, FiDownload, FiUpload, FiTrash2, FiArrowUp, FiArrowDown, FiLayers, FiCheckCircle, FiLogOut, FiLock, FiPower, FiRefreshCw } from "react-icons/fi";
+import { FiPlus, FiSearch, FiArrowUp, FiArrowDown } from "react-icons/fi";
 import useRules from "./hooks/useRules";
 import useNotifications from "./hooks/useNotifications";
 import { useAuth } from "./contexts/AuthContext";
@@ -10,7 +9,7 @@ import { fieldsToPayload, getRuleId, ruleToCopyFields, ruleToFields } from "./ut
 import { toErrorString } from "./utils/errors";
 import { isAnyModalOpen } from "./components/modals/Modal/Modal";
 import { Header, Container, Toolbar, Footer } from "./components/layout";
-import { Button, SkipLink, Select } from "./components/common";
+import { Button, Checkbox, SkipLink, Select } from "./components/common";
 import { RuleGrid } from "./components/rules";
 import { ToastContainer } from "./components/notifications";
 import { OperationsPanel } from "./components/operations";
@@ -29,6 +28,8 @@ const RuleForm = lazy(() => import("./components/forms/RuleForm/RuleForm"));
 const Modal = lazy(() => import("./components/modals/Modal/Modal"));
 const ConfirmDialog = lazy(() => import("./components/modals/ConfirmDialog/ConfirmDialog"));
 const AclManager = lazy(() => import("./components/acl/AclManager/AclManager"));
+
+const countRules = (count) => `${count} ${count === 1 ? "rule" : "rules"}`;
 
 function App() {
   // Authentication
@@ -288,15 +289,15 @@ function App() {
       setFormSession((n) => n + 1);
       setEditingRule({ id: ruleId });
       setShowForm(true);
-      window.scrollTo({ top: 0, behavior: "smooth" });
     }
   }, [getRuleById]);
 
   const handleDelete = useCallback((ruleId, description) => {
     setConfirmDialog({
       isOpen: true,
-      title: "Delete Rule",
-      message: `Are you sure you want to delete "${description}"?`,
+      title: "Delete rule",
+      message: `"${description}" will be removed from your NAS. This cannot be undone.`,
+      confirmText: "Delete rule",
       onConfirm: async () => {
         setConfirmDialog(null);
         const result = await deleteRule(ruleId, { background: true, targetLabel: description || "Unnamed Rule" });
@@ -319,7 +320,7 @@ function App() {
     const names = selected.map((rule) => rule.description || "Unnamed Rule");
     const hiddenCount = selected.filter((rule) => !visible.has(getRuleId(rule))).length;
     const lines = names.slice(0, 5);
-    if (names.length > 5) lines.push(`...and ${names.length - 5} more`);
+    if (names.length > 5) lines.push(`and ${names.length - 5} more`);
     if (hiddenCount > 0) lines.push("", `Your search is hiding ${hiddenCount} of them.`);
     return { ids: selected.map(getRuleId), names, list: lines.join("\n") };
   };
@@ -330,8 +331,9 @@ function App() {
 
     setConfirmDialog({
       isOpen: true,
-      title: "Delete Multiple Rules",
-      message: `Are you sure you want to delete ${selectedArray.length} rule(s)?\n\n${list}\n\nThis cannot be undone.`,
+      title: `Delete ${countRules(selectedArray.length)}`,
+      message: `${list}\n\nThis cannot be undone.`,
+      confirmText: `Delete ${countRules(selectedArray.length)}`,
       onConfirm: async () => {
         setConfirmDialog(null);
         const result = await bulkDeleteRules(selectedArray, {
@@ -357,12 +359,13 @@ function App() {
     }
   }, [setRulesEnabled, showNotification]);
 
-  const confirmTurnOff = useCallback((ids, targetLabel, message) => {
+  const confirmTurnOff = useCallback((ids, targetLabel, list) => {
+    const what = countRules(ids.length);
     setConfirmDialog({
       isOpen: true,
-      title: "Turn Off",
-      confirmText: "Turn Off",
-      message: `${message}\n\nVisitors are refused until you turn it back on. The rule and its settings stay on the NAS.`,
+      title: `Turn off ${what}`,
+      confirmText: `Turn off ${what}`,
+      message: `${list}\n\nVisitors are refused until you turn ${ids.length === 1 ? "it" : "them"} back on. All settings stay on the NAS.`,
       onConfirm: () => {
         setConfirmDialog(null);
         switchRules(ids, false, targetLabel);
@@ -374,7 +377,7 @@ function App() {
     if (turnOn) {
       switchRules([ruleId], true, description);
     } else {
-      confirmTurnOff([ruleId], description, `Turn off "${description}"?`);
+      confirmTurnOff([ruleId], description, description);
     }
   }, [confirmTurnOff, switchRules]);
 
@@ -385,7 +388,7 @@ function App() {
     if (turnOn) {
       switchRules(ids, true, targetLabel);
     } else {
-      confirmTurnOff(ids, targetLabel, `Turn off ${ids.length} rule(s)?\n\n${list}`);
+      confirmTurnOff(ids, targetLabel, list);
     }
   };
 
@@ -396,7 +399,6 @@ function App() {
       setFormSession((n) => n + 1);
       setEditingRule(null);
       setShowForm(true);
-      window.scrollTo({ top: 0, behavior: "smooth" });
       showNotification("Rule duplicated! Please review and save.", "success");
     }
   }, [getRuleById, showNotification]);
@@ -487,6 +489,19 @@ function App() {
     setSelectedRules(new Set());
   };
 
+  // Clicking the active column reverses it; another column starts ascending.
+  const handleSort = (column) => {
+    if (column === sortBy) {
+      setSortOrder(sortOrder === "asc" ? "desc" : "asc");
+    } else {
+      setSortBy(column);
+      setSortOrder("asc");
+    }
+  };
+
+  // Nothing to list, and not because the list is empty
+  const cannotShowRules = !loading && rules.length === 0 && (loadFailed || requiresFirstLogin);
+
   // Keyboard shortcuts
   useKeyboardShortcuts({
     'ctrl+k': (e) => {
@@ -520,8 +535,8 @@ function App() {
   // Show login if not authenticated
   if (authLoading) {
     return (
-      <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'var(--bg-primary)' }}>
-        <LoadingState message="Checking authentication..." />
+      <div className="app-boot">
+        <LoadingState message="Loading" />
       </div>
     );
   }
@@ -554,124 +569,71 @@ function App() {
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
+    <>
       <SkipLink targetId="main-content" />
       <Container>
         <Header
           title="Synology Reverse Proxy Manager"
-          subtitle={`Manage your reverse proxy rules${user ? ` • Logged in as ${user}` : ''}`}
+          user={user}
           rightActions={
-            !authDisabled && <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-              <Button
-                variant="secondary"
-                size="small"
-                onClick={() => setShowChangePassword(true)}
-                ariaLabel="Change password"
-                title="Change password"
-              >
-                <FiLock /> Change Password
-              </Button>
-              <Button
-                variant="secondary"
-                size="small"
-                onClick={logout}
-                ariaLabel="Logout"
-                title="Logout"
-              >
-                <FiLogOut /> Logout
-              </Button>
-            </div>
+            !authDisabled && (
+              <>
+                <Button variant="quiet" onClick={() => setShowChangePassword(true)}>
+                  Change password
+                </Button>
+                <Button variant="quiet" onClick={logout}>
+                  Log out
+                </Button>
+              </>
+            )
           }
         />
 
-        <main id="main-content" className="app-content" role="main" aria-live="polite" aria-atomic="false">
-          <ToastContainer notifications={notifications} onClose={removeNotification} />
-          <OperationsPanel
-            operations={operations}
-            operationSummary={operationSummary}
-            onRetryOperation={handleRetryOperation}
-            onDismissOperation={dismissOperation}
-            onClearCompletedOperations={clearCompletedOperations}
-            onAutoClearPauseChange={setAutoClearPaused}
-          />
-
-          {rulesError && !showFirstLogin && (
-            <Notification message={rulesError} type="error" />
-          )}
-          {/* Without this, closing the OTP window left no way back but a page reload */}
-          {requiresFirstLogin && !showFirstLogin && (
-            <Button variant="primary" onClick={() => probeAuthentication(true)} icon={<FiRefreshCw />}>
-              Connect to NAS
-            </Button>
-          )}
-
-          {/* First Login Modal */}
-          {showFirstLogin && (
-            <Suspense fallback={<LoadingState message="Loading..." />}>
-              <FirstLoginModal
-                isOpen={showFirstLogin}
-                isReauth={isReauth}
-                otpCode={otpCode}
-                onOtpChange={setOtpCode}
-                loading={firstLoginLoading}
-                onCancel={() => { setShowFirstLogin(false); setOtpCode(""); setIsReauth(false); }}
-                onSubmit={handleFirstLogin}
-              />
-            </Suspense>
-          )}
-
-          {/* Confirm Dialog */}
-          {confirmDialog && (
-            <Suspense fallback={null}>
-              <ConfirmDialog
-                isOpen={confirmDialog.isOpen}
-                onClose={() => setConfirmDialog(null)}
-                onConfirm={confirmDialog.onConfirm}
-                title={confirmDialog.title}
-                message={confirmDialog.message}
-                confirmText={confirmDialog.confirmText}
-                variant="danger"
-              />
-            </Suspense>
-          )}
-
-          {/* Change Password Modal */}
-          <Suspense fallback={null}>
-            <ChangePassword
-              isOpen={showChangePassword}
-              onClose={() => setShowChangePassword(false)}
-            />
-          </Suspense>
-
-          <Toolbar
-            left={
-              <>
-                {selectedRules.size > 0 ? (
+        <main id="main-content" className={`workspace ${showForm ? "workspace-editing" : ""}`.trim()}>
+          <div className="workspace-list">
+            <Toolbar
+              left={
+                <div className="search-box">
+                  <FiSearch className="search-icon" aria-hidden="true" />
+                  <input
+                    type="text"
+                    placeholder="Search name, host or port"
+                    value={searchTerm || ""}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    className="search-input"
+                    aria-label="Search rules"
+                    autoComplete="off"
+                    data-lpignore="true"
+                    data-form-type="other"
+                  />
+                </div>
+              }
+              right={
+                selectedRules.size > 0 ? (
                   <>
-                    <Button variant="secondary" onClick={clearSelection} ariaLabel="Clear selection">
-                      <FiX /> Clear Selection
-                    </Button>
                     <span className="selection-count">{selectedRules.size} selected</span>
-                    <Button variant="secondary" onClick={() => handleBulkSwitch(true)} disabled={loading} ariaLabel={`Turn on ${selectedRules.size} selected rule(s)`}>
-                      <FiPower /> Turn On
+                    <Button variant="secondary" onClick={clearSelection}>
+                      Clear selection
                     </Button>
-                    <Button variant="secondary" onClick={() => handleBulkSwitch(false)} disabled={loading} ariaLabel={`Turn off ${selectedRules.size} selected rule(s)`}>
-                      <FiPower /> Turn Off
+                    <Button variant="secondary" onClick={() => handleBulkSwitch(true)} disabled={loading}>
+                      Turn on
                     </Button>
-                    <Button variant="danger" onClick={handleBulkDelete} disabled={loading} ariaLabel={`Delete ${selectedRules.size} selected rule(s)`}>
-                      <FiTrash2 /> Delete Selected ({selectedRules.size})
+                    <Button variant="secondary" onClick={() => handleBulkSwitch(false)} disabled={loading}>
+                      Turn off
+                    </Button>
+                    <Button variant="danger" onClick={handleBulkDelete} disabled={loading}>
+                      Delete {countRules(selectedRules.size)}
                     </Button>
                   </>
                 ) : (
                   <>
-                    <Button variant="primary" onClick={showForm ? resetForm : openNewForm}>
-                      {showForm ? <><FiX /> Cancel</> : <><FiPlus /> Create New Rule</>}
-                    </Button>
-                    <Button variant="secondary" onClick={handleExport} disabled={loading || rules.length === 0} ariaLabel="Export all rules to JSON">
-                      <FiDownload /> Export
-                    </Button>
-                    <Button variant="secondary" onClick={() => importInputRef.current?.click()} disabled={loading} ariaLabel="Import rules from a JSON file">
-                      <FiUpload /> Import
+                    <Button
+                      variant="secondary"
+                      onClick={() => importInputRef.current?.click()}
+                      disabled={loading}
+                      ariaLabel="Import rules from a JSON file"
+                    >
+                      Import
                     </Button>
                     <input
                       ref={importInputRef}
@@ -681,148 +643,193 @@ function App() {
                       hidden
                       data-testid="import-file"
                     />
-                  </>
-                )}
-              </>
-            }
-            right={
-              <div className="search-box">
-                <FiSearch className="search-icon" aria-hidden="true" />
-                <input
-                  type="text"
-                  placeholder="Search rules..."
-                  value={searchTerm || ""}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="search-input"
-                  aria-label="Search rules"
-                  autoComplete="off"
-                  data-lpignore="true"
-                  data-form-type="other"
-                />
-              </div>
-            }
-          />
-
-          {/* Rule Form */}
-          {showForm && (
-            <Suspense fallback={<LoadingState message="Loading form..." />}>
-              <RuleForm
-                key={formSession}
-                fields={fields}
-                onChange={setFields}
-                onSubmit={handleSubmit}
-                onCancel={resetForm}
-                onOpenAclManager={openAclManager}
-                aclVersion={aclVersion}
-                editingRule={editingRule}
-                loading={loading || submitting}
-                error={rulesError}
-              />
-            </Suspense>
-          )}
-
-          {showAclManager && (
-            <Suspense fallback={<LoadingState message="Loading ACL manager..." />}>
-              <Modal isOpen={showAclManager} onClose={closeAclManager} title="">
-                <AclManager onClose={closeAclManager} />
-              </Modal>
-            </Suspense>
-          )}
-
-          <div className="rules-section">
-            <div className="rules-section-header">
-              <h2>
-                <FiGlobe className="section-icon" /> Reverse Proxy Rules ({filteredRules.length})
-              </h2>
-              {filteredRules.length > 0 && (
-                <div className="rules-header-controls">
-                  <div className="sort-controls-group">
-                    <span className="sort-label">Sort by:</span>
-                    <Select
-                      id="sort-by"
-                      value={sortBy}
-                      onChange={(e) => setSortBy(e.target.value)}
-                      options={[
-                        { value: "description", label: "Name" },
-                        { value: "frontend", label: "Frontend Domain" },
-                        { value: "backend", label: "Backend Domain" },
-                      ]}
-                      className="sort-select-inline"
-                    />
                     <Button
                       variant="secondary"
-                      onClick={() => setSortOrder(sortOrder === "asc" ? "desc" : "asc")}
-                      ariaLabel={`Sort ${sortOrder === "asc" ? "descending" : "ascending"}`}
-                      className="sort-order-btn"
+                      onClick={handleExport}
+                      disabled={loading || rules.length === 0}
+                      ariaLabel="Export all rules to JSON"
                     >
-                      {sortOrder === "asc" ? <FiArrowUp /> : <FiArrowDown />}
+                      Export
                     </Button>
-                  </div>
-                  <Button
-                    variant={allVisibleSelected ? "primary" : "secondary"}
-                    onClick={toggleSelectAll}
-                    disabled={loading}
-                    ariaLabel={allVisibleSelected ? "Deselect all rules" : "Select all rules"}
-                    title={allVisibleSelected ? "Deselect all" : "Select all"}
-                    className="select-all-btn"
-                  >
-                    {allVisibleSelected ? (
-                      <FiCheckCircle />
-                    ) : (
-                      <FiLayers />
-                    )}
-                  </Button>
+                    <Button onClick={openNewForm} disabled={showForm && !editingRule} title="Shortcut: n" icon={<FiPlus />}>
+                      New rule
+                    </Button>
+                  </>
+                )
+              }
+            />
+
+            <OperationsPanel
+              operations={operations}
+              operationSummary={operationSummary}
+              onRetryOperation={handleRetryOperation}
+              onDismissOperation={dismissOperation}
+              onClearCompletedOperations={clearCompletedOperations}
+              onAutoClearPauseChange={setAutoClearPaused}
+            />
+
+            {/* While the form is open, it shows the error itself. */}
+            {rulesError && !showFirstLogin && !showForm && !cannotShowRules && (
+              <Notification message={rulesError} type="error" />
+            )}
+
+            <section aria-labelledby="rules-heading">
+              {rules.length > 0 && (
+                <div className="rules-bar">
+                  <h2 id="rules-heading">
+                    {searchTerm.trim()
+                      ? `${filteredRules.length} of ${countRules(rules.length)}`
+                      : countRules(rules.length)}
+                  </h2>
+                  {filteredRules.length > 0 && (
+                    <div className="rules-sort">
+                      <Checkbox
+                        id="select-all-rules"
+                        checked={allVisibleSelected}
+                        indeterminate={selectedRules.size > 0 && !allVisibleSelected}
+                        onChange={toggleSelectAll}
+                        disabled={loading}
+                        label="Select all"
+                      />
+                      <Select
+                        id="sort-by"
+                        value={sortBy}
+                        onChange={(e) => setSortBy(e.target.value)}
+                        aria-label="Sort by"
+                        options={[
+                          { value: "description", label: "Name" },
+                          { value: "frontend", label: "Frontend" },
+                          { value: "backend", label: "Backend" },
+                        ]}
+                      />
+                      <Button
+                        variant="icon"
+                        onClick={() => setSortOrder(sortOrder === "asc" ? "desc" : "asc")}
+                        ariaLabel={`Sort ${sortOrder === "asc" ? "descending" : "ascending"}`}
+                      >
+                        {sortOrder === "asc" ? <FiArrowUp /> : <FiArrowDown />}
+                      </Button>
+                    </div>
+                  )}
                 </div>
               )}
-            </div>
-            {loading && !showForm ? (
-              <LoadingState message="Loading rules..." />
-            ) : rules.length === 0 && loadFailed ? (
-              <EmptyState
-                icon={<FiGlobe />}
-                title="Your rules couldn't be loaded"
-                message="They are still on the NAS. Fix the problem shown above, then try again."
-                action={
-                  !requiresFirstLogin && (
-                    <Button variant="primary" onClick={() => fetchRules()}>
-                      <FiRefreshCw /> Try Again
-                    </Button>
-                  )
-                }
-              />
-            ) : filteredRules.length === 0 ? (
-              <EmptyState
-                icon={<FiGlobe />}
-                title={searchTerm ? "No rules match your search" : "No rules configured yet"}
-                message={searchTerm ? "Try adjusting your search terms" : "Create your first reverse proxy rule to get started"}
-                action={
-                  !searchTerm && (
-                    <Button variant="primary" onClick={openNewForm}>
-                      <FiPlus /> Create New Rule
-                    </Button>
-                  )
-                }
-              />
-            ) : (
-              <RuleGrid
-                rules={filteredRules}
-                selectedRules={selectedRules}
-                onSelectRule={toggleRuleSelection}
-                onEditRule={handleEdit}
-                onDeleteRule={handleDelete}
-                onDuplicateRule={handleDuplicate}
-                onToggleRuleEnabled={handleToggleRule}
-                loading={loading}
-                skeletonCount={6}
-                operationStateByRuleId={operationStateByRuleId}
-                onRetryRuleOperation={handleRetryOperation}
-              />
-            )}
+
+              {cannotShowRules ? (
+                <EmptyState
+                  title={requiresFirstLogin ? "Not connected to your NAS" : "Your rules couldn't be loaded"}
+                  message={!showFirstLogin && rulesError ? rulesError : "They are still on the NAS."}
+                  action={
+                    requiresFirstLogin ? (
+                      <Button onClick={() => probeAuthentication(true)}>Connect to NAS</Button>
+                    ) : (
+                      <Button variant="secondary" onClick={() => fetchRules()}>
+                        Try again
+                      </Button>
+                    )
+                  }
+                />
+              ) : !loading && filteredRules.length === 0 ? (
+                <EmptyState
+                  title={searchTerm.trim() ? "No rules match your search" : "No rules yet"}
+                  message={
+                    searchTerm.trim()
+                      ? "Search looks at names, hosts and ports."
+                      : "A rule sends a public address, like app.example.com, to a service on your network."
+                  }
+                  action={
+                    searchTerm.trim() ? (
+                      <Button variant="secondary" onClick={() => setSearchTerm("")}>
+                        Clear search
+                      </Button>
+                    ) : null
+                  }
+                />
+              ) : (
+                <RuleGrid
+                  rules={filteredRules}
+                  selectedRules={selectedRules}
+                  onSelectRule={toggleRuleSelection}
+                  onToggleAll={toggleSelectAll}
+                  onToggleRuleEnabled={handleToggleRule}
+                  sortBy={sortBy}
+                  sortOrder={sortOrder}
+                  onSort={handleSort}
+                  onEditRule={handleEdit}
+                  onDeleteRule={handleDelete}
+                  onDuplicateRule={handleDuplicate}
+                  loading={loading}
+                  skeletonCount={6}
+                  operationStateByRuleId={operationStateByRuleId}
+                  onRetryRuleOperation={handleRetryOperation}
+                />
+              )}
+            </section>
           </div>
+
+          {showForm && (
+            <div className="workspace-form">
+              <Suspense fallback={<LoadingState message="Loading form" />}>
+                <RuleForm
+                  key={formSession}
+                  fields={fields}
+                  onChange={setFields}
+                  onSubmit={handleSubmit}
+                  onCancel={resetForm}
+                  onOpenAclManager={openAclManager}
+                  aclVersion={aclVersion}
+                  editingRule={editingRule}
+                  loading={loading || submitting}
+                  error={rulesError}
+                />
+              </Suspense>
+            </div>
+          )}
         </main>
         <Footer />
       </Container>
-    </div>
+
+      <ToastContainer notifications={notifications} onClose={removeNotification} />
+
+      {showFirstLogin && (
+        <Suspense fallback={null}>
+          <FirstLoginModal
+            isOpen={showFirstLogin}
+            isReauth={isReauth}
+            otpCode={otpCode}
+            onOtpChange={setOtpCode}
+            loading={firstLoginLoading}
+            onCancel={() => { setShowFirstLogin(false); setOtpCode(""); setIsReauth(false); }}
+            onSubmit={handleFirstLogin}
+          />
+        </Suspense>
+      )}
+
+      {confirmDialog && (
+        <Suspense fallback={null}>
+          <ConfirmDialog
+            isOpen={confirmDialog.isOpen}
+            onClose={() => setConfirmDialog(null)}
+            onConfirm={confirmDialog.onConfirm}
+            title={confirmDialog.title}
+            message={confirmDialog.message}
+            confirmText={confirmDialog.confirmText}
+            variant="danger"
+          />
+        </Suspense>
+      )}
+
+      <Suspense fallback={null}>
+        <ChangePassword isOpen={showChangePassword} onClose={() => setShowChangePassword(false)} />
+      </Suspense>
+
+      {showAclManager && (
+        <Suspense fallback={null}>
+          <Modal isOpen={showAclManager} onClose={closeAclManager} ariaLabel="Access control profiles">
+            <AclManager onClose={closeAclManager} />
+          </Modal>
+        </Suspense>
+      )}
+    </>
   );
 }
 

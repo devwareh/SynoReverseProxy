@@ -36,7 +36,7 @@ describe("RuleCard operation state", () => {
       />
     );
 
-    expect(screen.getByText("FAILED")).toBeInTheDocument();
+    expect(screen.getByText("Failed")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /retry operation for plex/i }));
     expect(onRetryRuleOperation).toHaveBeenCalledWith("op-1");
   });

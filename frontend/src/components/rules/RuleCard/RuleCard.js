@@ -1,13 +1,21 @@
 import React, { memo, useEffect, useState } from "react";
 import PropTypes from "prop-types";
-import { FiEdit2, FiTrash2, FiCopy, FiShield, FiLock, FiPower } from "react-icons/fi";
+import { FiEdit2, FiTrash2, FiCopy, FiArrowRight, FiPower } from "react-icons/fi";
 import Checkbox from "../../common/Checkbox/Checkbox";
 import Badge from "../../common/Badge/Badge";
 import Button from "../../common/Button/Button";
-import RulePath from "../RulePath/RulePath";
+import RuleAddress from "../RuleAddress/RuleAddress";
 import RuleMeta from "../RuleMeta/RuleMeta";
 import { getRuleId, getRuleUrl } from "../../../utils/ruleFields";
 import "./RuleCard.css";
+
+const STATUS_LABELS = {
+  queued: "Queued",
+  running: "Running",
+  verifying: "Verifying",
+  failed: "Failed",
+  succeeded: "Done",
+};
 
 const RuleCard = ({
   rule,
@@ -22,6 +30,8 @@ const RuleCard = ({
   onRetryRuleOperation,
 }) => {
   const ruleId = getRuleId(rule);
+  const name = rule.description || "Unnamed Rule";
+  const titleId = `rule-title-${ruleId}`;
   // The server marks a rule that was turned off with enabled: false
   const isOff = rule.enabled === false;
   const frontendProtocol = rule.frontend?.protocol === 1 ? "HTTPS" : "HTTP";
@@ -73,7 +83,7 @@ const RuleCard = ({
   };
 
   const handleDelete = () => {
-    onDelete(ruleId, rule.description || "Unnamed Rule");
+    onDelete(ruleId, name);
   };
 
   const handleDuplicate = () => {
@@ -81,7 +91,7 @@ const RuleCard = ({
   };
 
   const handleToggleEnabled = () => {
-    onToggleEnabled(ruleId, isOff, rule.description || "Unnamed Rule");
+    onToggleEnabled(ruleId, isOff, name);
   };
 
   const handleRetry = () => {
@@ -91,151 +101,144 @@ const RuleCard = ({
   };
 
   return (
-    <article
-      className={`rule-card ${isSelected ? "selected" : ""} ${rowBusy ? "rule-card-busy" : ""}`}
-      aria-labelledby={`rule-title-${ruleId}`}
+    <div
+      role="row"
+      aria-labelledby={titleId}
+      className={`rule ${isSelected ? "rule-selected" : ""} ${isOff ? "rule-off" : ""}`.trim()}
     >
-      <div className="rule-checkbox">
+      <div role="cell" className="rule-select">
         <Checkbox
           checked={isSelected}
           onChange={handleSelect}
           disabled={loading || rowBusy}
-          aria-label={`Select rule: ${rule.description || "Unnamed Rule"}`}
+          aria-label={`Select rule: ${name}`}
         />
       </div>
-      <div className="rule-header">
-        <div className="rule-title-section">
-          <h3 id={`rule-title-${ruleId}`}>{rule.description || "Unnamed Rule"}</h3>
-          <div className="rule-badges">
-            <Badge variant={frontendProtocol.toLowerCase()} size="small">
-              {frontendProtocol}
-            </Badge>
-            {rule.frontend?.https?.hsts && (
-              <Badge variant="hsts" size="small" icon={<FiShield />}>
-                HSTS
-              </Badge>
-            )}
-            {isOff && (
-              <Badge variant="error" size="small" icon={<FiPower />} title="Turned off. Visitors are refused.">
-                OFF
-              </Badge>
-            )}
-            {rule.frontend?.acl && !isOff && (
-              <Badge variant="warning" size="small" icon={<FiLock />} title="Access Control List active">
-                ACL
-              </Badge>
-            )}
-            {operationState?.status && (
-              <Badge variant={operationState.status === "failed" ? "error" : operationState.status === "succeeded" ? "success" : "warning"} size="small">
-                {String(operationState.status).toUpperCase()}
-              </Badge>
-            )}
-          </div>
-        </div>
-        <div className="rule-actions">
-          {onToggleEnabled && (
-            <Button
-              variant="icon"
-              onClick={handleToggleEnabled}
-              ariaLabel={isOff ? "Turn rule on" : "Turn rule off"}
-              title={isOff ? "Turn on" : "Turn off"}
-              disabled={loading || rowBusy}
-              className="btn-toggle"
-            >
-              <FiPower />
-            </Button>
-          )}
-          <Button
-            variant="icon"
-            onClick={handleDuplicate}
-            ariaLabel="Duplicate rule"
-            disabled={loading || rowBusy}
-            className="btn-duplicate"
-          >
-            <FiCopy />
-          </Button>
-          <Button
-            variant="icon"
-            onClick={handleEdit}
-            ariaLabel="Edit rule"
-            disabled={loading || rowBusy}
-            className="btn-edit"
-          >
-            <FiEdit2 />
-          </Button>
-          <Button
-            variant="icon"
-            onClick={handleDelete}
-            ariaLabel="Delete rule"
-            disabled={loading || rowBusy}
-            className="btn-delete"
-          >
-            <FiTrash2 />
-          </Button>
-        </div>
-      </div>
-      <div className="rule-body">
+
+      <div role="cell" className="rule-name">
+        <span id={titleId} className="rule-title">
+          {name}
+        </span>
+        {isOff && (
+          <span className="rule-off-label" title="Visitors are refused until you turn it back on">
+            Off
+          </span>
+        )}
         {operationState?.status && (
-          <div
-            className={`rule-progress rule-progress-${operationState.status}`}
-            role="progressbar"
-            aria-label={`Operation progress for ${rule.description || "rule"}`}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(progressPercent)}
-          >
-            <div className="rule-progress-fill" style={{ width: `${progressPercent}%` }} />
-          </div>
-        )}
-        {operationState?.message && (
-          <p className="rule-operation-message">{operationState.message}</p>
-        )}
-        {canRetry && (
-          <div className="rule-operation-actions">
-            <Button
-              variant="secondary"
+          <div className="rule-operation">
+            <Badge
+              variant={
+                operationState.status === "failed"
+                  ? "error"
+                  : operationState.status === "succeeded"
+                    ? "success"
+                    : "default"
+              }
               size="small"
-              onClick={handleRetry}
-              ariaLabel={`Retry operation for ${rule.description || "rule"}`}
             >
-              Retry
-            </Button>
+              {STATUS_LABELS[operationState.status] || operationState.status}
+            </Badge>
+            {operationState.message && (
+              <span className="rule-operation-message">{operationState.message}</span>
+            )}
+            {canRetry && (
+              <Button
+                variant="secondary"
+                size="small"
+                onClick={handleRetry}
+                ariaLabel={`Retry operation for ${name}`}
+              >
+                Retry
+              </Button>
+            )}
+            <div
+              className={`rule-progress rule-progress-${operationState.status}`}
+              role="progressbar"
+              aria-label={`Operation progress for ${name}`}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(progressPercent)}
+            >
+              <div className="rule-progress-fill" style={{ width: `${progressPercent}%` }} />
+            </div>
           </div>
         )}
-        <RulePath
-          frontend={{
-            protocol: frontendProtocol,
-            fqdn: frontendFqdn,
-            port: frontendPort,
-          }}
-          backend={{
-            protocol: backendProtocol,
-            fqdn: rule.backend?.fqdn,
-            port: backendPort,
-          }}
+      </div>
+
+      <div role="cell" className="rule-frontend">
+        <RuleAddress
+          protocol={frontendProtocol}
+          fqdn={frontendFqdn}
+          port={frontendPort}
+          href={frontendHref}
+          warnIfPlain
         />
+      </div>
+
+      <div role="cell" className="rule-backend">
+        <FiArrowRight className="rule-arrow" aria-hidden="true" />
+        <RuleAddress protocol={backendProtocol} fqdn={rule.backend?.fqdn} port={backendPort} />
+      </div>
+
+      <div role="cell" className="rule-details">
         <RuleMeta
+          hsts={Boolean(rule.frontend?.https?.hsts)}
+          acl={Boolean(rule.frontend?.acl) && !isOff}
+          customHeadersCount={rule.customize_headers?.length || 0}
           connectTimeout={rule.proxy_connect_timeout || 60}
           readTimeout={rule.proxy_read_timeout || 60}
           sendTimeout={rule.proxy_send_timeout || 60}
-          customHeadersCount={rule.customize_headers?.length || 0}
         />
-        {frontendHref && (
-          <div className="rule-footer">
-            <a
-              href={frontendHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="domain-pill"
-              title={`Open ${frontendHref} in a new tab`}
-              onClick={(event) => event.stopPropagation()}
-            >
-              {frontendHref.replace(/^https?:\/\//, "")}
-            </a>
-          </div>
-        )}
       </div>
-    </article>
+
+      {/* The buttons share their names across rows, so each is described by its rule. */}
+      <div role="cell" className="rule-actions">
+        {onToggleEnabled && (
+          <Button
+            variant="icon"
+            onClick={handleToggleEnabled}
+            ariaLabel={isOff ? "Turn rule on" : "Turn rule off"}
+            aria-describedby={titleId}
+            title={isOff ? "Turn on" : "Turn off"}
+            disabled={loading || rowBusy}
+          >
+            <FiPower />
+          </Button>
+        )}
+        <Button
+          variant="icon"
+          onClick={handleDuplicate}
+          ariaLabel="Duplicate rule"
+          aria-describedby={titleId}
+          title="Duplicate"
+          disabled={loading || rowBusy}
+        >
+          <FiCopy />
+        </Button>
+        <Button
+          variant="icon"
+          id={`edit-rule-${ruleId}`}
+          onClick={handleEdit}
+          ariaLabel="Edit rule"
+          aria-describedby={titleId}
+          title="Edit"
+          disabled={loading || rowBusy}
+        >
+          <FiEdit2 />
+        </Button>
+        <Button
+          variant="icon"
+          onClick={handleDelete}
+          ariaLabel="Delete rule"
+          aria-describedby={titleId}
+          title="Delete"
+          disabled={loading || rowBusy}
+          className="btn-delete"
+        >
+          <FiTrash2 />
+        </Button>
+      </div>
+    </div>
   );
 };
 

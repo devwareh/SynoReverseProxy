@@ -40,7 +40,7 @@ const ConfirmDialog = ({
       closeOnOverlayClick={!loading}
       closeOnEscape={!loading}
     >
-      <p className="confirm-dialog-message">{message}</p>
+      <p className="confirm-message">{message}</p>
     </Modal>
   );
 };

@@ -25,3 +25,31 @@ test("Escape closes nested windows one at a time, the front one first", () => {
   expect(screen.queryByText("outer text")).not.toBeInTheDocument();
   expect(isAnyModalOpen()).toBe(false);
 });
+
+test("Tab stays inside the window, and closing it returns to the button that opened it", () => {
+  const Page = () => {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <button onClick={() => setOpen(true)}>Open</button>
+        <Modal isOpen={open} onClose={() => setOpen(false)} title="Window" footer={<button>Last</button>}>
+          <p>text</p>
+        </Modal>
+      </>
+    );
+  };
+  render(<Page />);
+  const opener = screen.getByRole("button", { name: "Open" });
+  opener.focus();
+  fireEvent.click(opener);
+
+  const last = screen.getByRole("button", { name: "Last" });
+  last.focus();
+  fireEvent.keyDown(last, { key: "Tab" });
+  expect(screen.getByRole("button", { name: "Close modal" })).toHaveFocus();
+  fireEvent.keyDown(screen.getByRole("button", { name: "Close modal" }), { key: "Tab", shiftKey: true });
+  expect(last).toHaveFocus();
+
+  fireEvent.keyDown(last, { key: "Escape" });
+  expect(opener).toHaveFocus();
+});

@@ -1,25 +1,15 @@
 .app-container {
-  max-width: 85vw;
-  width: 100%;
-  margin: 0 auto;
-  padding: 20px;
   display: flex;
   flex-direction: column;
+  width: 100%;
+  max-width: 1360px;
   min-height: 100vh;
+  margin: 0 auto;
+  padding: 0 24px;
 }
 
-/* Large Desktop: 1600px+ */
-@media (min-width: 1600px) {
+@media (max-width: 699px) {
   .app-container {
-    max-width: 1600px;
+    padding: 0 16px;
   }
 }
-
-/* Mobile & Tablet: up to 1023px */
-@media (max-width: 1023px) {
-  .app-container {
-    padding: 0;
-    max-width: 100%;
-  }
-}
-

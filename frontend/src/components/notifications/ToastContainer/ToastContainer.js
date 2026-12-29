@@ -3,7 +3,7 @@ import PropTypes from "prop-types";
 import Toast from "../Toast/Toast";
 import "./ToastContainer.css";
 
-const ToastContainer = ({ notifications, onClose, position = "top-right" }) => {
+const ToastContainer = ({ notifications, onClose, position = "bottom-left" }) => {
   if (notifications.length === 0) return null;
 
   return (

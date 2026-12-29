@@ -1,6 +1,6 @@
 import React, { memo } from 'react';
 import PropTypes from 'prop-types';
-import { FiActivity, FiAlertTriangle, FiCheckCircle, FiClock, FiLoader, FiRotateCw, FiX } from 'react-icons/fi';
+import { FiAlertCircle, FiCheck, FiX } from 'react-icons/fi';
 import Button from '../../common/Button/Button';
 import Badge from '../../common/Badge/Badge';
 import './OperationsPanel.css';
@@ -13,10 +13,16 @@ const statusLabel = {
   succeeded: 'Done',
 };
 
+const kindLabel = {
+  create: 'Create',
+  update: 'Update',
+  delete: 'Delete',
+};
+
 const statusVariant = {
-  queued: 'warning',
+  queued: 'default',
   running: 'default',
-  verifying: 'http',
+  verifying: 'default',
   failed: 'error',
   succeeded: 'success',
 };
@@ -28,50 +34,49 @@ function OperationRow({ operation, onRetryOperation, onDismissOperation }) {
     operation.status === 'verifying';
 
   return (
-    <div className={`operation-row operation-${operation.status} ${operation.autoClearing ? 'operation-auto-clearing' : ''}`}>
+    <div className={`operation-row operation-${operation.status} ${operation.autoClearing ? 'operation-auto-clearing' : ''}`.trim()}>
+      <span className="operation-status-icon" aria-hidden="true">
+        {active ? (
+          <span className="spinner" />
+        ) : operation.status === 'succeeded' ? (
+          <FiCheck />
+        ) : (
+          <FiAlertCircle />
+        )}
+      </span>
       <div className="operation-main">
-        <div className="operation-title">
-          <span className="operation-kind">{operation.kind.toUpperCase()}</span>
-          <span className="operation-target">{operation.targetLabel}</span>
-        </div>
-        <div className="operation-meta">
-          <span
-            className={`operation-status-icon ${
-              active ? 'operation-status-active' : `operation-status-${operation.status}`
-            }`}
-            aria-hidden="true"
-          >
-            {active ? <FiLoader /> : operation.status === 'succeeded' ? <FiCheckCircle /> : <FiAlertTriangle />}
-          </span>
-          <Badge variant={statusVariant[operation.status] || 'default'} size="small">
-            {statusLabel[operation.status] || operation.status}
-          </Badge>
+        <span className="operation-target">
+          {kindLabel[operation.kind] || operation.kind} {operation.targetLabel}
+        </span>
+        <Badge variant={statusVariant[operation.status] || 'default'}>
+          {statusLabel[operation.status] || operation.status}
+        </Badge>
+        {operation.attempts > 1 && (
           <span className="operation-attempts">Attempt {operation.attempts}</span>
-          {operation.errorMessage && <span className="operation-error">{operation.errorMessage}</span>}
-        </div>
-      </div>
-      <div className="operation-actions">
-        {operation.status === 'failed' && operation.recoverable && (
-          <Button
-            variant="secondary"
-            size="small"
-            onClick={() => onRetryOperation(operation.id)}
-            ariaLabel={`Retry operation ${operation.id}`}
-          >
-            <FiRotateCw /> Retry
-          </Button>
         )}
-        {(operation.status === 'failed' || operation.status === 'succeeded') && (
-          <Button
-            variant="icon"
-            size="small"
-            onClick={() => onDismissOperation(operation.id)}
-            ariaLabel={`Dismiss operation ${operation.id}`}
-          >
-            <FiX />
-          </Button>
-        )}
+        {operation.errorMessage && <span className="operation-error">{operation.errorMessage}</span>}
       </div>
+      {operation.status === 'failed' && operation.recoverable && (
+        <Button
+          variant="secondary"
+          size="small"
+          onClick={() => onRetryOperation(operation.id)}
+          ariaLabel={`Retry operation ${operation.id}`}
+        >
+          Retry
+        </Button>
+      )}
+      {(operation.status === 'failed' || operation.status === 'succeeded') && (
+        <Button
+          variant="icon"
+          size="small"
+          onClick={() => onDismissOperation(operation.id)}
+          ariaLabel={`Dismiss operation ${operation.id}`}
+          title="Dismiss"
+        >
+          <FiX />
+        </Button>
+      )}
     </div>
   );
 }
@@ -102,6 +107,14 @@ const OperationsPanel = ({
     return null;
   }
 
+  const counts = [
+    ['Queued', operationSummary.queued],
+    ['Running', operationSummary.running],
+    ['Verifying', operationSummary.verifying],
+    ['Failed', operationSummary.failed],
+    ['Done', operationSummary.succeeded],
+  ].filter(([, count]) => count > 0);
+
   return (
     <section
       className="operations-panel"
@@ -117,15 +130,14 @@ const OperationsPanel = ({
       }}
     >
       <div className="operations-header">
-        <h3>
-          <FiActivity /> Operations
-        </h3>
-        <div className="operations-summary" aria-label="operations summary">
-          <span><FiClock /> Running: {operationSummary.running}</span>
-          <span><FiRotateCw /> Verifying: {operationSummary.verifying}</span>
-          <span><FiAlertTriangle /> Failed: {operationSummary.failed}</span>
-          <span><FiCheckCircle /> Done: {operationSummary.succeeded}</span>
-        </div>
+        <h3>Operations</h3>
+        <ul className="operations-summary" aria-label="operations summary">
+          {counts.map(([label, count]) => (
+            <li key={label}>
+              {label}: {count}
+            </li>
+          ))}
+        </ul>
         {operationSummary.succeeded > 0 && (
           <Button
             variant="secondary"
@@ -133,7 +145,7 @@ const OperationsPanel = ({
             onClick={onClearCompletedOperations}
             ariaLabel="Clear completed operations"
           >
-            Clear Completed
+            Clear completed
           </Button>
         )}
       </div>

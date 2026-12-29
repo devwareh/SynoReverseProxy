@@ -1,0 +1,27 @@
+/* Log in and first setup: one short column, no box around it. */
+.auth-page {
+  max-width: 376px;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 18vh 16px 48px;
+}
+
+.auth-page h1 {
+  font-size: 20px;
+}
+
+.auth-lead {
+  margin-top: 4px;
+  color: var(--muted);
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-top: 28px;
+}
+
+.auth-form .btn {
+  margin-top: 4px;
+}

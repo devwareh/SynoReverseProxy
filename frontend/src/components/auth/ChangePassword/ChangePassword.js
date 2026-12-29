@@ -84,78 +84,60 @@ const ChangePassword = ({ isOpen, onClose }) => {
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={handleClose} title="Change Password">
+    <Modal isOpen={isOpen} onClose={handleClose} title="Change password">
       <form onSubmit={handleSubmit} className="change-password-form">
         {error && (
-          <div className="change-password-error" role="alert">
+          <div className="form-message" role="alert">
             {error}
           </div>
         )}
 
         {success && (
-          <div className="change-password-success" role="alert">
+          <div className="form-message form-message-success" role="status">
             {success}
           </div>
         )}
 
-        <div className="form-group">
-          <label htmlFor="current-password">Current Password</label>
-          <Input
-            id="current-password"
-            type="password"
-            value={currentPassword}
-            onChange={(e) => setCurrentPassword(e.target.value)}
-            placeholder="Enter current password"
-            required
-            autoComplete="current-password"
-            disabled={loading}
-          />
-        </div>
+        <Input
+          label="Current password"
+          id="current-password"
+          type="password"
+          value={currentPassword}
+          onChange={(e) => setCurrentPassword(e.target.value)}
+          required
+          autoComplete="current-password"
+          disabled={loading}
+        />
 
-        <div className="form-group">
-          <label htmlFor="new-password">New Password</label>
-          <Input
-            id="new-password"
-            type="password"
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-            placeholder="Enter new password (min. 8 characters)"
-            required
-            autoComplete="new-password"
-            disabled={loading}
-          />
-        </div>
+        <Input
+          label="New password"
+          id="new-password"
+          type="password"
+          value={newPassword}
+          onChange={(e) => setNewPassword(e.target.value)}
+          helpText="At least 8 characters"
+          required
+          autoComplete="new-password"
+          disabled={loading}
+        />
 
-        <div className="form-group">
-          <label htmlFor="confirm-password">Confirm New Password</label>
-          <Input
-            id="confirm-password"
-            type="password"
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            placeholder="Confirm new password"
-            required
-            autoComplete="new-password"
-            disabled={loading}
-          />
-        </div>
+        <Input
+          label="Confirm new password"
+          id="confirm-password"
+          type="password"
+          value={confirmPassword}
+          onChange={(e) => setConfirmPassword(e.target.value)}
+          required
+          autoComplete="new-password"
+          disabled={loading}
+        />
 
-        <div className="form-actions">
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={handleClose}
-            disabled={loading}
-          >
+        <div className="change-password-actions">
+          <Button variant="secondary" onClick={handleClose} disabled={loading}>
             Cancel
           </Button>
-          <Button
-            type="submit"
-            variant="primary"
-            disabled={loading}
-            loading={loading}
-          >
-            {loading ? 'Changing...' : 'Change Password'}
+          <Button type="submit" variant="primary" loading={loading}>
+            {loading ? 'Changing' : 'Change password'}
           </Button>
         </div>
       </form>

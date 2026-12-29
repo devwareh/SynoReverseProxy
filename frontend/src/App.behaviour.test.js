@@ -57,7 +57,8 @@ const setUp = ({ loggedIn = true } = {}) => {
   return render(<AuthProvider><App /></AuthProvider>);
 };
 
-const card = (name) => screen.getByRole("article", { name });
+const card = (name) => screen.getByRole("row", { name });
+const group = (name) => within(screen.getByRole("group", { name }));
 const typeInto = (element, value) => fireEvent.change(element, { target: { value } });
 const pressEscape = () => fireEvent.keyDown(document.activeElement || document.body, { key: "Escape" });
 
@@ -109,9 +110,10 @@ describe("the rule form", () => {
     setUp();
     await screen.findByText("Plain site");
     fireEvent.click(within(card("Plain site")).getByRole("button", { name: "Duplicate rule" }));
-    expect(await screen.findByLabelText("Frontend Protocol")).toHaveValue("0");
-    expect(screen.getByLabelText("HTTP Version")).toHaveValue("0");
-    fireEvent.click(screen.getByRole("button", { name: "Create Rule" }));
+    await screen.findByRole("group", { name: "Frontend" });
+    expect(group("Frontend").getByLabelText("Protocol")).toHaveValue("0");
+    expect(screen.getByLabelText("HTTP version")).toHaveValue("0");
+    fireEvent.click(screen.getByRole("button", { name: "Create rule" }));
     await waitFor(() => expect(rulesAPI.create).toHaveBeenCalledTimes(1));
     expect(rulesAPI.create.mock.calls[0][0]).toMatchObject({ frontend_protocol: 0, proxy_http_version: 0 });
   });
@@ -120,7 +122,7 @@ describe("the rule form", () => {
     setUp();
     await screen.findByText("Plain site");
     fireEvent.click(within(card("Photos")).getByRole("button", { name: "Duplicate rule" }));
-    const form = (await screen.findByRole("button", { name: "Create Rule" })).closest("form");
+    const form = (await screen.findByRole("button", { name: "Create rule" })).closest("form");
     fireEvent.submit(form);
     fireEvent.submit(form);
     await waitFor(() => expect(rulesAPI.create).toHaveBeenCalled());
@@ -131,17 +133,17 @@ describe("the rule form", () => {
   test("Escape closes the window in front, not the form behind it", async () => {
     setUp();
     await screen.findByText("Plain site");
-    fireEvent.click(screen.getByRole("button", { name: "Create New Rule" }));
-    typeInto(await screen.findByLabelText(/^Description/), "Half typed");
+    fireEvent.click(screen.getByRole("button", { name: "New rule" }));
+    typeInto(await screen.findByLabelText("Name"), "Half typed");
     fireEvent.click(screen.getByRole("button", { name: "Change password" }));
     await screen.findByRole("dialog");
 
     pressEscape();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(screen.getByLabelText(/^Description/)).toHaveValue("Half typed");
+    expect(screen.getByLabelText("Name")).toHaveValue("Half typed");
 
     pressEscape();
-    await waitFor(() => expect(screen.queryByLabelText(/^Description/)).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByLabelText("Name")).not.toBeInTheDocument());
   });
 
   test("the header text box shows the headers of the rule that is open", async () => {
@@ -153,14 +155,14 @@ describe("the rule form", () => {
     const openJson = async (name, id) => {
       fireEvent.click(within(card(name)).getByRole("button", { name: "Edit rule" }));
       await waitFor(() => expect(screen.queryByDisplayValue(id)).toBeInTheDocument());
-      fireEvent.click(screen.getByRole("button", { name: "Switch to JSON view" }));
-      return screen.getByLabelText("Custom Headers (JSON array)");
+      fireEvent.click(screen.getByRole("button", { name: "Edit as JSON" }));
+      return screen.getByLabelText("Custom headers as JSON");
     };
     expect((await openJson("Plain site", "r-http")).value).toContain("r-http");
     fireEvent.click(within(card("Photos")).getByRole("button", { name: "Edit rule" }));
     await waitFor(() => expect(screen.getByDisplayValue("r-nas")).toBeInTheDocument());
-    fireEvent.click(screen.getByRole("button", { name: "Switch to JSON view" }));
-    const box = screen.getByLabelText("Custom Headers (JSON array)");
+    fireEvent.click(screen.getByRole("button", { name: "Edit as JSON" }));
+    const box = screen.getByLabelText("Custom headers as JSON");
     fireEvent.blur(box);
     expect(box.value).toContain("r-nas");
     expect(box.value).not.toContain("r-http");
@@ -189,7 +191,7 @@ describe("the list", () => {
       response: { status: 502, data: { detail: { message: "The NAS didn't answer in time." } } },
     });
     expect(await screen.findByText("The NAS didn't answer in time.")).toBeInTheDocument();
-    expect(screen.queryByText("No rules configured yet")).not.toBeInTheDocument();
+    expect(screen.queryByText("No rules yet")).not.toBeInTheDocument();
   });
 
   test("select all works on the rules that the search shows", async () => {
@@ -199,8 +201,8 @@ describe("the list", () => {
     typeInto(screen.getByLabelText("Search rules"), "photos");
     await waitFor(() => expect(screen.queryByText("Plain site")).not.toBeInTheDocument());
     // One rule is selected and one is visible, but they aren't the same one
-    fireEvent.click(screen.getByRole("button", { name: "Select all rules" }));
-    fireEvent.click(screen.getByRole("button", { name: "Delete 2 selected rule(s)" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Select all rules" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete 2 rules" }));
     const dialog = await screen.findByRole("dialog");
     expect(dialog).toHaveTextContent("Your search is hiding 1 of them.");
   });
@@ -209,14 +211,14 @@ describe("the list", () => {
     setUp();
     rulesAPI.getAll.mockResolvedValue({ data: { data: { entries: [RULES[0], { ...RULES[1], enabled: false }] } } });
     await screen.findByText("Photos");
-    expect(within(card("Photos")).getByText("OFF")).toBeInTheDocument();
+    expect(within(card("Photos")).getByText("Off")).toBeInTheDocument();
 
     fireEvent.click(within(card("Photos")).getByRole("button", { name: "Turn rule on" }));
     await waitFor(() => expect(rulesAPI.setEnabled).toHaveBeenCalledWith(["r-nas"], true));
 
     fireEvent.click(within(card("Plain site")).getByRole("button", { name: "Turn rule off" }));
     expect(rulesAPI.setEnabled).toHaveBeenCalledTimes(1);
-    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Turn Off" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Turn off 1 rule" }));
     await waitFor(() => expect(rulesAPI.setEnabled).toHaveBeenCalledWith(["r-http"], false));
   });
 
@@ -252,7 +254,7 @@ describe("connecting to the NAS", () => {
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Cancel" }));
     expect(await screen.findByText("Log in to the NAS first.")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /connect to nas/i }));
-    expect(await screen.findByLabelText(/OTP Code/)).toBeInTheDocument();
+    expect(await screen.findByLabelText("6-digit code")).toBeInTheDocument();
   });
 });
 
@@ -262,9 +264,9 @@ describe("changing the password", () => {
     await screen.findByText("Photos");
     fireEvent.click(screen.getByRole("button", { name: "Change password" }));
     const dialog = await screen.findByRole("dialog");
-    typeInto(within(dialog).getByLabelText("Current Password"), "old-password");
-    typeInto(within(dialog).getByLabelText("New Password"), "new-password");
-    typeInto(within(dialog).getByLabelText("Confirm New Password"), "new-password");
+    typeInto(within(dialog).getByLabelText("Current password"), "old-password");
+    typeInto(within(dialog).getByLabelText("New password"), "new-password");
+    typeInto(within(dialog).getByLabelText("Confirm new password"), "new-password");
     authAPI.changePassword.mockResolvedValue({ data: { success: true, message: "Password changed." } });
     fireEvent.submit(dialog.querySelector("form"));
     expect(await screen.findByText("Password changed.")).toBeInTheDocument();

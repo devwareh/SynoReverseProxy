@@ -21,6 +21,8 @@ const Toast = ({ notification, onClose }) => {
         return <FiCheck className="toast-icon" aria-hidden="true" />;
       case "error":
         return <FiAlertCircle className="toast-icon" aria-hidden="true" />;
+      case "warning":
+        return <FiAlertCircle className="toast-icon" aria-hidden="true" />;
       default:
         return null;
     }

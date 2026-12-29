@@ -139,11 +139,11 @@ describe("AclManager — edit flow", () => {
     expect(screen.getByDisplayValue("Home Network")).toBeInTheDocument();
   });
 
-  test("back button shows 'All Profiles' label in edit mode", async () => {
+  test("back button shows 'All profiles' label in edit mode", async () => {
     renderAclManager();
     await screen.findByText("Home Network");
     await userEvent.click(screen.getByRole("button", { name: /edit home network/i }));
-    expect(screen.getByText("All Profiles")).toBeInTheDocument();
+    expect(screen.getByText("All profiles")).toBeInTheDocument();
   });
 
   test("calls aclAPI.update with correct uuid", async () => {
