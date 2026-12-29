@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { rulesAPI } from '../utils/api';
+import { toErrorString } from '../utils/errors';
 
 const AMBIGUOUS_ERROR_CODES = new Set([117, 4154]);
 const ASYNC_MUTATION_UX_ENABLED = process.env.REACT_APP_ASYNC_MUTATION_UX !== 'false';
@@ -32,12 +33,7 @@ function normalizeError(err) {
   const detail = extractDetail(err);
   const status = err?.response?.status || null;
   const code = extractErrorCode(detail);
-  const message =
-    (typeof detail === 'string' && detail) ||
-    detail?.message ||
-    detail?.error ||
-    err?.message ||
-    'Request failed';
+  const message = toErrorString(err, 'Request failed');
   const timeout = err?.code === 'ECONNABORTED' || /timeout/i.test(String(err?.message || ''));
   const network = !err?.response;
   const serverError = typeof status === 'number' && status >= 500;
@@ -127,7 +123,8 @@ function normalizeFieldValue(field, value) {
   if (field === 'customize_headers') return normalizeHeaders(value);
   if (NUMBER_FIELDS.has(field)) return Number(value);
   if (BOOLEAN_FIELDS.has(field)) return normalizeBoolean(value);
-  if (field === 'acl') return stableNormalize(value);
+  // The NAS leaves these out when they aren't set, so "missing" and null are the same
+  if (field === 'acl') return value ? stableNormalize(value) : null;
   return value;
 }
 
@@ -150,18 +147,36 @@ function didRuleApplyUpdate(ruleData, foundRule) {
   });
 }
 
+/** Rules are told apart by hostname and port: one hostname can serve several ports. */
+function hasSameFrontend(rule, ruleData) {
+  if (rule?.frontend?.fqdn !== ruleData?.frontend_fqdn) return false;
+  const actualPort = rule?.frontend?.port;
+  const wantedPort = ruleData?.frontend_port;
+  if (actualPort === undefined || wantedPort === undefined) return true;
+  return Number(actualPort) === Number(wantedPort);
+}
+
 /**
  * Custom hook to manage rules state and operations.
+ * @param {Object} [options]
+ * @param {boolean} [options.enabled=true] - Load the rules. Pass whether the user
+ *   is logged in: the list loads as soon as this turns true and is cleared when it
+ *   turns false.
  */
-function useRules() {
+function useRules({ enabled = true } = {}) {
   const [rules, setRules] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  // Whether the list itself couldn't be loaded, as opposed to a failed change
+  const [loadFailed, setLoadFailed] = useState(false);
   const [requiresFirstLogin, setRequiresFirstLogin] = useState(false);
   const [operations, setOperations] = useState([]);
   const [autoClearPaused, setAutoClearPausedState] = useState(false);
   const operationsRef = useRef([]);
   const completedTimersRef = useRef(new Map());
+  // Several refreshes can run at once and finish in any order. Only the newest
+  // one may change the list, or a deleted rule could come back on screen.
+  const latestFetchRef = useRef(0);
 
   const setOperationsSafe = useCallback((updater) => {
     setOperations((prev) => {
@@ -183,38 +198,38 @@ function useRules() {
 
   const fetchRules = useCallback(async (options = {}) => {
     const silent = options.silent === true;
+    latestFetchRef.current += 1;
+    const fetchId = latestFetchRef.current;
+    const isLatest = () => fetchId === latestFetchRef.current;
     if (!silent) setLoading(true);
     setError(null);
     try {
       const res = await rulesAPI.getAll();
       const entries = res.data.data?.entries || [];
-      setRules(entries);
-      setRequiresFirstLogin(false);
+      if (isLatest()) {
+        setRules(entries);
+        setLoadFailed(false);
+        setRequiresFirstLogin(false);
+      }
       return { success: true, data: entries };
     } catch (err) {
-      const errorDetail = err.response?.data?.detail;
-      let errorMsg;
-      if (typeof errorDetail === 'object' && errorDetail !== null) {
-        errorMsg = errorDetail.message || errorDetail.error || JSON.stringify(errorDetail);
-      } else if (errorDetail) {
-        errorMsg = String(errorDetail);
-      } else {
-        errorMsg = err.message || String(err);
+      const errorMsg = toErrorString(err, 'Failed to load rules');
+      const isFirstLogin = extractDetail(err)?.requires_first_login === true;
+      if (isLatest()) {
+        setLoadFailed(true);
+        setRequiresFirstLogin(isFirstLogin);
+        setError(errorMsg);
       }
-      const isFirstLogin = errorDetail?.requires_first_login === true;
-      setRequiresFirstLogin(isFirstLogin);
-      setError(errorMsg);
       return { success: false, error: errorMsg, requiresAuth: err.response?.status === 401, requiresFirstLogin: isFirstLogin };
     } finally {
       if (!silent) setLoading(false);
     }
   }, []);
 
-  const findRuleByFrontendFqdn = useCallback(async (fqdn) => {
+  const findRuleByFrontend = useCallback(async (ruleData) => {
     const list = await rulesAPI.getAll();
     const entries = list.data?.data?.entries || [];
-    const found = entries.find((entry) => entry?.frontend?.fqdn === fqdn);
-    return found || null;
+    return entries.find((entry) => hasSameFrontend(entry, ruleData)) || null;
   }, []);
 
   const findRuleById = useCallback(async (id) => {
@@ -320,7 +335,7 @@ function useRules() {
     const run = async () => {
       let existingRuleId = null;
       try {
-        const existingRule = await findRuleByFrontendFqdn(ruleData?.frontend_fqdn);
+        const existingRule = await findRuleByFrontend(ruleData);
         existingRuleId = getRuleId(existingRule);
       } catch (err) {
         const errorInfo = normalizeError(err);
@@ -343,7 +358,7 @@ function useRules() {
           return res.data;
         },
         verify: async () => {
-          const found = await findRuleByFrontendFqdn(ruleData?.frontend_fqdn);
+          const found = await findRuleByFrontend(ruleData);
           const foundRuleId = getRuleId(found);
           const sameRuleAlreadyExisted =
             Boolean(existingRuleId) && Boolean(foundRuleId) && existingRuleId === foundRuleId;
@@ -369,7 +384,7 @@ function useRules() {
     }
 
     return run();
-  }, [createOperation, fetchRules, findRuleByFrontendFqdn, performMutationWithVerification, updateOperation]);
+  }, [createOperation, fetchRules, findRuleByFrontend, performMutationWithVerification, updateOperation]);
 
   const runUpdateRule = useCallback(async (id, ruleData, existingOperationId = null, options = {}) => {
     const background = options.background === true;
@@ -499,6 +514,47 @@ function useRules() {
     return run();
   }, [createOperation, fetchRules, performMutationWithVerification]);
 
+  const runSetRulesEnabled = useCallback(async (ids, turnOn, existingOperationId = null, options = {}) => {
+    const background = options.background === true;
+    const targetLabel = options.targetLabel || `${ids.length} rule(s)`;
+    const operationId =
+      existingOperationId ||
+      createOperation(turnOn ? 'turn-on' : 'turn-off', targetLabel, ids.length === 1 ? ids[0] : null, {
+        ids,
+        targetLabel,
+      });
+
+    const run = async () => {
+      const result = await performMutationWithVerification({
+        operationId,
+        execute: async () => {
+          const res = await rulesAPI.setEnabled(ids, turnOn);
+          return res.data;
+        },
+        verify: async () => {
+          const list = await rulesAPI.getAll();
+          const entries = list.data?.data?.entries || [];
+          const byId = new Map(entries.map((entry) => [getRuleId(entry), entry]));
+          return {
+            verified: ids.every((id) => byId.has(id) && (byId.get(id).enabled !== false) === turnOn),
+          };
+        },
+      });
+
+      // Some rules may have been switched even when another one failed
+      const refreshed = await fetchRules({ silent: true });
+      if (!result.success && refreshed.success) setError(result.error);
+      return result;
+    };
+
+    if (background) {
+      void run();
+      return { success: true, pending: true, operationId };
+    }
+
+    return run();
+  }, [createOperation, fetchRules, performMutationWithVerification]);
+
   const createRule = useCallback(async (ruleData, options = {}) => runCreateRule(ruleData, null, options), [runCreateRule]);
 
   const updateRule = useCallback(async (id, ruleData, options = {}) => runUpdateRule(id, ruleData, null, options), [runUpdateRule]);
@@ -506,6 +562,8 @@ function useRules() {
   const deleteRule = useCallback(async (id, options = {}) => runDeleteRule(id, null, options), [runDeleteRule]);
 
   const bulkDeleteRules = useCallback(async (ids, options = {}) => runBulkDeleteRules(ids, null, options), [runBulkDeleteRules]);
+
+  const setRulesEnabled = useCallback(async (ids, turnOn, options = {}) => runSetRulesEnabled(ids, turnOn, null, options), [runSetRulesEnabled]);
 
   const retryOperation = useCallback(async (operationId) => {
     const op = operationsRef.current.find((item) => item.id === operationId);
@@ -528,8 +586,14 @@ function useRules() {
       return runBulkDeleteRules(op.retryPayload.ids, operationId, { targetLabel: op.retryPayload.targetLabel });
     }
 
+    if (op.kind === 'turn-on' || op.kind === 'turn-off') {
+      return runSetRulesEnabled(op.retryPayload.ids, op.kind === 'turn-on', operationId, {
+        targetLabel: op.retryPayload.targetLabel,
+      });
+    }
+
     return { success: false, error: 'Unsupported operation type' };
-  }, [runBulkDeleteRules, runCreateRule, runDeleteRule, runUpdateRule]);
+  }, [runBulkDeleteRules, runCreateRule, runDeleteRule, runSetRulesEnabled, runUpdateRule]);
 
   const dismissOperation = useCallback((operationId) => {
     const timer = completedTimersRef.current.get(operationId);
@@ -560,6 +624,12 @@ function useRules() {
     }
     setAutoClearPausedState(Boolean(paused));
   }, []);
+
+  // The panel pauses auto-clear while the pointer is over it. When its last row is
+  // dismissed it disappears without a "mouse left", so end the pause here.
+  useEffect(() => {
+    if (operations.length === 0) setAutoClearPausedState(false);
+  }, [operations.length]);
 
   useEffect(() => {
     if (autoClearPaused) {
@@ -614,7 +684,7 @@ function useRules() {
       const res = await rulesAPI.getById(id);
       return { success: true, data: res.data.data?.entry };
     } catch (err) {
-      const errorMsg = err.response?.data?.detail || err.message;
+      const errorMsg = toErrorString(err);
       setError(errorMsg);
       return { success: false, error: errorMsg };
     } finally {
@@ -629,7 +699,7 @@ function useRules() {
     } catch (err) {
       return {
         valid: false,
-        errors: [err.response?.data?.detail || err.message || 'Validation failed'],
+        errors: [toErrorString(err, 'Validation failed')],
       };
     }
   }, []);
@@ -641,7 +711,7 @@ function useRules() {
       const res = await rulesAPI.export();
       return { success: true, data: res.data };
     } catch (err) {
-      const errorMsg = err.response?.data?.detail || err.message;
+      const errorMsg = toErrorString(err);
       setError(errorMsg);
       return { success: false, error: errorMsg };
     } finally {
@@ -657,7 +727,7 @@ function useRules() {
       await fetchRules({ silent: true });
       return { success: true, data: res.data };
     } catch (err) {
-      const errorMsg = err.response?.data?.detail || err.message;
+      const errorMsg = toErrorString(err);
       setError(errorMsg);
       return { success: false, error: errorMsg };
     } finally {
@@ -694,19 +764,31 @@ function useRules() {
   }, [operations]);
 
   useEffect(() => {
-    fetchRules();
-  }, [fetchRules]);
+    if (enabled) {
+      fetchRules();
+      return;
+    }
+    // Logged out: drop what the last user saw, and any answer still on its way
+    latestFetchRef.current += 1;
+    setRules([]);
+    setError(null);
+    setLoadFailed(false);
+    setRequiresFirstLogin(false);
+    setOperationsSafe([]);
+  }, [enabled, fetchRules, setOperationsSafe]);
 
   return {
     rules,
     loading,
     error,
+    loadFailed,
     requiresFirstLogin,
     fetchRules,
     createRule,
     updateRule,
     deleteRule,
     bulkDeleteRules,
+    setRulesEnabled,
     getRuleById,
     validateRule,
     exportRules,
