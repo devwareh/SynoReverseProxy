@@ -28,6 +28,11 @@ def test_development_servers_only_in_development(allowed, origin):
     assert not allowed(origin, ENVIRONMENT="production")
 
 
+def test_production_is_the_default(allowed):
+    assert not allowed("http://192.168.1.50:3000")
+    assert not allowed("http://192.168.1.50:3000", ENVIRONMENT="")
+
+
 def test_foreign_sites_never(allowed):
     assert not allowed("https://evil.example", ENVIRONMENT="development")
     assert not allowed("http://192.168.1.50.evil.example:3000", ENVIRONMENT="development")

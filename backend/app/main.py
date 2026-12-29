@@ -48,7 +48,8 @@ app = FastAPI(
 # We need to specify allowed origins explicitly.
 # In Docker the web UI and the API have the same address, so no origin is needed.
 
-is_development = env_str("ENVIRONMENT", "development").strip().lower() != "production"
+# Anything but "development" counts as production, so that a typo is on the safe side
+is_development = env_str("ENVIRONMENT", "production").strip().lower() == "development"
 
 allowed_origins = [origin.strip() for origin in env_str("CORS_ORIGINS", "").split(",") if origin.strip()]
 
