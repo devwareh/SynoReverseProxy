@@ -3,6 +3,12 @@ import PropTypes from "prop-types";
 import { FiX } from "react-icons/fi";
 import "./Modal.css";
 
+// Open modals, the topmost last. Escape closes one modal at a time.
+const openModals = [];
+
+/** True while any modal is open. Page-wide shortcuts should stay quiet then. */
+export const isAnyModalOpen = () => openModals.length > 0;
+
 const Modal = ({
   isOpen,
   onClose,
@@ -49,13 +55,28 @@ const Modal = ({
     }
   }, [isOpen]);
 
+  // Kept apart from the listener below, whose dependencies change on most renders:
+  // adding the modal again each time would change the order of the stack.
+  const stackKeyRef = useRef({});
   useEffect(() => {
-    if (!closeOnEscape || !isOpen) return;
+    if (!isOpen) return undefined;
+    const key = stackKeyRef.current;
+    openModals.push(key);
+    return () => {
+      openModals.splice(openModals.indexOf(key), 1);
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!closeOnEscape || !isOpen) return undefined;
 
     const handleEscape = (e) => {
-      if (e.key === "Escape") {
-        onClose();
-      }
+      if (e.key !== "Escape") return;
+      if (openModals[openModals.length - 1] !== stackKeyRef.current) return;
+      // Closing can take effect before the other listeners run. They would then
+      // see no modal and close what is behind it as well.
+      e.stopImmediatePropagation();
+      onClose();
     };
 
     document.addEventListener("keydown", handleEscape);
@@ -104,7 +125,7 @@ const Modal = ({
 Modal.propTypes = {
   isOpen: PropTypes.bool.isRequired,
   onClose: PropTypes.func.isRequired,
-  title: PropTypes.string,
+  title: PropTypes.node,
   children: PropTypes.node.isRequired,
   footer: PropTypes.node,
   size: PropTypes.oneOf(["small", "medium", "large", "full"]),

@@ -1,45 +1,43 @@
 import { useEffect } from 'react';
 
+const MODIFIERS = ['ctrl', 'cmd', 'meta', 'shift', 'alt'];
+
+function isTyping(target) {
+  if (!target || typeof target.closest !== 'function') return false;
+  return Boolean(target.closest('input, textarea, select, [contenteditable="true"]'));
+}
+
 /**
  * Custom hook to handle keyboard shortcuts
+ *
+ * "ctrl", "cmd" and "meta" mean the same: Ctrl on Windows and Linux, Cmd on a Mac.
+ * A single letter without a modifier is ignored while the user types in a field.
+ *
  * @param {Object} shortcuts - Object mapping key combinations to handlers
  * @param {Array} deps - Dependencies array
  */
 function useKeyboardShortcuts(shortcuts, deps = []) {
   useEffect(() => {
     const handleKeyDown = (e) => {
-      // Check each shortcut
-      Object.entries(shortcuts).forEach(([key, handler]) => {
-        const parts = key.split('+').map(s => s.trim().toLowerCase());
-        const ctrl = parts.includes('ctrl') || parts.includes('cmd');
-        const shift = parts.includes('shift');
-        const alt = parts.includes('alt');
-        const meta = parts.includes('meta');
-        const keyPart = parts.find(p => !['ctrl', 'cmd', 'shift', 'alt', 'meta'].includes(p));
+      if (typeof e.key !== 'string') return;
 
-        // Check modifiers
-        const ctrlPressed = e.ctrlKey || e.metaKey; // Cmd on Mac
-        const shiftPressed = e.shiftKey;
-        const altPressed = e.altKey;
-        const metaPressed = e.metaKey;
+      Object.entries(shortcuts).forEach(([combination, handler]) => {
+        const parts = combination.split('+').map((s) => s.trim().toLowerCase());
+        const keyPart = parts.find((p) => !MODIFIERS.includes(p));
+        const wantsCommand = parts.includes('ctrl') || parts.includes('cmd') || parts.includes('meta');
 
-        // Check if modifiers match
-        const modifiersMatch =
-          (ctrl ? ctrlPressed : !ctrlPressed) &&
-          (shift ? shiftPressed : !shiftPressed) &&
-          (alt ? altPressed : !altPressed) &&
-          (meta ? metaPressed : !metaPressed);
+        const matches =
+          Boolean(keyPart) &&
+          e.key.toLowerCase() === keyPart &&
+          (e.ctrlKey || e.metaKey) === wantsCommand &&
+          e.shiftKey === parts.includes('shift') &&
+          e.altKey === parts.includes('alt');
+        if (!matches) return;
 
-        // Check if key matches (case insensitive)
-        const keyMatch =
-          keyPart &&
-          typeof e.key === 'string' &&
-          e.key.toLowerCase() === keyPart.toLowerCase();
+        const isPlainLetter = keyPart.length === 1 && !wantsCommand && !parts.includes('alt');
+        if (isPlainLetter && isTyping(e.target)) return;
 
-        if (modifiersMatch && (!keyPart || keyMatch)) {
-          e.preventDefault();
-          handler(e);
-        }
+        handler(e);
       });
     };
 

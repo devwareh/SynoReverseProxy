@@ -1,2 +1,6 @@
 /* ConfirmDialog uses Modal styles, additional styles can be added here if needed */
 
+/* Messages list one item per line */
+.confirm-dialog-message {
+  white-space: pre-line;
+}
