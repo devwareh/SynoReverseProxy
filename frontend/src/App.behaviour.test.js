@@ -218,7 +218,7 @@ describe("the list", () => {
 
     fireEvent.click(within(card("Plain site")).getByRole("button", { name: "Turn rule off" }));
     expect(rulesAPI.setEnabled).toHaveBeenCalledTimes(1);
-    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Turn off 1 rule" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Turn off rule" }));
     await waitFor(() => expect(rulesAPI.setEnabled).toHaveBeenCalledWith(["r-http"], false));
   });
 

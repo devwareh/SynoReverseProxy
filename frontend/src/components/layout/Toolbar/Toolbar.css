@@ -16,7 +16,6 @@
 
 .toolbar-right {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
@@ -27,6 +26,10 @@
     flex-direction: column;
     align-items: stretch;
     gap: 8px;
+  }
+
+  .toolbar-right {
+    flex-wrap: wrap;
   }
 
   .toolbar-right > .btn {

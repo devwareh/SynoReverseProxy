@@ -360,11 +360,12 @@ function App() {
   }, [setRulesEnabled, showNotification]);
 
   const confirmTurnOff = useCallback((ids, targetLabel, list) => {
-    const what = countRules(ids.length);
+    const action = ids.length === 1 ? "Turn off rule" : `Turn off ${countRules(ids.length)}`;
     setConfirmDialog({
       isOpen: true,
-      title: `Turn off ${what}`,
-      confirmText: `Turn off ${what}`,
+      title: action,
+      confirmText: action,
+      variant: "primary",
       message: `${list}\n\nVisitors are refused until you turn ${ids.length === 1 ? "it" : "them"} back on. All settings stay on the NAS.`,
       onConfirm: () => {
         setConfirmDialog(null);
@@ -717,7 +718,7 @@ function App() {
               {cannotShowRules ? (
                 <EmptyState
                   title={requiresFirstLogin ? "Not connected to your NAS" : "Your rules couldn't be loaded"}
-                  message={!showFirstLogin && rulesError ? rulesError : "They are still on the NAS."}
+                  message={rulesError || "They are still on the NAS."}
                   action={
                     requiresFirstLogin ? (
                       <Button onClick={() => probeAuthentication(true)}>Connect to NAS</Button>
@@ -813,7 +814,7 @@ function App() {
             title={confirmDialog.title}
             message={confirmDialog.message}
             confirmText={confirmDialog.confirmText}
-            variant="danger"
+            variant={confirmDialog.variant || "danger"}
           />
         </Suspense>
       )}
