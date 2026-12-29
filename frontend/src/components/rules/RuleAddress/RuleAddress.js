@@ -6,25 +6,33 @@ import "./RuleAddress.css";
  * One end of a rule, written as the address it is: scheme, host, port.
  * Only the host shortens when space runs out, so the port is always readable.
  */
-const RuleAddress = ({ protocol, fqdn, port, href, warnIfPlain = false }) => {
+const RuleAddress = ({ protocol, fqdn, port, href, warnIfPlain = false, short = null }) => {
   const scheme = protocol.toLowerCase();
+  // What nearly every rule has goes without saying: https and its port in front of the
+  // NAS, http behind it. Anything else stays in view.
+  const isUsualScheme = short && scheme === (short === "frontend" ? "https" : "http");
+  const isUsualPort = short === "frontend" && port === (scheme === "https" ? 443 : 80);
   const isPlain = warnIfPlain && scheme === "http";
   const full = `${scheme}://${fqdn || "no host"}${port ? `:${port}` : ""}`;
 
+  const className = short ? `address address-short address-${short}` : "address";
+
   const parts = (
     <>
-      <span className={`address-scheme ${isPlain ? "address-scheme-plain" : ""}`.trim()}>
-        {scheme}://
-      </span>
+      {!isUsualScheme && (
+        <span className={`address-scheme ${isPlain ? "address-scheme-plain" : ""}`.trim()}>
+          {scheme}://
+        </span>
+      )}
       <span className="address-host">{fqdn || "no host"}</span>
-      {port && <span className="address-port">:{port}</span>}
+      {port && !isUsualPort && <span className="address-port">:{port}</span>}
     </>
   );
 
   if (href) {
     return (
       <a
-        className="address address-link"
+        className={`${className} address-link`}
         href={href}
         target="_blank"
         rel="noopener noreferrer"
@@ -36,7 +44,7 @@ const RuleAddress = ({ protocol, fqdn, port, href, warnIfPlain = false }) => {
   }
 
   return (
-    <span className="address" title={full}>
+    <span className={className} title={full}>
       {parts}
     </span>
   );
@@ -48,6 +56,8 @@ RuleAddress.propTypes = {
   port: PropTypes.number,
   href: PropTypes.string,
   warnIfPlain: PropTypes.bool,
+  /** Leave out the usual parts of an address in front of the NAS or behind it */
+  short: PropTypes.oneOf(["frontend", "backend"]),
 };
 
 export default RuleAddress;

@@ -1,0 +1,43 @@
+.rule-facts {
+  display: grid;
+  grid-area: facts;
+  grid-template-columns: 58px minmax(0, 1fr);
+  gap: 3px 8px;
+  align-content: start;
+  padding-right: 12px;
+  font-size: 13px;
+}
+
+.rule-facts dt {
+  color: var(--faint);
+}
+
+.rule-facts dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rule-facts-usual {
+  color: var(--muted);
+}
+
+.rule-facts-warn {
+  color: var(--warn);
+}
+
+.rule-off .rule-facts dd {
+  color: var(--faint);
+}
+
+@media (pointer: coarse) {
+  /* The address is taller there, for a finger */
+  .rule-facts {
+    row-gap: 0;
+    align-items: center;
+  }
+
+  .rule-facts dt,
+  .rule-facts dd {
+    padding: 2px 0;
+  }
+}

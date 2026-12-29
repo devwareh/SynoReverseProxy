@@ -5,6 +5,7 @@ import Checkbox from "../../common/Checkbox/Checkbox";
 import Button from "../../common/Button/Button";
 import Menu from "../../common/Menu/Menu";
 import RuleAddress from "../RuleAddress/RuleAddress";
+import RuleFacts from "../RuleFacts/RuleFacts";
 import RuleMeta from "../RuleMeta/RuleMeta";
 import { getAclWhenOn, getRuleId, getRuleUrl } from "../../../utils/ruleFields";
 import { keepFocus } from "../../../utils/focus";
@@ -184,36 +185,46 @@ const RuleCard = ({
         )}
       </div>
 
-      <div role={cell} className="rule-frontend">
-        <span className="rule-cell-label">Frontend: </span>
-        <RuleAddress
-          protocol={frontendProtocol}
-          fqdn={frontendFqdn}
-          port={frontendPort}
-          href={frontendHref}
-          warnIfPlain
+      {isCard ? (
+        <RuleFacts
+          rule={rule}
+          hasProfile={Boolean(getAclWhenOn(rule))}
+          accessProfileName={accessProfileName}
+          isProfileMissing={isProfileMissing}
         />
-      </div>
+      ) : (
+        <>
+          <div role="cell" className="rule-frontend">
+            <span className="rule-cell-label">Frontend: </span>
+            <RuleAddress
+              protocol={frontendProtocol}
+              fqdn={frontendFqdn}
+              port={frontendPort}
+              href={frontendHref}
+              warnIfPlain
+            />
+          </div>
 
-      <div role={cell} className="rule-backend">
-        <span className="rule-cell-label">Backend: </span>
-        <FiArrowRight className="rule-arrow" aria-hidden="true" />
-        <RuleAddress protocol={backendProtocol} fqdn={rule.backend?.fqdn} port={backendPort} />
-      </div>
+          <div role="cell" className="rule-backend">
+            <span className="rule-cell-label">Backend: </span>
+            <FiArrowRight className="rule-arrow" aria-hidden="true" />
+            <RuleAddress protocol={backendProtocol} fqdn={rule.backend?.fqdn} port={backendPort} />
+          </div>
 
-      <div role={cell} className="rule-details">
-        <RuleMeta
-          labelled={isCard}
-          hsts={Boolean(rule.frontend?.https?.hsts)}
-          unencrypted={frontendProtocol === "HTTP" && !isOff}
-          accessProfile={getAclWhenOn(rule) && !isProfileMissing ? accessProfileName || "Access profile" : null}
-          profileMissing={isProfileMissing && !isOff}
-          customHeadersCount={rule.customize_headers?.length || 0}
-          connectTimeout={rule.proxy_connect_timeout || 60}
-          readTimeout={rule.proxy_read_timeout || 60}
-          sendTimeout={rule.proxy_send_timeout || 60}
-        />
-      </div>
+          <div role="cell" className="rule-details">
+            <RuleMeta
+              hsts={Boolean(rule.frontend?.https?.hsts)}
+              unencrypted={frontendProtocol === "HTTP" && !isOff}
+              accessProfile={getAclWhenOn(rule) && !isProfileMissing ? accessProfileName || "Access profile" : null}
+              profileMissing={isProfileMissing && !isOff}
+              customHeadersCount={rule.customize_headers?.length || 0}
+              connectTimeout={rule.proxy_connect_timeout || 60}
+              readTimeout={rule.proxy_read_timeout || 60}
+              sendTimeout={rule.proxy_send_timeout || 60}
+            />
+          </div>
+        </>
+      )}
 
       {/* The buttons share their names across rows, so each is described by its rule. */}
       <div role={cell} className="rule-actions">

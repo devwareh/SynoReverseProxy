@@ -666,7 +666,7 @@ describe("rules as cards", () => {
     expect(screen.getByRole("button", { name: "Show as list" })).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(screen.getByRole("button", { name: "Show as cards" }));
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
-    expect(ruleCard("Photos")).toHaveTextContent("https://photos.example.com:5001");
+    expect(ruleCard("Photos")).toHaveTextContent("Addressphotos.example.com:5001Goes to");
     unmount();
     setUp();
     await screen.findByText("Photos");

@@ -1,7 +1,7 @@
 /*
- * Rules as cards: the same cells as a row, with the addresses under each other and the
- * actions in words along the bottom. Every card has the same parts in the same place, so
- * the eye can jump from name to name.
+ * Rules as cards: the facts under each other with their labels, and the actions in words
+ * along the bottom. Every card has the same parts in the same place, so the eye can jump
+ * from name to name.
  */
 .rules-cards {
   display: grid;
@@ -12,9 +12,7 @@
 .rules-cards .rule {
   grid-template:
     "select  name" minmax(var(--control), auto)
-    "select  front" auto
-    "select  back" auto
-    "select  details" minmax(20px, 1fr)
+    "select  facts" 1fr
     "actions actions" auto / 32px minmax(0, 1fr);
   gap: 0;
   align-items: start;
@@ -47,40 +45,13 @@
   font-weight: 600;
 }
 
-.rules-cards .rule-name,
-.rules-cards .rule-frontend,
-.rules-cards .rule-backend,
-.rules-cards .rule-details {
+.rules-cards .rule-name {
   padding-right: 12px;
 }
 
 .rules-cards .rule-title {
   font-size: 15px;
   font-weight: 600;
-}
-
-.rules-cards .rule-backend {
-  align-items: flex-start;
-  margin-top: 4px;
-}
-
-.rules-cards .rule-arrow {
-  margin-top: 3px;
-}
-
-.rules-cards .rule-details {
-  margin-top: 8px;
-}
-
-/* There is room for a long host, so it wraps, as one text. */
-.rules-cards .address {
-  display: inline-block;
-  overflow-wrap: anywhere;
-}
-
-.rules-cards .address-host {
-  overflow: visible;
-  white-space: normal;
 }
 
 .rules-cards .rule-actions {
@@ -111,16 +82,5 @@
 
   .rules-cards .rule-off:not(.rule-selected, .rule-editing):hover {
     background: var(--off);
-  }
-}
-
-/* One under the other there is no height to share, so an empty line can go. */
-@media (max-width: 699px) {
-  .rules-cards .rule {
-    grid-template-rows: minmax(var(--control), auto) auto auto auto auto;
-  }
-
-  .rules-cards .rule-details:empty {
-    margin: 0;
   }
 }
