@@ -28,6 +28,8 @@ class FakeNas:
         self.login_error = None
         self.raw_answer = None      # (status, headers, body) instead of DSM's API
         self.before_answer = None   # Called with (api, method)
+        self.after_change = None    # Called with (api, method), before the answer is sent
+        self.ignore_updates = False # Says success, but changes nothing
 
     # -- server ---------------------------------------------------------
     def __enter__(self):
@@ -46,8 +48,11 @@ class FakeNas:
                 for name, value in headers.items():
                     self.send_header(name, value)
                 self.send_header("Content-Length", str(len(content)))
-                self.end_headers()
-                self.wfile.write(content)
+                try:
+                    self.end_headers()
+                    self.wfile.write(content)
+                except ConnectionError:
+                    pass  # The app didn't wait for the answer
 
             do_GET = do_POST = _handle
 
@@ -99,6 +104,8 @@ class FakeNas:
         if self.before_answer:
             self.before_answer(api, method)
         result = self._call(api, method, params) if path == "/webapi/entry.cgi" else None
+        if self.after_change and method in ("create", "update", "delete"):
+            self.after_change(api, method)
         if result is None:
             return 404, {}, b"<html>Not found</html>"
         return 200, {"Content-Type": "application/json"}, json.dumps(result).encode()
@@ -158,5 +165,6 @@ class FakeNas:
             entry["_key"] = f"key-{entry['UUID']}"
         elif entry.get("UUID") not in store or entry.get("_key") != store[entry["UUID"]]["_key"]:
             return self._error(4155)
-        store[entry["UUID"]] = entry
+        if not (method == "update" and self.ignore_updates):
+            store[entry["UUID"]] = entry
         return {"success": True}

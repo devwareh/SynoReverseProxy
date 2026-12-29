@@ -48,6 +48,10 @@ def create_rule(
     _: str = Depends(get_current_user)
 ):
     """Create a new reverse proxy rule."""
+    try:
+        rule_switch.check_profile(mgr, rule.acl)
+    except rule_switch.SwitchError as exc:
+        raise HTTPException(status_code=400, detail={"error": "profile_problem", "message": str(exc)})
     return require_success(mgr.create_rule(mgr.build_rule(**rule.model_dump())), "create the rule")
 
 
@@ -58,8 +62,18 @@ def update_rule(
     mgr: SynoReverseProxyManager = Depends(get_mgr),
     _: str = Depends(get_current_user)
 ):
-    """Update an existing reverse proxy rule."""
-    return require_success(mgr.update_rule(rule_id, mgr.build_rule(**rule.model_dump())), "change the rule")
+    """Update an existing reverse proxy rule.
+
+    ``acl`` is the profile that the rule has while it is on. Editing a rule that is off
+    leaves it off; use /rules/switch to change that.
+    """
+    try:
+        result = rule_switch.update_rule(mgr, rule_id, mgr.build_rule(**rule.model_dump()))
+    except rule_switch.RuleGoneError as exc:
+        raise HTTPException(status_code=404, detail={"error": "not_found", "code": 404, "message": str(exc)})
+    except rule_switch.SwitchError as exc:
+        raise HTTPException(status_code=400, detail={"error": "profile_problem", "message": str(exc)})
+    return require_success(result, "change the rule")
 
 
 @router.delete("/{rule_id}")
@@ -102,12 +116,21 @@ def switch_rules(
     """
     switch = rule_switch.turn_on if request.enabled else rule_switch.turn_off
     results = []
+    connection_lost = None
     for rule_id in dict.fromkeys(request.ids):
+        if connection_lost:
+            results.append({"id": rule_id, "success": False, "message": connection_lost})
+            continue
         try:
             switch(mgr, rule_id)
             results.append({"id": rule_id, "success": True})
-        except (rule_switch.SwitchError, NasRequestError) as exc:
+        except rule_switch.SwitchError as exc:
             results.append({"id": rule_id, "success": False, "message": str(exc)})
+        except (NasRequestError, HTTPException) as exc:
+            if not results and isinstance(exc, HTTPException):
+                raise  # Nothing was done, so the answer that asks for a new NAS login is right
+            connection_lost = exc.detail["message"] if isinstance(exc, HTTPException) else str(exc)
+            results.append({"id": rule_id, "success": False, "message": connection_lost})
 
     failed = [r for r in results if not r["success"]]
     if failed:

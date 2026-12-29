@@ -1,5 +1,6 @@
 """Turning rules off and on without deleting them (issue 33)."""
 import copy
+import time
 
 import pytest
 
@@ -154,3 +155,111 @@ def test_export_and_import_keep_a_rule_off(connected, nas):
 
 def test_only_for_logged_in_users(anonymous, nas):
     assert _switch(anonymous, True, "x").status_code == 401
+
+
+def test_a_form_that_was_open_while_the_rule_was_switched(connected, nas):
+    """The form still has the profile from before. Saving it must not turn the rule on or off."""
+    acl, other = nas.add_profile(), nas.add_profile("Other")
+    rule_id = nas.add_rule(acl=acl)
+    form = {"description": "Edited", "backend_fqdn": "localhost", "backend_port": 81, "frontend_fqdn": "a.example.com"}
+
+    _switch(connected, False, rule_id)
+    off = _acl(nas, rule_id)
+    assert connected.put(f"/rules/{rule_id}", json={**form, "acl": acl}).status_code == 200
+    assert _acl(nas, rule_id) == off and nas.rules[rule_id]["description"] == "Edited"
+    assert connected.put(f"/rules/{rule_id}", json={**form, "acl": other}).status_code == 200
+    assert _entry(connected, rule_id)["acl_when_on"] == other
+
+    _switch(connected, True, rule_id)
+    assert _acl(nas, rule_id) == other
+    assert connected.put(f"/rules/{rule_id}", json={**form, "acl": off}).status_code == 200
+    assert _acl(nas, rule_id) == other
+
+
+def test_choosing_a_profile_again_when_it_is_unknown(connected, nas):
+    rule_id = nas.add_rule()
+    _switch(connected, False, rule_id)
+    rule_switch.STORE_FILE.unlink()
+    form = {"description": "x", "backend_fqdn": "localhost", "backend_port": 81, "frontend_fqdn": "a.example.com"}
+    assert connected.put(f"/rules/{rule_id}", json={**form, "acl": None}).status_code == 200
+    assert _entry(connected, rule_id)["enabled"] is False
+    assert _switch(connected, True, rule_id).status_code == 200
+    assert _acl(nas, rule_id) is None
+
+
+def test_a_renamed_off_profile_is_still_ours(connected, nas):
+    acl = nas.add_profile()
+    first, second = nas.add_rule(acl=acl), nas.add_rule(fqdn="b.example.com")
+    _switch(connected, False, first)
+    _off_profile(nas)["name"] = "Renamed in DSM"
+    _switch(connected, False, second)
+    assert len(nas.profiles) == 2
+    assert _entry(connected, first)["enabled"] is False
+    _switch(connected, True, first)
+    assert _acl(nas, first) == acl
+
+
+def test_a_damaged_list_is_kept(connected, nas):
+    rule_id = nas.add_rule()
+    rule_switch.STORE_FILE.write_text('{"previous_acl": {"other": "599e')
+    assert _switch(connected, False, rule_id).status_code == 200
+    kept = rule_switch.STORE_FILE.with_suffix(".damaged")
+    assert "599e" in kept.read_text()
+    kept.unlink()
+
+
+def test_an_unreadable_list_stops_the_switch(connected, nas):
+    rule_id = nas.add_rule()
+    rule_switch.STORE_FILE.mkdir()  # Reading it is an OSError, also for root
+    try:
+        assert _switch(connected, False, rule_id).status_code == 409
+        assert _acl(nas, rule_id) is None
+    finally:
+        rule_switch.STORE_FILE.rmdir()
+
+
+def test_the_old_profile_is_saved_before_the_rule_changes(connected, nas):
+    acl = nas.add_profile()
+    rule_id = nas.add_rule(acl=acl)
+    saved = []
+
+    def look(api, method):
+        if method == "update":
+            saved.append(acl in rule_switch.STORE_FILE.read_text())
+
+    nas.before_answer = look
+    _switch(connected, False, rule_id)
+    assert saved == [True]
+
+
+def test_a_change_that_the_nas_ignores_is_an_error(connected, nas):
+    rule_id = nas.add_rule()
+    nas.ignore_updates = True
+    answer = _switch(connected, False, rule_id)
+    assert answer.status_code == 409
+    assert "still has its old" in answer.json()["detail"]["message"]
+
+
+def test_a_slow_change_is_checked_and_not_called_failed(connected, nas, monkeypatch):
+    rule_id = nas.add_rule()
+    _slow_changes(nas, monkeypatch)
+    assert _switch(connected, False, rule_id).status_code == 200
+    assert _entry(connected, rule_id)["enabled"] is False
+
+
+def _slow_changes(nas, monkeypatch):
+    """DSM applies a change and answers after the time limit."""
+    monkeypatch.setattr("app.core.nas_http.NAS_CHANGE_TIMEOUT", (5, 0.2))
+    nas.after_change = lambda api, method: api.endswith("ReverseProxy") and time.sleep(0.4)
+
+
+def test_a_slow_create_says_that_it_may_have_worked(connected, nas, monkeypatch):
+    _slow_changes(nas, monkeypatch)
+    rule = {"description": "x", "backend_fqdn": "localhost", "backend_port": 81, "frontend_fqdn": "a.example.com"}
+    answer = connected.post("/rules", json=rule)
+    assert answer.status_code == 504
+    assert "may still have been made" in answer.json()["detail"]["message"]
+    imported = connected.post("/rules/import", json=[{
+        "description": "y", "backend": {"fqdn": "localhost", "port": 1}, "frontend": {"fqdn": "b.example.com", "port": 443}
+    }]).json()
+    assert (imported["created"], imported["failed"]) == (1, 0)

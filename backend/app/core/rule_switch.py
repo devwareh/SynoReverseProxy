@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Optional
 
 from app.core.config import DATA_DIR
 from app.core.nas_errors import nas_error_detail
+from app.core.nas_http import NasRequestError
 from app.core.synology import SynoReverseProxyManager, get_entries, get_entry_id
 from app.utils.files import write_private_file
 
@@ -34,19 +35,33 @@ class SwitchError(Exception):
     """A rule couldn't be switched. ``str()`` is written for the user."""
 
 
+class RuleGoneError(SwitchError):
+    """The rule was deleted in the meantime."""
+
+
 # ---------------------------------------------------------------------------
 # What this app remembers
 # ---------------------------------------------------------------------------
 
-def _load() -> Dict[str, Any]:
-    """``{"off_profile": uuid or None, "previous_acl": {rule uuid: acl or None}}``"""
+def _load(to_change: bool = False) -> Dict[str, Any]:
+    """``{"off_profile": uuid or None, "previous_acl": {rule uuid: acl or None}}``
+
+    With ``to_change``, a file that can't be read is an error, and a damaged one is
+    set aside. Saving would otherwise erase what it still holds.
+    """
     try:
         data = json.loads(STORE_FILE.read_bytes())
         return {"off_profile": data.get("off_profile"), "previous_acl": dict(data.get("previous_acl") or {})}
     except FileNotFoundError:
         pass
-    except (OSError, ValueError, AttributeError, TypeError):
-        _logger.error("The list of turned-off rules (%s) can't be read.", STORE_FILE.name)
+    except OSError as exc:
+        _logger.error("The list of turned-off rules (%s) can't be read: %s", STORE_FILE.name, exc.strerror)
+        if to_change:
+            raise SwitchError(f"The file {STORE_FILE.name} in the data folder can't be read.") from None
+    except (ValueError, AttributeError, TypeError):
+        _logger.error("The list of turned-off rules (%s) is damaged.", STORE_FILE.name)
+        if to_change:
+            STORE_FILE.replace(STORE_FILE.with_suffix(".damaged"))
     return {"off_profile": None, "previous_acl": {}}
 
 
@@ -73,11 +88,24 @@ def _refuses_everyone(profile: Dict[str, Any]) -> bool:
 
 
 def _find_off_profile(mgr: SynoReverseProxyManager) -> Optional[Dict[str, Any]]:
-    return next((p for p in _acl_profiles(mgr) if p.get("name") == OFF_PROFILE_NAME), None)
+    """The known off profile, even if it was renamed in DSM, or else one with its name."""
+    known = _load()["off_profile"]
+    named = None
+    for profile in _acl_profiles(mgr):
+        if known and profile.get("UUID") == known and _refuses_everyone(profile):
+            return profile
+        if profile.get("name") == OFF_PROFILE_NAME:
+            named = profile
+    return named
 
 
 def ensure_off_profile(mgr: SynoReverseProxyManager) -> str:
     """Get the UUID of the profile that refuses everyone, creating or repairing it."""
+    with _lock:
+        return _ensure_off_profile(mgr)
+
+
+def _ensure_off_profile(mgr: SynoReverseProxyManager) -> str:
     profile = _find_off_profile(mgr)
     if profile is None:
         result = mgr.create_acl_profile(OFF_PROFILE_NAME, OFF_PROFILE_RULES)
@@ -93,7 +121,7 @@ def ensure_off_profile(mgr: SynoReverseProxyManager) -> str:
     if profile is None or not _refuses_everyone(profile):
         raise SwitchError("The NAS didn't store the access control profile that blocks visitors.")
 
-    store = _load()
+    store = _load(to_change=True)
     if store["off_profile"] != profile["UUID"]:
         store["off_profile"] = profile["UUID"]
         _save(store)
@@ -156,7 +184,7 @@ def _get_entry(mgr: SynoReverseProxyManager, rule_id: str) -> Dict[str, Any]:
     result = mgr.get_rule(rule_id)
     if not result.get("success"):
         if (result.get("error") or {}).get("code") == 404:
-            raise SwitchError("This rule no longer exists on the NAS.")
+            raise RuleGoneError("This rule no longer exists on the NAS.")
         raise SwitchError(nas_error_detail(result, "read the rule")["message"])
     return result["data"]["entry"]
 
@@ -168,9 +196,14 @@ def _set_acl(mgr: SynoReverseProxyManager, rule_id: str, acl: Optional[str]) -> 
         rule.pop(field, None)
     rule.setdefault("frontend", {})["acl"] = acl
 
-    result = mgr.update_rule(rule_id, rule)
-    if not result.get("success"):
-        raise SwitchError(nas_error_detail(result, "change the rule")["message"])
+    try:
+        result = mgr.update_rule(rule_id, rule)
+        if not result.get("success"):
+            raise SwitchError(nas_error_detail(result, "change the rule")["message"])
+    except NasRequestError as exc:
+        if not exc.maybe_done:
+            raise
+        # The answer didn't arrive in time. The check below shows whether it worked.
     if ((_get_entry(mgr, rule_id).get("frontend") or {}).get("acl") or None) != acl:
         raise SwitchError("The NAS accepted the change, but the rule still has its old access profile.")
 
@@ -184,7 +217,7 @@ def turn_off(mgr: SynoReverseProxyManager, rule_id: str) -> None:
             return
         # Remember the old profile first: losing it later would be worse than an
         # entry for a rule that stayed on, which nothing looks at.
-        store = _load()
+        store = _load(to_change=True)
         store["previous_acl"][rule_id] = previous
         _save(store)
         _set_acl(mgr, rule_id, off_uuid)
@@ -202,22 +235,51 @@ def turn_on(mgr: SynoReverseProxyManager, rule_id: str) -> None:
         if rule_id not in store["previous_acl"]:
             raise SwitchError(
                 "This app doesn't know which access control profile the rule had before. "
-                "Edit the rule and choose one yourself, or None to let everyone in."
+                "Edit the rule and choose one yourself, or None to let everyone in. Then turn it on."
             )
         acl = store["previous_acl"][rule_id]
         if acl and not any(p.get("UUID") == acl for p in _acl_profiles(mgr)):
             raise SwitchError(
                 "The access control profile this rule had before was deleted. "
-                "Edit the rule and choose another one, or None to let everyone in."
+                "Edit the rule and choose another one, or None to let everyone in. Then turn it on."
             )
         _set_acl(mgr, rule_id, acl)
         forget([rule_id])
 
 
-def remember_off(mgr: SynoReverseProxyManager, rule_id: str, acl_when_on: Optional[str]) -> None:
-    """Record a rule that was created switched off."""
+def check_profile(mgr: SynoReverseProxyManager, acl: Optional[str]) -> None:
+    """Refuse a profile that the NAS doesn't have."""
+    if acl and not any(p.get("UUID") == acl for p in _acl_profiles(mgr)):
+        raise SwitchError("The access control profile you chose no longer exists. Choose another one, or None.")
+
+
+def update_rule(mgr: SynoReverseProxyManager, rule_id: str, rule: Dict[str, Any]) -> Dict[str, Any]:
+    """Change a rule without turning it off or on. Returns DSM's answer.
+
+    The profile in ``rule`` is the one it has while it is on. The form it comes from
+    may have been open while the rule was turned off or on.
+    """
     with _lock:
-        store = _load()
+        current = (_get_entry(mgr, rule_id).get("frontend") or {}).get("acl") or None
+        wanted = rule["frontend"].get("acl") or None
+        off_uuid = off_profile_uuid(mgr, [{"frontend": {"acl": current or wanted}}])
+        is_off = bool(off_uuid) and current == off_uuid
+        if off_uuid and wanted == off_uuid:
+            wanted = current
+        if wanted != current:
+            check_profile(mgr, wanted)
+
+        rule = {**rule, "frontend": {**rule["frontend"], "acl": current if is_off else wanted}}
+        result = mgr.update_rule(rule_id, rule)
+        if is_off and wanted != off_uuid and result.get("success"):
+            remember_off(rule_id, wanted)
+        return result
+
+
+def remember_off(rule_id: str, acl_when_on: Optional[str]) -> None:
+    """Record the profile that a rule gets back when it is turned on."""
+    with _lock:
+        store = _load(to_change=True)
         store["previous_acl"][rule_id] = acl_when_on
         _save(store)
 

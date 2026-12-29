@@ -269,9 +269,8 @@ def import_rules(
     }
 
     known_profiles = None
-    off_uuid = rule_switch.off_profile_uuid(mgr, existing_rules)
 
-    for rule in rules:
+    for number, rule in enumerate(rules):
         label = (rule.get("description") if isinstance(rule, dict) else None) or "Unknown"
         try:
             parsed = _parse_imported_rule(rule)
@@ -305,34 +304,61 @@ def import_rules(
             starts_off = rule.get("enabled") is False
             if starts_off:
                 acl_when_on = parsed.acl
-                off_uuid = rule_switch.ensure_off_profile(mgr)
-                rule_obj["frontend"]["acl"] = off_uuid
+                rule_obj["frontend"]["acl"] = rule_switch.ensure_off_profile(mgr)
 
-            create_result = mgr.create_rule(rule_obj)
+            create_result = _create(mgr, rule_obj)
             if not create_result.get("success"):
                 raise ValueError(nas_error_detail(create_result, "create the rule")["message"])
             results["created"] += 1
             # Also catches two rules in the file that clash with each other
             existing_rules.append(rule_obj)
-            if starts_off and acl_when_on != off_uuid:
+            if starts_off and acl_when_on != rule_obj["frontend"]["acl"]:
                 _remember_imported_off_rule(mgr, rule_obj, acl_when_on)
-        except (ValueError, rule_switch.SwitchError, NasRequestError) as exc:
+        except (ValueError, rule_switch.SwitchError) as exc:
             results["failed"] += 1
             results["errors"].append({"rule": label, "error": str(exc)})
+        except (NasRequestError, HTTPException) as exc:
+            if not number and isinstance(exc, HTTPException):
+                raise  # Nothing was done, so the answer that asks for a new NAS login is right
+            # Say what was imported so far instead of losing it
+            results["failed"] += len(rules) - number
+            message = exc.detail["message"] if isinstance(exc, HTTPException) else str(exc)
+            left = len(rules) - number - 1
+            if left:
+                message += f" The {left} rule(s) after this one weren't tried."
+            results["errors"].append({"rule": label, "error": message})
+            break
 
     return results
+
+
+def _find_stored(mgr: SynoReverseProxyManager, rule_obj: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The rule on the NAS that has the address of ``rule_obj``."""
+    key = _frontend_key(rule_obj["frontend"]["fqdn"], rule_obj["frontend"]["port"])
+    for entry in get_entries(mgr.list_rules()):
+        frontend = entry.get("frontend") or {}
+        if _frontend_key(frontend.get("fqdn"), frontend.get("port")) == key:
+            return entry
+    return None
+
+
+def _create(mgr: SynoReverseProxyManager, rule_obj: Dict[str, Any]) -> Dict[str, Any]:
+    """Create a rule. When the answer doesn't arrive in time, look whether it worked."""
+    try:
+        return mgr.create_rule(rule_obj)
+    except NasRequestError as exc:
+        if exc.maybe_done and _find_stored(mgr, rule_obj):
+            return {"success": True}
+        raise
 
 
 def _remember_imported_off_rule(
     mgr: SynoReverseProxyManager, rule_obj: Dict[str, Any], acl_when_on: Optional[str]
 ) -> None:
     """Record the profile of a rule that was imported switched off, under its new ID."""
-    key = _frontend_key(rule_obj["frontend"]["fqdn"], rule_obj["frontend"]["port"])
-    for entry in get_entries(mgr.list_rules()):
-        frontend = entry.get("frontend") or {}
-        if _frontend_key(frontend.get("fqdn"), frontend.get("port")) == key:
-            rule_switch.remember_off(mgr, get_entry_id(entry), acl_when_on)
-            return
+    entry = _find_stored(mgr, rule_obj)
+    if entry:
+        rule_switch.remember_off(get_entry_id(entry), acl_when_on)
 
 
 @router.post("/validate")

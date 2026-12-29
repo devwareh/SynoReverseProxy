@@ -39,6 +39,26 @@ def test_update(connected, nas):
     assert json.loads(call[4]["entry"])["frontend"]["acl"] is None, "Removing the profile is sent, not left out"
 
 
+def test_update_keeps_what_this_app_doesnt_know(connected, nas):
+    rule_id = nas.add_rule(new_in_dsm_8={"a": 1})
+    nas.rules[rule_id]["frontend"]["https"]["http2"] = True
+    assert connected.put(f"/rules/{rule_id}", json=_rule(frontend_hsts=True)).status_code == 200
+    stored = nas.rules[rule_id]
+    assert stored["new_in_dsm_8"] == {"a": 1}
+    assert stored["frontend"]["https"] == {"hsts": True, "http2": True}
+
+
+def test_a_deleted_profile_is_refused(connected, nas):
+    gone = "599e36d8-f3cc-4e81-8f95-4e175ced9bdc"
+    assert connected.post("/rules", json=_rule(acl=gone)).status_code == 400
+    rule_id = nas.add_rule()
+    answer = connected.put(f"/rules/{rule_id}", json=_rule(acl=gone))
+    assert answer.status_code == 400 and "no longer exists" in answer.json()["detail"]["message"]
+    # A rule that already has one can still be edited
+    rule_id = nas.add_rule(fqdn="b.example.com", acl=gone)
+    assert connected.put(f"/rules/{rule_id}", json=_rule(acl=gone)).status_code == 200
+
+
 def test_delete(connected, nas):
     first, second, third = (nas.add_rule(fqdn=f"{n}.example.com") for n in "abc")
     assert connected.delete(f"/rules/{first}").status_code == 200

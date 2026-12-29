@@ -15,19 +15,31 @@ from app.utils.redact import redact
 _logger = logging.getLogger(__name__)
 
 # Seconds to connect and to wait for an answer. DSM reloads its web server after
-# a change to a rule, which can take a while on a small NAS.
+# a change to a rule, which can take more than 15 seconds on a small NAS.
 NAS_TIMEOUT = (5, 30)
+NAS_CHANGE_TIMEOUT = (5, 120)
 _REDIRECTS = (301, 302, 303, 307, 308)
 _MAX_REDIRECTS = 3
 
 
 class NasRequestError(Exception):
-    """The NAS couldn't be reached or didn't answer like DSM. ``str()`` is safe to show."""
+    """The NAS couldn't be reached or didn't answer like DSM. ``str()`` is safe to show.
+
+    ``maybe_done`` is true when the NAS got a change, but its answer didn't arrive.
+    """
+
+    def __init__(self, message: str, maybe_done: bool = False):
+        super().__init__(message)
+        self.maybe_done = maybe_done
 
 
 def _origin(url: str) -> str:
     parts = urlsplit(url)
-    return f"{parts.scheme}://{parts.hostname}{f':{parts.port}' if parts.port else ''}"
+    try:
+        port = f":{parts.port}" if parts.port else ""
+    except ValueError:  # Not a number
+        port = ""
+    return f"{parts.scheme}://{parts.hostname}{port}"
 
 
 def _explain(exc: Exception, url: str) -> str:
@@ -64,23 +76,31 @@ def nas_request(
     params: Optional[Dict[str, Any]] = None,
     data: Optional[Dict[str, Any]] = None,
     verify: bool = True,
-    timeout=NAS_TIMEOUT,
+    is_change: bool = False,
 ) -> Dict[str, Any]:
     """Send a request to DSM and return the decoded JSON answer.
 
     ``http`` is a requests session. Raises NasRequestError when there is no
     usable answer. An answer that says ``success: false`` is returned as is.
+
+    ``is_change`` waits longer, because DSM reloads its web server before it answers.
     """
     for _ in range(_MAX_REDIRECTS + 1):
         try:
             # requests would turn a redirected POST into a GET and lose the body,
             # so redirects (DSM's http to https) are followed here instead.
             resp = getattr(http, method)(
-                url, params=params, verify=verify, timeout=timeout, allow_redirects=False,
+                url, params=params, verify=verify, allow_redirects=False,
+                timeout=NAS_CHANGE_TIMEOUT if is_change else NAS_TIMEOUT,
                 **({"data": data} if data is not None else {}),
             )
         except requests.exceptions.RequestException as exc:
             _logger.warning("NAS request failed: %s", redact(exc))
+            if is_change and isinstance(exc, requests.exceptions.ReadTimeout):
+                raise NasRequestError(
+                    "The NAS is taking very long. The change may still have been made: "
+                    "reload the rules before you try again.", maybe_done=True
+                ) from None
             raise NasRequestError(_explain(exc, url)) from None
 
         location = resp.headers.get("Location") if resp.status_code in _REDIRECTS else None

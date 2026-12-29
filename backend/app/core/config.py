@@ -3,7 +3,7 @@ import logging
 import os
 import socket
 from pathlib import Path
-from typing import Optional
+from typing import List, Optional
 
 from dotenv import dotenv_values, find_dotenv
 
@@ -47,6 +47,11 @@ def env_int(name: str, default: int, minimum: int = 1) -> int:
         _logger.warning("%s must be a whole number of at least %d. Using %d.", name, minimum, default)
         return default
     return number
+
+
+def cors_origins() -> List[str]:
+    """The other websites that may use the API."""
+    return [origin.strip() for origin in env_str("CORS_ORIGINS", "").split(",") if origin.strip()]
 
 
 # Load environment variables from config/.env

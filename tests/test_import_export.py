@@ -91,3 +91,19 @@ def test_a_long_import_doesnt_freeze_the_app(connected, nas, anonymous):
     waited = time.monotonic() - started
     worker.join()
     assert waited < 0.3
+
+
+def test_a_lost_connection_keeps_the_count(connected, nas):
+    """The answer used to say only that the login was lost, not that rules had been created."""
+    nas.otp = "123456"
+
+    def lose_the_nas(api, method):
+        if len(nas.rules) == 2:
+            nas.sessions.clear()
+            nas.devices.clear()
+
+    nas.before_answer = lose_the_nas
+    result = _import(connected, [_rule(f"{n}.example.com") for n in "abcde"])
+    assert (result["created"], result["failed"]) == (2, 3)
+    (error,) = result["errors"]
+    assert "The 2 rule(s) after this one weren't tried" in error["error"]
