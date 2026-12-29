@@ -1,83 +1,72 @@
-version: '3.8'
-
 services:
   backend:
     image: ghcr.io/devwareh/syno-reverse-proxy-backend:latest
-    # Uncomment below to build from source instead of using published image
-    # build:
-    #   context: ./backend
-    #   dockerfile: Dockerfile
-    #   args:
-    #     - BACKEND_PORT=${BACKEND_PORT:-18888}
+    # To build from source, see docker-compose.build.yml
     container_name: syno-reverse-proxy-backend
-    ports:
-      - "${BACKEND_PORT:-18888}:${BACKEND_PORT:-18888}"
+    # Not reachable from outside: the web UI passes requests on to it, and shows the API
+    # documentation under /docs. To open the port anyway, for example for a script, add
+    # this in docker-compose.override.yml:
+    #   services:
+    #     backend:
+    #       ports: ["127.0.0.1:18888:18888"]
     volumes:
       - ./data:/app/data
       - ./logs:/app/logs
       - ./config:/app/config
     environment:
-      # Required: Synology NAS Configuration
-      - SYNOLOGY_NAS_URL=${SYNOLOGY_NAS_URL}
-      - SYNOLOGY_USERNAME=${SYNOLOGY_USERNAME}
-      - SYNOLOGY_PASSWORD=${SYNOLOGY_PASSWORD}
-      # Optional: OTP code (only needed for first login)
+      # Required: Synology NAS configuration.
+      # Can also be set in config/.env, which is read for every value left blank here.
+      - SYNOLOGY_NAS_URL=${SYNOLOGY_NAS_URL:-}
+      - SYNOLOGY_USERNAME=${SYNOLOGY_USERNAME:-}
+      - SYNOLOGY_PASSWORD=${SYNOLOGY_PASSWORD:-}
+      # Optional: OTP code (only needed for the first login; the web UI asks for it too)
       - SYNOLOGY_OTP_CODE=${SYNOLOGY_OTP_CODE:-}
-      # Optional: Device name (defaults to hostname)
+      # Optional: Name under which DSM lists this app as a trusted device
       - SYNOLOGY_DEVICE_NAME=${SYNOLOGY_DEVICE_NAME:-}
       # Optional: Session expiry in seconds (default: 518400 = 6 days)
-      - SYNOLOGY_SESSION_EXPIRY_SECS=${SYNOLOGY_SESSION_EXPIRY_SECS:-518400}
-      # Web UI Authentication (defaults to admin/admin - CHANGE IN PRODUCTION!)
-      - APP_USERNAME=${APP_USERNAME:-admin}
-      - APP_PASSWORD=${APP_PASSWORD:-admin}
-      # Optional: Session secret key (auto-generated if not provided)
-      - APP_SESSION_SECRET_KEY=${APP_SESSION_SECRET_KEY:-}
+      - SYNOLOGY_SESSION_EXPIRY_SECS=${SYNOLOGY_SESSION_EXPIRY_SECS:-}
+      # Optional: Check the certificate of the NAS (default: false, for self-made certificates)
+      - SYNOLOGY_SSL_VERIFY=${SYNOLOGY_SSL_VERIFY:-}
+      # Web UI login. Leave blank to choose it in the browser at the first start.
+      - APP_USERNAME=${APP_USERNAME:-}
+      - APP_PASSWORD=${APP_PASSWORD:-}
+      # Optional: No web login at all. Only for use behind an access control profile!
+      - APP_DISABLE_AUTH=${APP_DISABLE_AUTH:-}
       # Optional: Web session expiry in seconds (default: 3600 = 1 hour)
-      - APP_SESSION_EXPIRY_SECS=${APP_SESSION_EXPIRY_SECS:-3600}
+      - APP_SESSION_EXPIRY_SECS=${APP_SESSION_EXPIRY_SECS:-}
       # Optional: Remember me expiry in seconds (default: 2592000 = 30 days)
-      - APP_REMEMBER_ME_EXPIRY_SECS=${APP_REMEMBER_ME_EXPIRY_SECS:-2592000}
+      - APP_REMEMBER_ME_EXPIRY_SECS=${APP_REMEMBER_ME_EXPIRY_SECS:-}
       # Security settings
-      - APP_USE_HTTPS=${APP_USE_HTTPS:-false}
-      - APP_RATE_LIMIT_ENABLED=${APP_RATE_LIMIT_ENABLED:-true}
-      - APP_RATE_LIMIT_MAX_ATTEMPTS=${APP_RATE_LIMIT_MAX_ATTEMPTS:-5}
-      - APP_RATE_LIMIT_WINDOW=${APP_RATE_LIMIT_WINDOW:-300}
-      # CORS Allowed Origins (comma-separated list of URLs)
+      - APP_USE_HTTPS=${APP_USE_HTTPS:-}
+      - APP_RATE_LIMIT_ENABLED=${APP_RATE_LIMIT_ENABLED:-}
+      - APP_RATE_LIMIT_MAX_ATTEMPTS=${APP_RATE_LIMIT_MAX_ATTEMPTS:-}
+      - APP_RATE_LIMIT_WINDOW=${APP_RATE_LIMIT_WINDOW:-}
+      # Optional: Other websites that may use the API (comma-separated list of URLs)
       - CORS_ORIGINS=${CORS_ORIGINS:-}
+      # Optional: "development" allows development servers on the local network to use the API
+      - ENVIRONMENT=${ENVIRONMENT:-}
+      # Optional: How much is logged: DEBUG, INFO, WARNING or ERROR (default: INFO)
+      - LOG_LEVEL=${LOG_LEVEL:-}
       # User/Group IDs for file ownership (optional, defaults to root if not set)
       - PUID=${PUID:-}
       - PGID=${PGID:-}
-      # Backend port (must match the port mapping above)
+      # Backend port inside the Docker network
       - BACKEND_PORT=${BACKEND_PORT:-18888}
+      # Who may say on whose behalf a request comes: the web UI's container. It is needed
+      # to count failed logins per visitor. Docker gives containers an address from
+      # 172.16.0.0/12 unless told otherwise. Never use * here.
+      - FORWARDED_ALLOW_IPS=${FORWARDED_ALLOW_IPS:-127.0.0.1,172.16.0.0/12}
+    # The image brings its own health check
     restart: unless-stopped
-    healthcheck:
-      test:
-        [
-          "CMD",
-          "python",
-          "-c",
-          "import os,requests; requests.get(f\"http://localhost:{os.getenv('BACKEND_PORT','18888')}/\", timeout=5)",
-        ]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 10s
     networks:
       - syno-network
 
   frontend:
     image: ghcr.io/devwareh/syno-reverse-proxy-frontend:latest
-    # Uncomment below to build from source instead of using published image
-    # build:
-    #   context: ./frontend
-    #   dockerfile: Dockerfile
-    #   args:
-    #     - REACT_APP_API_URL=
-    #     - REACT_APP_API_PORT=${BACKEND_PORT:-18888}
-    #     - NGINX_PORT=${FRONTEND_PORT:-8889}
+    # To build from source, see docker-compose.build.yml
     container_name: syno-reverse-proxy-frontend
     ports:
       - "${FRONTEND_PORT:-8889}:${FRONTEND_PORT:-8889}"
-
     environment:
       # Frontend nginx port (must match the port mapping above)
       - NGINX_PORT=${FRONTEND_PORT:-8889}
@@ -85,13 +74,8 @@ services:
       - BACKEND_PORT=${BACKEND_PORT:-18888}
     depends_on:
       - backend
+    # The image brings its own health check
     restart: unless-stopped
-    healthcheck:
-      test: [ "CMD-SHELL", "wget --quiet --tries=1 --spider http://127.0.0.1:$${NGINX_PORT:-8889}/ || exit 1" ]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 10s
     networks:
       - syno-network
 

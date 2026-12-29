@@ -2,7 +2,7 @@
 # Multi-stage build: Build React app, then serve with nginx
 
 # Stage 1: Build React application
-FROM node:18-alpine AS builder
+FROM node:22-alpine AS builder
 
 WORKDIR /app
 
@@ -21,18 +21,6 @@ COPY . .
 # Build argument for version (passed from CI/CD or defaults to package.json version)
 ARG APP_VERSION
 ENV APP_VERSION=${APP_VERSION}
-
-# Build argument for API URL
-# Note: In Docker, the browser (client-side) needs to access backend via host
-# So we use window.location.hostname fallback, or set this to empty to use fallback
-# For Portainer/external access, you may want to set this to your NAS hostname:PORT
-ARG REACT_APP_API_URL=
-ENV REACT_APP_API_URL=$REACT_APP_API_URL
-
-# Build argument for backend API port (used by frontend to connect to backend)
-# This should match BACKEND_PORT from docker-compose.yml
-ARG REACT_APP_API_PORT=18888
-ENV REACT_APP_API_PORT=$REACT_APP_API_PORT
 
 # Generate version.js from APP_VERSION build arg
 RUN if [ -n "$APP_VERSION" ]; then \
@@ -56,7 +44,7 @@ RUN npm run build
 # Stage 2: Serve with nginx
 FROM nginx:alpine
 
-# Install gettext for envsubst
+# envsubst fills in the ports
 RUN apk add --no-cache gettext
 
 # Copy nginx config template
@@ -78,7 +66,7 @@ EXPOSE ${NGINX_PORT}
 
 # Health check (port will be set via env var at runtime)
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
-    CMD sh -c 'wget --quiet --tries=1 --spider http://127.0.0.1:${NGINX_PORT:-8889}/ || exit 1'
+    CMD wget --quiet --tries=1 --spider "http://127.0.0.1:${NGINX_PORT:-8889}/" || exit 1
 
 # Use custom entrypoint
 ENTRYPOINT ["/docker-entrypoint.sh"]

@@ -36,15 +36,15 @@ By participating in this project, you agree to abide by our [Code of Conduct](CO
 4. Write or update tests as needed
 5. Ensure all tests pass:
    ```bash
-   # Backend tests (env vars required even for unit tests)
-   SYNOLOGY_NAS_URL=http://localhost:5000 SYNOLOGY_USERNAME=test SYNOLOGY_PASSWORD=test \
-     pytest tests/ -v
+   # Backend tests and linter
+   pytest
+   ruff check .
 
    # Frontend tests
-   cd frontend && npm test -- --watchAll=false
+   (cd frontend && npm run lint && npm test -- --watchAll=false)
 
    # Frontend build check
-   cd frontend && npm run build
+   (cd frontend && npm run build)
    ```
 6. Commit with a descriptive message:
    ```bash
@@ -57,7 +57,7 @@ By participating in this project, you agree to abide by our [Code of Conduct](CO
 ### Prerequisites
 
 - Python 3.10+
-- Node.js 18+
+- Node.js 20+
 - Docker (optional, for container testing)
 
 ### Backend Setup
@@ -68,12 +68,11 @@ python -m venv venv
 source venv/bin/activate  # or `venv\Scripts\activate` on Windows
 
 # Install dependencies
-pip install -r backend/requirements.txt
-pip install pytest pytest-cov ruff
+pip install -r backend/requirements-dev.txt
 
 # Run backend
 cd backend
-uvicorn app.main:app --reload --port 8000
+ENVIRONMENT=development uvicorn app.main:app --reload --port 18888
 ```
 
 ### Frontend Setup
@@ -86,20 +85,21 @@ npm start
 
 ### Running Tests
 
-Backend tests require three env vars (values can be fake for unit tests that mock the NAS):
+The backend tests need no NAS and no settings. They start a small stand-in for DSM (`tests/fake_nas.py`) and keep their files in a temporary folder.
 
 ```bash
 # All backend tests
-SYNOLOGY_NAS_URL=http://localhost:5000 SYNOLOGY_USERNAME=test SYNOLOGY_PASSWORD=test \
-  pytest tests/ -v
+pytest
 
 # With coverage report
-SYNOLOGY_NAS_URL=http://localhost:5000 SYNOLOGY_USERNAME=test SYNOLOGY_PASSWORD=test \
-  pytest tests/ -v --cov=backend/app --cov-report=term-missing
+pytest --cov=backend/app --cov-report=term-missing
 
 # Single test file
-SYNOLOGY_NAS_URL=http://localhost:5000 SYNOLOGY_USERNAME=test SYNOLOGY_PASSWORD=test \
-  pytest tests/test_acl.py -v
+pytest tests/test_acl.py -v
+
+# The tests of the nginx configuration are skipped unless nginx is installed
+brew install nginx gettext        # macOS
+sudo apt install nginx-light gettext-base   # Debian, Ubuntu
 
 # Frontend tests
 cd frontend && npm test -- --watchAll=false
@@ -112,13 +112,14 @@ cd frontend && npm test -- --watchAll=false
 - Follow PEP 8 style guide
 - Use type hints for function arguments and return values
 - Write docstrings for public functions and classes
-- Run `ruff check backend/` before committing
+- Run `ruff check .` before committing
 
 ### JavaScript (Frontend)
 
 - Use functional components with hooks
 - Follow React best practices
 - Use meaningful variable and function names
+- Run `npm run lint` before committing
 
 ### Commit Messages
 

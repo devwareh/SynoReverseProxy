@@ -1,11 +1,20 @@
 """API routes for reverse proxy rule CRUD operations."""
-from fastapi import APIRouter, HTTPException, Depends
-from typing import List
-from app.api.dependencies import get_mgr, get_current_user
-from app.core.synology import SynoReverseProxyManager
-from app.models.schemas import ReverseProxyRule
+from typing import Any, Dict, List
+
+from fastapi import APIRouter, Depends, HTTPException
+
+from app.api.dependencies import get_current_user, get_mgr
+from app.api.results import require_success
+from app.core import rule_switch
+from app.core.nas_http import NasRequestError
+from app.core.synology import SynoReverseProxyManager, get_entries
+from app.models.schemas import ReverseProxyRule, SwitchRequest
 
 router = APIRouter(prefix="/rules", tags=["rules"])
+
+
+def _with_entries(result: Dict[str, Any], entries: List[Dict[str, Any]]) -> Dict[str, Any]:
+    return {**result, "data": {**(result.get("data") or {}), "entries": entries}}
 
 
 @router.get("")
@@ -13,14 +22,12 @@ def list_rules(
     mgr: SynoReverseProxyManager = Depends(get_mgr),
     _: str = Depends(get_current_user)
 ):
-    """List all reverse proxy rules."""
-    try:
-        return mgr.list_rules()
-    except HTTPException:
-        # Re-raise HTTPException (e.g., from get_mgr() for auth errors)
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to list rules: {str(e)}")
+    """List all reverse proxy rules.
+
+    Each rule has ``enabled``. It is false for a rule that was turned off here.
+    """
+    result = require_success(mgr.list_rules(), "list the rules", status_code=502)
+    return _with_entries(result, rule_switch.annotate(mgr, get_entries(result)))
 
 
 @router.get("/{rule_id}")
@@ -30,15 +37,8 @@ def get_rule(
     _: str = Depends(get_current_user)
 ):
     """Get a single reverse proxy rule by ID."""
-    try:
-        result = mgr.get_rule(rule_id)
-        if not result.get("success"):
-            raise HTTPException(status_code=404, detail=f"Rule not found: {result}")
-        return result
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to get rule: {str(e)}")
+    result = require_success(mgr.get_rule(rule_id), "read the rule", status_code=502)
+    return {**result, "data": {"entry": rule_switch.annotate(mgr, [result["data"]["entry"]])[0]}}
 
 
 @router.post("")
@@ -48,16 +48,7 @@ def create_rule(
     _: str = Depends(get_current_user)
 ):
     """Create a new reverse proxy rule."""
-    try:
-        rule_obj = mgr.build_rule(**rule.dict())
-        result = mgr.create_rule(rule_obj)
-        if not result.get("success"):
-            raise HTTPException(status_code=400, detail=str(result))
-        return result
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to create rule: {str(e)}")
+    return require_success(mgr.create_rule(mgr.build_rule(**rule.model_dump())), "create the rule")
 
 
 @router.put("/{rule_id}")
@@ -68,16 +59,7 @@ def update_rule(
     _: str = Depends(get_current_user)
 ):
     """Update an existing reverse proxy rule."""
-    try:
-        rule_obj = mgr.build_rule(**rule.dict())
-        result = mgr.update_rule(rule_id, rule_obj)
-        if not result.get("success"):
-            raise HTTPException(status_code=400, detail=str(result))
-        return result
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to update rule: {str(e)}")
+    return require_success(mgr.update_rule(rule_id, mgr.build_rule(**rule.model_dump())), "change the rule")
 
 
 @router.delete("/{rule_id}")
@@ -87,22 +69,9 @@ def delete_rule(
     _: str = Depends(get_current_user)
 ):
     """Delete a single reverse proxy rule by ID."""
-    try:
-        result = mgr.delete_rule(rule_id)
-        
-        # Check for actual deletion success
-        if not result.get("success"):
-            raise HTTPException(status_code=400, detail=str(result))
-        
-        # Additional check: some APIs return success but with error details
-        if result.get("error"):
-            raise HTTPException(status_code=400, detail=str(result.get("error")))
-        
-        return result
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to delete rule: {str(e)}")
+    result = require_success(mgr.delete_rule(rule_id), "delete the rule")
+    rule_switch.forget([rule_id])
+    return result
 
 
 @router.post("/bulk-delete")
@@ -112,23 +81,41 @@ def bulk_delete_rules(
     _: str = Depends(get_current_user)
 ):
     """Delete multiple reverse proxy rules by IDs."""
-    try:
-        if not rule_ids or len(rule_ids) == 0:
-            raise HTTPException(status_code=400, detail="No rule IDs provided")
-        
-        result = mgr.delete_rules(rule_ids)
-        
-        # Check for actual deletion success
-        if not result.get("success"):
-            raise HTTPException(status_code=400, detail=str(result))
-        
-        # Additional check: some APIs return success but with error details
-        if result.get("error"):
-            raise HTTPException(status_code=400, detail=str(result.get("error")))
-        
-        return result
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to delete rules: {str(e)}")
+    if not rule_ids:
+        raise HTTPException(status_code=400, detail="No rule IDs provided")
 
+    result = require_success(mgr.delete_rules(rule_ids), "delete the rules")
+    rule_switch.forget(rule_ids)
+    return result
+
+
+@router.post("/switch")
+def switch_rules(
+    request: SwitchRequest,
+    mgr: SynoReverseProxyManager = Depends(get_mgr),
+    _: str = Depends(get_current_user)
+):
+    """Turn rules on or off.
+
+    DSM has no switch for this, so an "off" rule gets an access control profile
+    that refuses every visitor. See app/core/rule_switch.py.
+    """
+    switch = rule_switch.turn_on if request.enabled else rule_switch.turn_off
+    results = []
+    for rule_id in dict.fromkeys(request.ids):
+        try:
+            switch(mgr, rule_id)
+            results.append({"id": rule_id, "success": True})
+        except (rule_switch.SwitchError, NasRequestError) as exc:
+            results.append({"id": rule_id, "success": False, "message": str(exc)})
+
+    failed = [r for r in results if not r["success"]]
+    if failed:
+        done = len(results) - len(failed)
+        message = failed[0]["message"]
+        if len(results) > 1:
+            message = f"{done} of {len(results)} rules were switched. {message}"
+        raise HTTPException(
+            status_code=409, detail={"error": "switch_failed", "message": message, "results": results}
+        )
+    return {"success": True, "results": results}

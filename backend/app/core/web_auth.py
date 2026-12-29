@@ -1,18 +1,36 @@
 """Web UI authentication and session management."""
-import bcrypt
-import secrets
-import time
 import json
-from typing import Dict, Any, Optional
-from collections import defaultdict
+import logging
+import secrets
+import threading
+import time
+from typing import Any, Dict, List, Optional
+
+import bcrypt
+
 from app.core.config import CONFIG_DIR, DATA_DIR
 from app.utils.encryption import FERNET
+from app.utils.files import write_private_file
 
-# Session storage (persisted to disk, encrypted)
+_logger = logging.getLogger(__name__)
+
+MIN_PASSWORD_LENGTH = 8
+# bcrypt only looks at the first 72 bytes. bcrypt 4 dropped the rest silently,
+# bcrypt 5 raises instead.
+MAX_PASSWORD_BYTES = 72
+
+# Session storage (persisted to disk, encrypted). Requests run in a thread pool,
+# so every read or change of the dict happens under the lock.
 _sessions: Dict[str, Dict[str, Any]] = {}
+_sessions_lock = threading.RLock()
 
-# Rate limiting: track failed login attempts per IP/username
-_failed_attempts: Dict[str, list] = defaultdict(list)
+# Rate limiting: times of recent failed attempts per IP/username
+_failed_attempts: Dict[str, List[float]] = {}
+_failed_attempts_lock = threading.Lock()
+_MAX_TRACKED_IDENTIFIERS = 1000
+
+# Serialises changes to the login file (setup, password change)
+_auth_file_lock = threading.RLock()
 
 # Web auth file path
 WEB_AUTH_FILE = CONFIG_DIR / ".web_auth.json"
@@ -20,314 +38,329 @@ WEB_AUTH_FILE = CONFIG_DIR / ".web_auth.json"
 WEB_SESSIONS_FILE = DATA_DIR / "web_sessions.json.enc"
 
 
+class WebAuthFileError(Exception):
+    """The login file exists but can't be used.
+
+    This must never be treated like a missing file: that would open the setup
+    wizard and let anyone on the network choose the admin password.
+    """
+
+
+def _password_bytes(password: str) -> bytes:
+    return password.encode('utf-8')[:MAX_PASSWORD_BYTES]
+
+
+def password_problem(password: str) -> Optional[str]:
+    """Return why ``password`` can't be a new password, or None when it can."""
+    if not password or len(password) < MIN_PASSWORD_LENGTH:
+        return f"must be at least {MIN_PASSWORD_LENGTH} characters long."
+    if len(password.encode('utf-8')) > MAX_PASSWORD_BYTES:
+        return f"must be at most {MAX_PASSWORD_BYTES} characters long (fewer with accents or emoji)."
+    if '\x00' in password:
+        return "contains a character that can't be used."
+    return None
+
+
 def hash_password(password: str) -> str:
     """Hash a password using bcrypt."""
-    salt = bcrypt.gensalt()
-    return bcrypt.hashpw(password.encode('utf-8'), salt).decode('utf-8')
+    return bcrypt.hashpw(_password_bytes(password), bcrypt.gensalt()).decode('utf-8')
 
 
 def verify_password(password: str, hashed: str) -> bool:
     """Verify a password against a hash."""
     try:
-        return bcrypt.checkpw(password.encode('utf-8'), hashed.encode('utf-8'))
+        return bcrypt.checkpw(_password_bytes(password), hashed.encode('utf-8'))
     except Exception:
         return False
 
 
 def load_web_auth() -> Dict[str, Any]:
-    """Load web authentication credentials from file."""
-    if WEB_AUTH_FILE.exists():
-        try:
-            with open(WEB_AUTH_FILE, 'r') as f:
-                return json.load(f)
-        except Exception:
-            pass
-    
-    # Return empty dict if file doesn't exist
-    return {}
+    """Load web authentication credentials from file.
+
+    Returns an empty dict when no login was ever stored, and raises
+    WebAuthFileError when there is a file but it is damaged or unreadable.
+    """
+    try:
+        content = WEB_AUTH_FILE.read_bytes()
+    except FileNotFoundError:
+        return {}
+    except OSError as exc:
+        _logger.error("The web login file can't be read: %s", exc.strerror)
+        raise WebAuthFileError("unreadable") from exc
+
+    try:
+        data = json.loads(content)
+    except ValueError as exc:
+        _logger.error("The web login file is damaged. See 'Password recovery' in the README.")
+        raise WebAuthFileError("damaged") from exc
+    if not isinstance(data, dict) or not data.get('username') or not data.get('password_hash'):
+        _logger.error("The web login file is incomplete. See 'Password recovery' in the README.")
+        raise WebAuthFileError("incomplete")
+    return data
 
 
-def save_web_auth(username: str, password_hash: str):
-    """Save web authentication credentials to file."""
-    auth_data = {
+def save_web_auth(username: str, password_hash: str, env_login: Optional[Dict[str, str]] = None):
+    """Save web authentication credentials to file.
+
+    ``env_login`` records which APP_USERNAME/APP_PASSWORD were last taken over.
+    """
+    now = time.time()
+    auth_data: Dict[str, Any] = {
         "username": username,
         "password_hash": password_hash,
-        "created_at": time.time(),
-        "updated_at": time.time()
+        "created_at": now,
+        "updated_at": now,
     }
-    
+    if env_login:
+        auth_data["env_login"] = env_login
+
     # Ensure config directory exists
     CONFIG_DIR.mkdir(exist_ok=True, mode=0o755)
-    
-    # Write to file with restricted permissions
-    with open(WEB_AUTH_FILE, 'w') as f:
-        json.dump(auth_data, f, indent=2)
-    
-    # Set file permissions to 600 (read/write for owner only)
-    try:
-        WEB_AUTH_FILE.chmod(0o600)
-    except Exception:
-        pass  # Ignore permission errors on some systems
+    write_private_file(WEB_AUTH_FILE, json.dumps(auth_data, indent=2).encode('utf-8'))
 
 
-def initialize_web_auth(username: str, password: str, force_update: bool = False) -> bool:
-    """Initialize web auth credentials if they don't exist.
-    
-    This ensures credentials are always available, even on first run.
-    If credentials already exist, they are not overwritten unless force_update=True.
-    
-    Args:
-        username: Username for authentication
-        password: Password to hash and store
-        force_update: If True, update existing credentials (use with caution)
+def sync_web_auth_from_env(username: str, password: str) -> None:
+    """Take over APP_USERNAME/APP_PASSWORD on first start and whenever they change.
+
+    A password changed in the web UI must survive a restart, so the environment
+    only wins when it differs from the environment login that was applied last.
     """
-    auth_data = load_web_auth()
-    
-    if not auth_data or not auth_data.get('password_hash') or force_update:
-        # No existing auth, or force update requested
+    with _auth_file_lock:
+        try:
+            stored = load_web_auth()
+        except WebAuthFileError:
+            _logger.warning("Replacing the damaged web login file with APP_USERNAME and APP_PASSWORD.")
+            stored = {}
+
+        applied = stored.get("env_login") or {}
+        if applied:
+            unchanged = (
+                applied.get("username") == username
+                and verify_password(password, applied.get("password_hash", ""))
+            )
+            if unchanged:
+                return
+
+        if stored and not applied:
+            # Written by version 1.6.2 or older, which didn't record the environment login.
+            if stored["username"] != username or not verify_password(password, stored["password_hash"]):
+                _logger.warning(
+                    "APP_USERNAME or APP_PASSWORD differs from the saved web login. The saved login "
+                    "stays in use, because it may have been changed in the web UI. From now on, "
+                    "changing APP_PASSWORD changes the login."
+                )
+            env_login = {"username": username, "password_hash": hash_password(password)}
+            save_web_auth(stored["username"], stored["password_hash"], env_login)
+            return
+
         password_hash = hash_password(password)
-        save_web_auth(username, password_hash)
-        return True
-    
-    return False
+        save_web_auth(username, password_hash, {"username": username, "password_hash": password_hash})
+        if applied:
+            delete_all_sessions()
+            _logger.warning("The web login was changed to the new APP_USERNAME and APP_PASSWORD.")
+
+
+def uses_default_login() -> bool:
+    """True while the login is still admin/admin, the default of older compose files."""
+    try:
+        stored = load_web_auth()
+    except WebAuthFileError:
+        return False
+    return stored.get("username") == "admin" and verify_password("admin", stored.get("password_hash", ""))
+
+
+# Compared against when the username is wrong, so both cases take equally long.
+_DUMMY_HASH = hash_password(secrets.token_urlsafe(16))
 
 
 def verify_web_credentials(username: str, password: str) -> bool:
     """Verify web UI credentials."""
     auth_data = load_web_auth()
-    
-    if not auth_data:
-        return False
-    
-    stored_username = auth_data.get('username')
-    stored_hash = auth_data.get('password_hash')
-    
-    if not stored_username or not stored_hash:
-        return False
-    
-    if username != stored_username:
-        return False
-    
-    return verify_password(password, stored_hash)
+    known_user = bool(auth_data) and secrets.compare_digest(
+        username.encode('utf-8'), auth_data['username'].encode('utf-8')
+    )
+    matches = verify_password(password, auth_data['password_hash'] if known_user else _DUMMY_HASH)
+    return known_user and matches
 
 
 def update_password(current_password: str, new_password: str) -> bool:
-    """Update web UI password."""
-    auth_data = load_web_auth()
-    
-    if not auth_data:
-        return False
-    
-    stored_username = auth_data.get('username')
-    stored_hash = auth_data.get('password_hash')
-    
-    if not stored_username or not stored_hash:
-        return False
-    
-    # Verify current password
-    if not verify_password(current_password, stored_hash):
-        return False
-    
-    # Validate new password
-    if len(new_password) < 8:
-        return False
-    
-    # Hash and save new password
-    new_hash = hash_password(new_password)
-    save_web_auth(stored_username, new_hash)
-    
+    """Update web UI password. Returns False if the current one is wrong or the new one unusable."""
+    with _auth_file_lock:
+        auth_data = load_web_auth()
+        if not auth_data or not verify_password(current_password, auth_data['password_hash']):
+            return False
+        if password_problem(new_password):
+            return False
+        save_web_auth(auth_data['username'], hash_password(new_password), auth_data.get('env_login'))
+
     # Invalidate all existing sessions (force re-login)
-    _sessions.clear()
-    save_web_sessions()
-    
+    delete_all_sessions()
     return True
 
 
 def load_web_sessions() -> Dict[str, Dict[str, Any]]:
-    """Load web UI sessions from encrypted file."""
-    if not WEB_SESSIONS_FILE.exists():
-        return {}
-    
+    """Load web UI sessions from encrypted file, without the expired ones."""
     try:
-        with open(WEB_SESSIONS_FILE, 'rb') as f:
-            encrypted_data = f.read()
-        
-        if not encrypted_data:
-            return {}
-        
-        decrypted = FERNET.decrypt(encrypted_data)
-        sessions_data = json.loads(decrypted)
-        
-        # Validate and filter expired sessions
+        encrypted_data = WEB_SESSIONS_FILE.read_bytes()
+    except FileNotFoundError:
+        return {}
+    except OSError as exc:
+        _logger.warning("The saved web sessions can't be read: %s", exc.strerror)
+        return {}
+    if not encrypted_data:
+        return {}
+
+    try:
+        sessions_data = json.loads(FERNET.decrypt(encrypted_data))
         now = time.time()
-        valid_sessions = {}
-        for session_id, session_info in sessions_data.items():
-            expires_at = session_info.get('expires_at', 0)
-            if expires_at > now:
-                valid_sessions[session_id] = session_info
-        
-        return valid_sessions
+        return {
+            session_id: info
+            for session_id, info in sessions_data.items()
+            if info.get('expires_at', 0) > now
+        }
     except Exception:
-        # If file is corrupted or invalid, return empty dict
-        # File will be recreated on next save
+        # Damaged, or encrypted with another key. Everyone logs in again and the
+        # next login rewrites the file.
+        _logger.warning("The saved web sessions can't be read. A new login is needed.")
         return {}
 
 
 def save_web_sessions():
     """Save web UI sessions to encrypted file."""
     try:
-        # Ensure data directory exists
         DATA_DIR.mkdir(exist_ok=True, mode=0o755)
-        
-        # Encrypt sessions data
-        sessions_json = json.dumps(_sessions)
-        encrypted = FERNET.encrypt(sessions_json.encode('utf-8'))
-        
-        # Write to file
-        with open(WEB_SESSIONS_FILE, 'wb') as f:
-            f.write(encrypted)
-        
-        # Set file permissions to 600 (read/write for owner only)
-        try:
-            WEB_SESSIONS_FILE.chmod(0o600)
-        except Exception:
-            pass  # Ignore permission errors on some systems
+        with _sessions_lock:
+            sessions_json = json.dumps(_sessions)
+            write_private_file(WEB_SESSIONS_FILE, FERNET.encrypt(sessions_json.encode('utf-8')))
     except Exception:
-        # Log error but don't fail - sessions will be lost but app continues
-        import logging
-        logger = logging.getLogger(__name__)
-        logger.error("Failed to save web sessions", exc_info=True)
+        # Don't fail the request: sessions keep working until the next restart
+        _logger.error("Failed to save web sessions", exc_info=True)
+
+
+def _drop_expired_sessions() -> bool:
+    """Remove expired sessions from memory. The caller holds the lock."""
+    now = time.time()
+    expired = [sid for sid, info in _sessions.items() if info.get('expires_at', 0) <= now]
+    for session_id in expired:
+        del _sessions[session_id]
+    return bool(expired)
 
 
 def cleanup_expired_sessions():
     """Remove expired sessions from memory and disk."""
-    now = time.time()
-    expired_ids = []
-    
-    for session_id, session_info in _sessions.items():
-        expires_at = session_info.get('expires_at', 0)
-        if expires_at <= now:
-            expired_ids.append(session_id)
-    
-    for session_id in expired_ids:
-        del _sessions[session_id]
-    
-    # Save cleaned sessions to disk
-    if expired_ids:
-        save_web_sessions()
+    with _sessions_lock:
+        if _drop_expired_sessions():
+            save_web_sessions()
 
 
 def delete_all_sessions():
     """Delete all sessions (useful for password change)."""
-    _sessions.clear()
-    save_web_sessions()
+    with _sessions_lock:
+        _sessions.clear()
+        save_web_sessions()
+
+
+def session_lifetime(remember_me: bool) -> int:
+    """How long a new session lasts, in seconds."""
+    from app.core.config import get_settings
+    settings = get_settings()
+    return settings.app_remember_me_expiry_secs if remember_me else settings.app_session_expiry_secs
 
 
 def create_session(username: str, remember_me: bool = False) -> str:
     """Create a new session and return session ID."""
     session_id = secrets.token_urlsafe(32)
-    
-    # Set expiry based on remember_me
-    if remember_me:
-        # 30 days for remember me
-        expires_at = time.time() + (30 * 24 * 60 * 60)
-    else:
-        # Default 1 hour
-        expires_at = time.time() + 3600
-    
-    _sessions[session_id] = {
-        "username": username,
-        "created_at": time.time(),
-        "expires_at": expires_at,
-        "remember_me": remember_me
-    }
-    
-    # Persist to disk
-    save_web_sessions()
-    
+    now = time.time()
+    with _sessions_lock:
+        _drop_expired_sessions()
+        _sessions[session_id] = {
+            "username": username,
+            "created_at": now,
+            "expires_at": now + session_lifetime(remember_me),
+            "remember_me": remember_me
+        }
+        save_web_sessions()
     return session_id
 
 
 def validate_session(session_id: str) -> bool:
     """Validate if a session exists and is not expired."""
-    if not session_id or session_id not in _sessions:
-        return False
-    
-    session = _sessions[session_id]
-    
-    # Check if expired
-    if time.time() > session["expires_at"]:
-        # Remove expired session
-        del _sessions[session_id]
-        save_web_sessions()
-        return False
-    
-    return True
+    return get_session_username(session_id) is not None
 
 
 def get_session_username(session_id: str) -> Optional[str]:
-    """Get username from session."""
-    if not session_id or session_id not in _sessions:
+    """Get the username of a session, or None if it doesn't exist or has expired."""
+    if not session_id:
         return None
-    
-    if not validate_session(session_id):
-        return None
-    
-    return _sessions[session_id]["username"]
+    with _sessions_lock:
+        session = _sessions.get(session_id)
+        if session is None:
+            return None
+        if time.time() > session["expires_at"]:
+            del _sessions[session_id]
+            save_web_sessions()
+            return None
+        return session["username"]
 
 
 def delete_session(session_id: str):
     """Delete a session."""
-    if session_id in _sessions:
-        del _sessions[session_id]
-        save_web_sessions()
+    with _sessions_lock:
+        if _sessions.pop(session_id, None) is not None:
+            save_web_sessions()
 
 
 def check_rate_limit(identifier: str) -> bool:
-    """Check if login attempts exceed rate limit.
-    
+    """Take one of the allowed attempts for ``identifier``.
+
+    Checking and counting happen in one step, before the password is verified.
+    Counting afterwards would let a burst of parallel requests all pass the check.
+    Call clear_failed_attempts after a success, or release_attempt when the
+    attempt shouldn't count.
+
     Args:
         identifier: IP address or username to check
-        
+
     Returns:
         True if within rate limit, False if exceeded
     """
     from app.core.config import get_settings
     settings = get_settings()
-    
+
     if not settings.app_rate_limit_enabled:
         return True
-    
+
     now = time.time()
     window_start = now - settings.app_rate_limit_window
-    
-    # Clean old attempts
-    _failed_attempts[identifier] = [
-        attempt_time for attempt_time in _failed_attempts[identifier]
-        if attempt_time > window_start
-    ]
-    
-    # Check if limit exceeded
-    if len(_failed_attempts[identifier]) >= settings.app_rate_limit_max_attempts:
-        return False
-    
+    with _failed_attempts_lock:
+        if len(_failed_attempts) >= _MAX_TRACKED_IDENTIFIERS:
+            # The key contains a username the caller picked, so forget what has aged out
+            for key in [k for k, times in _failed_attempts.items() if times[-1] <= window_start]:
+                del _failed_attempts[key]
+        recent = [t for t in _failed_attempts.get(identifier, []) if t > window_start]
+        if len(recent) >= settings.app_rate_limit_max_attempts:
+            _failed_attempts[identifier] = recent
+            return False
+        recent.append(now)
+        _failed_attempts[identifier] = recent
     return True
 
 
-def record_failed_attempt(identifier: str):
-    """Record a failed login attempt."""
-    _failed_attempts[identifier].append(time.time())
+def release_attempt(identifier: str):
+    """Give back the attempt taken by check_rate_limit."""
+    with _failed_attempts_lock:
+        times = _failed_attempts.get(identifier)
+        if times:
+            times.pop()
+        if not times:
+            _failed_attempts.pop(identifier, None)
 
 
 def clear_failed_attempts(identifier: str):
     """Clear failed attempts for an identifier (on successful login)."""
-    if identifier in _failed_attempts:
-        del _failed_attempts[identifier]
+    with _failed_attempts_lock:
+        _failed_attempts.pop(identifier, None)
 
 
-# Load sessions from disk on module initialization
-_sessions = load_web_sessions()
-
-# Clean up expired sessions on startup
-cleanup_expired_sessions()
-
+# Load sessions from disk on module initialization, without the expired ones
+_sessions.update(load_web_sessions())

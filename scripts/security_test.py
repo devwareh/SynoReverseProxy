@@ -16,17 +16,14 @@ Usage:
     
 Examples:
     python scripts/security_test.py
-    python scripts/security_test.py http://localhost:18888 admin admin123
+    python scripts/security_test.py http://localhost:8889 admin admin123
 """
 
 import requests
-import json
-import time
 import sys
-from typing import Dict, List, Tuple
 
 # Configuration (can be overridden via command line)
-BASE_URL = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:18888"
+BASE_URL = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8889"
 TEST_USERNAME = sys.argv[2] if len(sys.argv) > 2 else "admin"
 TEST_PASSWORD = sys.argv[3] if len(sys.argv) > 3 else "admin123"
 INVALID_PASSWORD = "wrong_password"

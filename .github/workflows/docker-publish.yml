@@ -52,6 +52,10 @@ jobs:
             type=sha,prefix=
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
 
+      - name: Read VERSION file
+        id: version
+        run: echo "APP_VERSION=$(cat VERSION)" >> $GITHUB_OUTPUT
+
       - name: Build and push Docker image
         uses: docker/build-push-action@v5
         with:
@@ -60,6 +64,8 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            APP_VERSION=${{ steps.version.outputs.APP_VERSION }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -151,6 +157,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Read VERSION file
+        id: version
+        run: echo "APP_VERSION=$(cat VERSION)" >> $GITHUB_OUTPUT
+
       - name: Create Release
         uses: softprops/action-gh-release@v1
         with:
@@ -163,8 +173,8 @@ jobs:
 
             Pull the latest images:
             ```bash
-            docker pull ${{ env.REGISTRY }}/${{ env.BACKEND_IMAGE_NAME }}:${{ github.ref_name }}
-            docker pull ${{ env.REGISTRY }}/${{ env.FRONTEND_IMAGE_NAME }}:${{ github.ref_name }}
+            docker pull ${{ env.REGISTRY }}/${{ env.BACKEND_IMAGE_NAME }}:${{ steps.version.outputs.APP_VERSION }}
+            docker pull ${{ env.REGISTRY }}/${{ env.FRONTEND_IMAGE_NAME }}:${{ steps.version.outputs.APP_VERSION }}
             ```
 
             ## Quick Start
@@ -176,5 +186,5 @@ jobs:
             export SYNOLOGY_PASSWORD=your_password
 
             # Start the application
-            docker-compose up -d
+            docker compose up -d
             ```

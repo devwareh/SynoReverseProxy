@@ -1,5 +1,5 @@
 import React from "react";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import App from "./App";
 import { AuthProvider } from "./contexts/AuthContext";
 import { aclAPI, authAPI, rulesAPI } from "./utils/api";
@@ -60,7 +60,7 @@ const setUp = ({ loggedIn = true } = {}) => {
 const card = (name) => screen.getByRole("row", { name });
 const group = (name) => within(screen.getByRole("group", { name }));
 const typeInto = (element, value) => fireEvent.change(element, { target: { value } });
-const pressEscape = () => fireEvent.keyDown(document.activeElement || document.body, { key: "Escape" });
+const pressEscape = () => fireEvent.keyDown(document.body, { key: "Escape" });
 
 beforeEach(() => {
   jest.resetAllMocks();
@@ -122,11 +122,10 @@ describe("the rule form", () => {
     setUp();
     await screen.findByText("Plain site");
     fireEvent.click(within(card("Photos")).getByRole("button", { name: "Duplicate rule" }));
-    const form = (await screen.findByRole("button", { name: "Create rule" })).closest("form");
-    fireEvent.submit(form);
-    fireEvent.submit(form);
-    await waitFor(() => expect(rulesAPI.create).toHaveBeenCalled());
-    await act(async () => {});
+    const save = await screen.findByRole("button", { name: "Create rule" });
+    fireEvent.submit(save);
+    fireEvent.submit(save);
+    await waitFor(() => expect(save).not.toBeInTheDocument());
     expect(rulesAPI.create).toHaveBeenCalledTimes(1);
   });
 
@@ -154,13 +153,13 @@ describe("the rule form", () => {
     await screen.findByText("Plain site");
     const openJson = async (name, id) => {
       fireEvent.click(within(card(name)).getByRole("button", { name: "Edit rule" }));
-      await waitFor(() => expect(screen.queryByDisplayValue(id)).toBeInTheDocument());
+      await screen.findByDisplayValue(id);
       fireEvent.click(screen.getByRole("button", { name: "Edit as JSON" }));
       return screen.getByLabelText("Custom headers as JSON");
     };
     expect((await openJson("Plain site", "r-http")).value).toContain("r-http");
     fireEvent.click(within(card("Photos")).getByRole("button", { name: "Edit rule" }));
-    await waitFor(() => expect(screen.getByDisplayValue("r-nas")).toBeInTheDocument());
+    await screen.findByDisplayValue("r-nas");
     fireEvent.click(screen.getByRole("button", { name: "Edit as JSON" }));
     const box = screen.getByLabelText("Custom headers as JSON");
     fireEvent.blur(box);
@@ -268,7 +267,7 @@ describe("changing the password", () => {
     typeInto(within(dialog).getByLabelText("New password"), "new-password");
     typeInto(within(dialog).getByLabelText("Confirm new password"), "new-password");
     authAPI.changePassword.mockResolvedValue({ data: { success: true, message: "Password changed." } });
-    fireEvent.submit(dialog.querySelector("form"));
+    fireEvent.submit(within(dialog).getByLabelText("New password"));
     expect(await screen.findByText("Password changed.")).toBeInTheDocument();
     pressEscape();
     expect(await screen.findByLabelText("Username")).toBeInTheDocument();

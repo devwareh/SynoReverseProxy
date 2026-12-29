@@ -1,61 +1,63 @@
 """API routes for import, export, and validation operations."""
+import copy
+import logging
 import time
-from fastapi import APIRouter, HTTPException, Query, Depends
-from typing import Optional, Dict, Any, List
-from app.api.dependencies import get_mgr, get_current_user
-from app.core.synology import SynoReverseProxyManager
-from app.models.schemas import ReverseProxyRule
+from typing import Any, Dict, List, Optional, Tuple
+
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from pydantic import ValidationError
+
+from app.api.dependencies import get_current_user, get_mgr
+from app.api.results import require_success
+from app.core import rule_switch
+from app.core.nas_errors import nas_error_detail
+from app.core.nas_http import NasRequestError
+from app.core.synology import SynoReverseProxyManager, get_entries, get_entry_id
+from app.models.schemas import ReverseProxyRule, ReverseProxyRuleDraft
+
+_logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/rules", tags=["import-export"])
 
+_NUMERIC_DEFAULTS = {
+    "proxy_connect_timeout": 60,
+    "proxy_read_timeout": 60,
+    "proxy_send_timeout": 60,
+    "proxy_http_version": 1,
+}
+
+
+def _frontend_key(fqdn: Any, port: Any) -> Tuple[str, str]:
+    """What makes a rule unique. Hostnames don't distinguish upper and lower case."""
+    return str(fqdn or "").strip().lower(), str(port)
+
 
 def _normalize_rule_for_comparison(rule: Dict[str, Any]) -> Dict[str, Any]:
-    """Normalize a rule dictionary for comparison.
-    
+    """Normalize a copy of a rule dictionary for comparison.
+
     Handles None vs empty lists/objects, sorts headers, and normalizes data types.
     """
-    normalized = rule.copy()
-    
-    # Normalize customize_headers: None -> []
-    if normalized.get("customize_headers") is None:
-        normalized["customize_headers"] = []
-    
-    # Sort headers by name for consistent comparison
-    if isinstance(normalized.get("customize_headers"), list):
-        normalized["customize_headers"] = sorted(
-            normalized["customize_headers"],
-            key=lambda h: (h.get("name", ""), h.get("value", ""))
-        )
-    
-    # Normalize frontend.https.hsts: ensure boolean
-    frontend = normalized.get("frontend", {})
-    if isinstance(frontend, dict):
-        https = frontend.get("https", {})
-        if isinstance(https, dict):
-            https["hsts"] = bool(https.get("hsts", False))
-        else:
-            frontend["https"] = {"hsts": False}
-        normalized["frontend"] = frontend
-    
-    # Normalize acl: None -> None (keep as None, but ensure consistent comparison)
-    # We'll handle None vs missing key in comparison
-    if "acl" in normalized.get("frontend", {}) and normalized["frontend"]["acl"] is None:
-        # Keep None as None for comparison
-        pass
-    
-    # Ensure numeric fields are integers
-    numeric_fields = [
-        "proxy_connect_timeout", "proxy_read_timeout", "proxy_send_timeout",
-        "proxy_http_version"
-    ]
-    for field in numeric_fields:
-        if field in normalized:
-            normalized[field] = int(normalized[field]) if normalized[field] is not None else 60
-    
-    # Ensure boolean fields are booleans
-    if "proxy_intercept_errors" in normalized:
-        normalized["proxy_intercept_errors"] = bool(normalized.get("proxy_intercept_errors", False))
-    
+    normalized = copy.deepcopy(rule)
+
+    # Sort headers by name for consistent comparison; None counts as no headers
+    normalized["customize_headers"] = sorted(
+        ({"name": h.get("name", ""), "value": h.get("value", "")}
+         for h in normalized.get("customize_headers") or [] if isinstance(h, dict)),
+        key=lambda h: (h["name"], h["value"])
+    )
+
+    for side in ("frontend", "backend"):
+        part = normalized.get(side)
+        normalized[side] = part if isinstance(part, dict) else {}
+        normalized[side]["fqdn"] = str(normalized[side].get("fqdn") or "").strip().lower()
+    https = normalized["frontend"].get("https")
+    normalized["frontend"]["https"] = {"hsts": bool(https.get("hsts")) if isinstance(https, dict) else False}
+
+    for field, default in _NUMERIC_DEFAULTS.items():
+        value = normalized.get(field)
+        normalized[field] = int(value) if value is not None else default
+    normalized["proxy_intercept_errors"] = bool(normalized.get("proxy_intercept_errors", False))
+
     return normalized
 
 
@@ -124,15 +126,14 @@ def _check_duplicate_rule(new_rule: Dict[str, Any], existing_rules: List[Dict[st
     new_frontend = new_rule.get("frontend", {})
     new_fqdn = new_frontend.get("fqdn")
     new_port = new_frontend.get("port")
-    
+    new_key = _frontend_key(new_fqdn, new_port)
+
     for existing in existing_rules:
-        existing_frontend = existing.get("frontend", {})
-        existing_fqdn = existing_frontend.get("fqdn")
-        existing_port = existing_frontend.get("port")
-        
+        existing_frontend = existing.get("frontend") or {}
+
         # Check for conflict: same frontend FQDN + port
-        if existing_fqdn == new_fqdn and existing_port == new_port:
-            existing_id = existing.get("UUID") or existing.get("uuid") or existing.get("id")
+        if _frontend_key(existing_frontend.get("fqdn"), existing_frontend.get("port")) == new_key:
+            existing_id = get_entry_id(existing)
             
             # Check if it's an exact duplicate
             if _rules_match_exactly(new_rule, existing):
@@ -163,189 +164,206 @@ def _check_duplicate_rule(new_rule: Dict[str, Any], existing_rules: List[Dict[st
     }
 
 
+def _problems(exc: ValidationError) -> List[str]:
+    """What is wrong with a rule, one line per problem."""
+    lines = []
+    for problem in exc.errors():
+        message = problem["msg"].removeprefix("Value error, ")
+        if problem["type"] != "value_error":
+            message = f"{'.'.join(str(part) for part in problem['loc'])}: {message}"
+        lines.append(message)
+    return lines
+
+
+def _parse_imported_rule(rule: Any) -> ReverseProxyRule:
+    """Check a rule from an import file, which has the shape that DSM and the export use."""
+    if not isinstance(rule, dict):
+        raise ValueError("This isn't a rule")
+    frontend = rule.get("frontend")
+    backend = rule.get("backend")
+    if not isinstance(frontend, dict) or not isinstance(backend, dict):
+        raise ValueError("The rule has no frontend or no backend")
+    https = frontend.get("https")
+    values = {
+        "description": rule.get("description") or "Imported Rule",
+        "backend_fqdn": backend.get("fqdn") or "",
+        "backend_port": backend.get("port", 5000),
+        "backend_protocol": backend.get("protocol", 0),
+        "frontend_fqdn": frontend.get("fqdn") or "",
+        "frontend_port": frontend.get("port", 443),
+        "frontend_protocol": frontend.get("protocol", 1),
+        "frontend_hsts": (https.get("hsts") or False) if isinstance(https, dict) else False,
+        "acl": frontend.get("acl") or None,
+        "customize_headers": rule.get("customize_headers") or [],
+        "proxy_intercept_errors": rule.get("proxy_intercept_errors") or False,
+    }
+    for field, default in _NUMERIC_DEFAULTS.items():
+        value = rule.get(field)
+        values[field] = value if value is not None else default
+    try:
+        return ReverseProxyRule(**values)
+    except ValidationError as exc:
+        raise ValueError("; ".join(_problems(exc))) from None
+
+
 @router.get("/export")
 def export_rules(
     mgr: SynoReverseProxyManager = Depends(get_mgr),
     _: str = Depends(get_current_user)
 ):
-    """Export all rules as JSON."""
-    try:
-        result = mgr.list_rules()
-        if not result.get("success"):
-            raise HTTPException(status_code=400, detail=str(result))
-        
-        entries = result.get("data", {}).get("entries", [])
-        return {
-            "success": True,
-            "count": len(entries),
-            "exported_at": time.time(),
-            "rules": entries
-        }
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to export rules: {str(e)}")
+    """Export all rules as JSON.
+
+    A rule that is turned off is exported with ``"enabled": false`` and the access
+    control profile it normally has, so the file doesn't depend on the profile this
+    app uses for turned-off rules.
+    """
+    result = require_success(mgr.list_rules(), "list the rules", status_code=502)
+    rules = rule_switch.annotate(mgr, get_entries(result))
+    for rule in rules:
+        if rule.pop("enabled"):
+            continue
+        rule["enabled"] = False
+        if "acl_when_on" in rule:
+            rule["frontend"] = {**rule["frontend"], "acl": rule.pop("acl_when_on")}
+    return {
+        "success": True,
+        "count": len(rules),
+        "exported_at": time.time(),
+        "rules": rules
+    }
 
 
+# A plain function, so that FastAPI runs it in a worker thread. As a coroutine it
+# would block every other request until the import is done.
 @router.post("/import")
-async def import_rules(
-    rules_data: Dict[str, Any],
+def import_rules(
+    rules_data: Any = Body(...),
     mgr: SynoReverseProxyManager = Depends(get_mgr),
     _: str = Depends(get_current_user)
 ):
-    """Import rules from JSON. Expects {'rules': [list of rule objects]}.
-    
+    """Import rules from JSON. Expects {'rules': [list of rule objects]} or just the list.
+
     Checks for duplicates before creating rules:
     - Skips rules with conflicts (same frontend FQDN + port)
     - Skips exact duplicates (all fields match)
     - Reports skipped rules in results
     """
-    try:
-        # Handle both direct rules array and wrapped format
-        if isinstance(rules_data, list):
-            rules = rules_data
-        else:
-            rules = rules_data.get("rules", [])
-        
-        if not rules:
-            raise HTTPException(status_code=400, detail="No rules provided in import data")
-        
-        # Fetch existing rules once at the start
-        existing_rules_result = mgr.list_rules()
-        existing_rules = []
-        if existing_rules_result.get("success"):
-            existing_rules = existing_rules_result.get("data", {}).get("entries", [])
-        
-        results = {
-            "success": True,
-            "total": len(rules),
-            "created": 0,
-            "skipped": 0,
-            "failed": 0,
-            "errors": [],
-            "skipped_rules": []
-        }
-        
-        for rule in rules:
-            try:
-                # Extract rule data and build rule object
-                rule_obj = mgr.build_rule(
-                    description=rule.get("description", "Imported Rule"),
-                    backend_fqdn=rule.get("backend", {}).get("fqdn", ""),
-                    backend_port=rule.get("backend", {}).get("port", 5000),
-                    frontend_fqdn=rule.get("frontend", {}).get("fqdn", ""),
-                    frontend_port=rule.get("frontend", {}).get("port", 443),
-                    backend_protocol=rule.get("backend", {}).get("protocol", 0),
-                    frontend_protocol=rule.get("frontend", {}).get("protocol", 1),
-                    frontend_hsts=rule.get("frontend", {}).get("https", {}).get("hsts", False),
-                    customize_headers=rule.get("customize_headers", []),
-                    proxy_connect_timeout=rule.get("proxy_connect_timeout", 60),
-                    proxy_read_timeout=rule.get("proxy_read_timeout", 60),
-                    proxy_send_timeout=rule.get("proxy_send_timeout", 60),
-                    proxy_http_version=rule.get("proxy_http_version", 1),
-                    proxy_intercept_errors=rule.get("proxy_intercept_errors", False),
-                    acl=rule.get("frontend", {}).get("acl")
-                )
-                
-                # Check for duplicates before attempting to create
-                duplicate_check = _check_duplicate_rule(rule_obj, existing_rules)
-                
-                if duplicate_check["is_conflict"]:
-                    # Skip duplicate/conflicting rule
-                    results["skipped"] += 1
-                    results["skipped_rules"].append({
-                        "rule": rule.get("description", "Unknown"),
-                        "reason": duplicate_check["reason"],
-                        "existing_rule_id": duplicate_check["existing_rule_id"],
-                        "frontend": duplicate_check["frontend"]
-                    })
-                    continue
-                
-                # No duplicate found, attempt to create
-                create_result = mgr.create_rule(rule_obj)
-                if create_result.get("success"):
-                    results["created"] += 1
-                    # Refresh existing rules list to include the newly created rule
-                    # This prevents false positives for subsequent rules in the same import
-                    existing_rules_result = mgr.list_rules()
-                    if existing_rules_result.get("success"):
-                        existing_rules = existing_rules_result.get("data", {}).get("entries", [])
-                else:
-                    results["failed"] += 1
-                    results["errors"].append({
-                        "rule": rule.get("description", "Unknown"),
-                        "error": create_result.get("error", "Unknown error")
-                    })
-            except Exception as e:
-                results["failed"] += 1
-                results["errors"].append({
-                    "rule": rule.get("description", "Unknown"),
-                    "error": str(e)
+    rules = rules_data.get("rules") if isinstance(rules_data, dict) else rules_data
+    if not rules:
+        raise HTTPException(status_code=400, detail="No rules provided in import data")
+    if not isinstance(rules, list):
+        raise HTTPException(status_code=400, detail="The rules in the import data must be a list")
+
+    # Without the existing rules, duplicates can't be recognised, so this must work
+    listed = require_success(mgr.list_rules(), "list the rules", status_code=502)
+    existing_rules = list(get_entries(listed))
+
+    results = {
+        "success": True,
+        "total": len(rules),
+        "created": 0,
+        "skipped": 0,
+        "failed": 0,
+        "errors": [],
+        "skipped_rules": []
+    }
+
+    known_profiles = None
+    off_uuid = rule_switch.off_profile_uuid(mgr, existing_rules)
+
+    for rule in rules:
+        label = (rule.get("description") if isinstance(rule, dict) else None) or "Unknown"
+        try:
+            parsed = _parse_imported_rule(rule)
+            rule_obj = mgr.build_rule(**parsed.model_dump())
+
+            # Check for duplicates before attempting to create
+            duplicate_check = _check_duplicate_rule(rule_obj, existing_rules)
+            if duplicate_check["is_conflict"]:
+                results["skipped"] += 1
+                results["skipped_rules"].append({
+                    "rule": label,
+                    "reason": duplicate_check["reason"],
+                    "existing_rule_id": duplicate_check["existing_rule_id"],
+                    "frontend": duplicate_check["frontend"]
                 })
-        
-        return results
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to import rules: {str(e)}")
+                continue
+
+            if parsed.acl:
+                if known_profiles is None:
+                    profiles = mgr.list_acl_profiles()
+                    if not profiles.get("success"):
+                        raise ValueError(nas_error_detail(profiles, "list the access control profiles")["message"])
+                    known_profiles = {p.get("UUID") for p in get_entries(profiles)}
+                if parsed.acl not in known_profiles:
+                    # Never create a restricted rule without its restriction
+                    raise ValueError(
+                        "This NAS doesn't have the access control profile of this rule. Remove \"acl\" from "
+                        "the rule in the file, import it again and then choose a profile."
+                    )
+
+            starts_off = rule.get("enabled") is False
+            if starts_off:
+                acl_when_on = parsed.acl
+                off_uuid = rule_switch.ensure_off_profile(mgr)
+                rule_obj["frontend"]["acl"] = off_uuid
+
+            create_result = mgr.create_rule(rule_obj)
+            if not create_result.get("success"):
+                raise ValueError(nas_error_detail(create_result, "create the rule")["message"])
+            results["created"] += 1
+            # Also catches two rules in the file that clash with each other
+            existing_rules.append(rule_obj)
+            if starts_off and acl_when_on != off_uuid:
+                _remember_imported_off_rule(mgr, rule_obj, acl_when_on)
+        except (ValueError, rule_switch.SwitchError, NasRequestError) as exc:
+            results["failed"] += 1
+            results["errors"].append({"rule": label, "error": str(exc)})
+
+    return results
+
+
+def _remember_imported_off_rule(
+    mgr: SynoReverseProxyManager, rule_obj: Dict[str, Any], acl_when_on: Optional[str]
+) -> None:
+    """Record the profile of a rule that was imported switched off, under its new ID."""
+    key = _frontend_key(rule_obj["frontend"]["fqdn"], rule_obj["frontend"]["port"])
+    for entry in get_entries(mgr.list_rules()):
+        frontend = entry.get("frontend") or {}
+        if _frontend_key(frontend.get("fqdn"), frontend.get("port")) == key:
+            rule_switch.remember_off(mgr, get_entry_id(entry), acl_when_on)
+            return
 
 
 @router.post("/validate")
 def validate_rule(
-    rule: ReverseProxyRule, 
+    rule: ReverseProxyRuleDraft,
     exclude_rule_id: Optional[str] = Query(None),
     mgr: SynoReverseProxyManager = Depends(get_mgr),
     _: str = Depends(get_current_user)
 ):
     """Validate a rule and check for conflicts (duplicate frontend FQDN+port)."""
     try:
-        validation_result = {
-            "valid": True,
-            "conflicts": [],
-            "errors": []
-        }
-        
-        # Check for conflicts: same frontend FQDN + port combination
-        all_rules = mgr.list_rules()
-        if all_rules.get("success"):
-            entries = all_rules.get("data", {}).get("entries", [])
-            frontend_fqdn = rule.frontend_fqdn
-            frontend_port = rule.frontend_port
-            
-            for entry in entries:
-                # Skip the rule being updated
-                entry_id = entry.get("UUID") or entry.get("uuid") or entry.get("id")
-                if exclude_rule_id and entry_id == exclude_rule_id:
-                    continue
-                
-                entry_frontend = entry.get("frontend", {})
-                if (entry_frontend.get("fqdn") == frontend_fqdn and 
-                    entry_frontend.get("port") == frontend_port):
-                    validation_result["valid"] = False
-                    validation_result["conflicts"].append({
-                        "rule_id": entry_id,
-                        "description": entry.get("description", "Unnamed Rule"),
-                        "frontend": f"{frontend_fqdn}:{frontend_port}"
-                    })
-        
-        # Basic validation
-        if not rule.frontend_fqdn:
-            validation_result["valid"] = False
-            validation_result["errors"].append("Frontend FQDN is required")
-        
-        if not rule.backend_fqdn:
-            validation_result["valid"] = False
-            validation_result["errors"].append("Backend FQDN is required")
-        
-        if not (1 <= rule.frontend_port <= 65535):
-            validation_result["valid"] = False
-            validation_result["errors"].append("Frontend port must be between 1 and 65535")
-        
-        if not (1 <= rule.backend_port <= 65535):
-            validation_result["valid"] = False
-            validation_result["errors"].append("Backend port must be between 1 and 65535")
-        
-        return validation_result
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to validate rule: {str(e)}")
+        ReverseProxyRule(**rule.model_dump())
+        errors = []
+    except ValidationError as exc:
+        errors = _problems(exc)
 
+    # Check for conflicts: same frontend FQDN + port combination
+    listed = require_success(mgr.list_rules(), "list the rules", status_code=502)
+    wanted = _frontend_key(rule.frontend_fqdn, rule.frontend_port)
+    conflicts = []
+    for entry in get_entries(listed):
+        # Skip the rule being updated
+        entry_id = get_entry_id(entry)
+        if exclude_rule_id and entry_id == exclude_rule_id:
+            continue
+        frontend = entry.get("frontend") or {}
+        if _frontend_key(frontend.get("fqdn"), frontend.get("port")) == wanted:
+            conflicts.append({
+                "rule_id": entry_id,
+                "description": entry.get("description") or "Unnamed Rule",
+                "frontend": f"{rule.frontend_fqdn}:{rule.frontend_port}"
+            })
+
+    return {"valid": not errors and not conflicts, "conflicts": conflicts, "errors": errors}
