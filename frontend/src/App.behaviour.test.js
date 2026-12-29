@@ -68,6 +68,10 @@ const fromMenu = (name) => {
   fireEvent.click(screen.getByRole("button", { name: /open menu/i }));
   fireEvent.click(screen.getByRole("button", { name }));
 };
+const openPhotos = async () => {
+  await screen.findByText("Photos");
+  fireEvent.click(within(card("Photos")).getByRole("button", { name: "Edit rule" }));
+};
 const pressEscape = () => fireEvent.keyDown(document.body, { key: "Escape" });
 
 beforeEach(() => {
@@ -254,9 +258,10 @@ describe("the rule form", () => {
     fireEvent.submit(screen.getByRole("button", { name: "Create rule" }));
   };
 
-  test("a header with a number for a name doesn't break the form", async () => {
+  test("a header with a number for a name is refused with the reason", async () => {
     await typeHeaders('[{"name": 5, "value": "x"}]');
-    await waitFor(() => expect(rulesAPI.validate).toHaveBeenCalled());
+    expect(screen.getByLabelText("Custom headers as JSON")).toHaveAccessibleDescription(/Header 1 needs a "name"/);
+    expect(rulesAPI.validate).not.toHaveBeenCalled();
   });
 
   test.each(["[null]", "[1]", '{"a": 1}', "[{"])("header text that can't be used stays, with the reason: %s", async (json) => {
@@ -342,6 +347,65 @@ describe("the rule form", () => {
     expect(screen.getByRole("checkbox", { name: /HSTS/ })).toBeDisabled();
     typeInto(port, "");
     expect(port).toHaveValue(null);
+  });
+
+  test("going back in the browser asks before it closes a form with changes", async () => {
+    setUp();
+    await openPhotos();
+    typeInto(await screen.findByDisplayValue("Photos"), "Holiday photos");
+    act(() => window.history.back());
+    await answer("Keep editing");
+    expect(screen.getByDisplayValue("Holiday photos")).toBeInTheDocument();
+    act(() => window.history.back());
+    await answer("Discard changes");
+    await waitFor(() => expect(screen.queryByDisplayValue("Holiday photos")).not.toBeInTheDocument());
+  });
+
+  test("closing the page asks only when something would be lost", async () => {
+    setUp();
+    const closePage = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    await openPhotos();
+    await screen.findByDisplayValue("Photos");
+    expect(closePage()).toBe(false);
+    typeInto(screen.getByDisplayValue("Photos"), "Holiday photos");
+    expect(closePage()).toBe(true);
+  });
+
+  test("a rule that is still loading doesn't replace a new form", async () => {
+    setUp();
+    let finish;
+    rulesAPI.getById.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    await openPhotos();
+    expect(await within(card("Photos")).findByText(/Opening/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "New rule" }));
+    await screen.findByRole("button", { name: "Create rule" });
+    await act(async () => finish({ data: { data: { entry: RULES[1] } } }));
+    expect(screen.getByRole("button", { name: "Create rule" })).toBeInTheDocument();
+  });
+
+  test("warns before a change that can cut off the address of this page", async () => {
+    setUp();
+    const own = { ...RULES[1], frontend: { ...RULES[1].frontend, fqdn: "localhost" } };
+    rulesAPI.getAll.mockResolvedValue({ data: { data: { entries: [own] } } });
+    rulesAPI.getById.mockResolvedValue({ data: { data: { entry: own } } });
+    rulesAPI.update.mockResolvedValue({ data: { success: true } });
+    await openPhotos();
+    typeInto(await screen.findByDisplayValue("2283"), "9999");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await question()).toHaveAccessibleDescription(/using this address right now/);
+    await answer("Keep editing");
+    expect(rulesAPI.update).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save changes" })).not.toHaveAttribute("aria-disabled"));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await answer("Save changes");
+    await waitFor(() => expect(rulesAPI.update).toHaveBeenCalled());
+  });
+
+  test("a mistake in the header text opens its section and says so", async () => {
+    await typeHeaders("[{");
+    fireEvent.click(screen.getByText("Custom headers"));
+    fireEvent.submit(screen.getByRole("button", { name: "Create rule" }));
+    expect(screen.getByLabelText("Custom headers as JSON")).toBeVisible();
   });
 
   test("Escape closes the window in front, not the form behind it", async () => {
@@ -467,6 +531,22 @@ describe("the list", () => {
     expect(screen.getByRole("button", { name: "Import rules" })).toBeInTheDocument();
   });
 
+  test("says so when the access profile of a rule is gone", async () => {
+    setUp();
+    rulesAPI.getAll.mockResolvedValue({ data: { data: { entries: [{ ...RULES[1], frontend: { ...RULES[1].frontend, acl: "gone" } }] } } });
+    aclAPI.getAll.mockResolvedValue({ data: { data: { entries: [{ UUID: "p1", name: "Home", rules: [] }] } } });
+    expect(await screen.findByText("Access profile deleted")).toBeInTheDocument();
+  });
+
+  test("the focus stays on the page when the selection is cleared", async () => {
+    setUp();
+    fireEvent.click(await screen.findByLabelText("Select all"));
+    const clear = screen.getByRole("button", { name: "Clear" });
+    clear.focus();
+    fireEvent.click(clear);
+    expect(screen.getByRole("heading", { name: /rules/i })).toHaveFocus();
+  });
+
   test("import can be started from the keyboard and names what failed", async () => {
     setUp();
     await screen.findByText("Photos");
@@ -504,6 +584,22 @@ describe("connecting to the NAS", () => {
     fireEvent.click(screen.getByRole("button", { name: /connect to nas/i }));
     expect(await screen.findByLabelText("6-digit code")).toBeInTheDocument();
   });
+});
+
+test("a NAS login that ended while the rules are on screen can be renewed", async () => {
+  setUp();
+  await screen.findByText("Photos");
+  const nasExpired = { response: { status: 401, data: { detail: { error: "authentication_required", requires_first_login: true, message: "Log in to the NAS." } } } };
+  authAPI.firstLogin.mockRejectedValue({ response: { status: 400, data: { detail: { requires_otp: true } } } });
+  act(() => { window.dispatchEvent(new CustomEvent("nas:login-required")); });
+  expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  // The rules stay, and the message above them has a way back
+  rulesAPI.getAll.mockRejectedValue(nasExpired);
+  fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+  fireEvent.click(screen.getByRole("button", { name: "Load the rules again" }));
+  fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Cancel" }));
+  expect(await screen.findByRole("button", { name: "Connect to NAS" })).toBeInTheDocument();
+  expect(screen.getByText("Photos")).toBeInTheDocument();
 });
 
 describe("changing the password", () => {

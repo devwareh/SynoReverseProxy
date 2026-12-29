@@ -77,7 +77,7 @@ export const parseAddress = (text) => {
   const match = /^\s*(https?):\/\/([^\s/:?#]+)(?::(\d{1,5}))?(?:[/?#]\S*)?\s*$/i.exec(text);
   if (!match) return null;
   const protocol = match[1].toLowerCase() === "https" ? 1 : 0;
-  return { protocol, fqdn: match[2], port: match[3] ? Number(match[3]) : getUsualPort(protocol) };
+  return { protocol, fqdn: match[2], port: match[3] ? Number(match[3]) : getUsualPort(protocol), hasPort: Boolean(match[3]) };
 };
 
 /** The port a browser uses when the address doesn't name one. */

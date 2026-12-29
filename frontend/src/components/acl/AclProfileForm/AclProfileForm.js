@@ -3,7 +3,7 @@ import PropTypes from "prop-types";
 import { FiPlus } from "react-icons/fi";
 import { Button, Input } from "../../common";
 import { toErrorString } from "../../../utils/errors";
-import { describeAccess, joinEntries, splitEntries } from "../../../utils/accessProfiles";
+import { describeAccess, findOverruling, joinEntries, listNames, splitEntries } from "../../../utils/accessProfiles";
 import AclRuleRow from "./AclRuleRow";
 import AccessSwitch from "./AccessSwitch";
 
@@ -48,7 +48,7 @@ const isValidAddress = (addr) => {
 const contentOf = (name, entries, allowOthers) =>
   JSON.stringify([name.trim(), entries.map(({ access, address }) => [access, address]), allowOthers]);
 
-function AclProfileForm({ editingProfile, onSave, onCancel, onDirtyChange, initialName, initialRules }) {
+function AclProfileForm({ editingProfile, onSave, onCancel, onDirtyChange, usedBy = [], initialName, initialRules }) {
   const isNew = editingProfile === "new";
   const [stored] = useState(() => splitEntries(initialRules));
 
@@ -81,6 +81,16 @@ function AclProfileForm({ editingProfile, onSave, onCancel, onDirtyChange, initi
   const removeEntry = (id) => {
     setEntries((prev) => prev.filter((entry) => entry._id !== id));
     focusSoon("#add-address");
+  };
+
+  // The order decides, so a line has to be able to go up
+  const moveUp = (index) => {
+    setEntries((prev) => {
+      const next = [...prev];
+      [next[index - 1], next[index]] = [next[index], next[index - 1]];
+      return next;
+    });
+    focusSoon(`[data-entry="${entries[index]._id}"]`);
   };
 
   const updateEntry = (id, field, value) => {
@@ -122,7 +132,17 @@ function AclProfileForm({ editingProfile, onSave, onCancel, onDirtyChange, initi
     }
   };
 
-  const isOpenToAll = allowOthers && !entries.some((entry) => entry.address && !entry.access);
+  // A half-typed address says nothing yet
+  const result = describeAccess(
+    entries.map((entry) => ({ ...entry, address: entry.address.trim() })).filter(({ address }) => isValidAddress(address)),
+    allowOthers
+  );
+  const isOpenToAll = result.startsWith("Everyone");
+  const [spokenResult, setSpokenResult] = useState("");
+  useEffect(() => {
+    const timer = setTimeout(() => setSpokenResult(result), 1000);
+    return () => clearTimeout(timer);
+  }, [result]);
 
   return (
     <form className="acl-form" onSubmit={handleSave} noValidate ref={formRef}>
@@ -130,6 +150,9 @@ function AclProfileForm({ editingProfile, onSave, onCancel, onDirtyChange, initi
         <div className="form-message" role="alert">
           {error}
         </div>
+      )}
+      {usedBy.length > 0 && (
+        <p className="form-help">Used by {listNames(usedBy)}. Changes apply right away.</p>
       )}
       <Input
         label="Profile name"
@@ -158,6 +181,8 @@ function AclProfileForm({ editingProfile, onSave, onCancel, onDirtyChange, initi
             index={index}
             entry={entry}
             error={entryErrors[entry._id]}
+            overruledBy={findOverruling(entries, index) + 1}
+            onMoveUp={index > 0 ? () => moveUp(index) : undefined}
             onToggleAccess={(allow) => updateEntry(entry._id, "access", allow)}
             onAddressChange={(value) => updateEntry(entry._id, "address", value)}
             onRemove={() => removeEntry(entry._id)}
@@ -175,9 +200,8 @@ function AclProfileForm({ editingProfile, onSave, onCancel, onDirtyChange, initi
           <span>Everyone else</span>
         </div>
 
-        <p className={isOpenToAll ? "acl-result acl-result-open" : "acl-result"} role="status">
-          {describeAccess(entries, allowOthers)}
-        </p>
+        <p className={isOpenToAll ? "acl-result acl-result-open" : "acl-result"}>{result}</p>
+        <p className="sr-only" role="status">{spokenResult}</p>
 
         {stored.unreachable > 0 && (
           <p className="form-help">
@@ -188,11 +212,11 @@ function AclProfileForm({ editingProfile, onSave, onCancel, onDirtyChange, initi
       </section>
 
       <div className="acl-form-actions">
+        <Button variant="secondary" onClick={onCancel} disabled={saving}>
+          Cancel
+        </Button>
         <Button type="submit" variant="primary" loading={saving}>
           {isNew ? "Create profile" : "Save changes"}
-        </Button>
-        <Button variant="secondary" onClick={onCancel}>
-          Cancel
         </Button>
       </div>
     </form>
@@ -207,6 +231,8 @@ AclProfileForm.propTypes = {
   onSave: PropTypes.func.isRequired,
   onCancel: PropTypes.func.isRequired,
   onDirtyChange: PropTypes.func,
+  /** The names of the rules that have this profile */
+  usedBy: PropTypes.arrayOf(PropTypes.string),
   initialName: PropTypes.string.isRequired,
   initialRules: PropTypes.array.isRequired,
 };

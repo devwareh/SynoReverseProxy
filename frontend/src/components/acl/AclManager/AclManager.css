@@ -110,10 +110,9 @@
 .acl-rule-row {
   display: grid;
   grid-template:
-    "access  remove"
+    "access  buttons"
     "address address"
-    "error   error" / auto var(--control);
-  justify-content: space-between;
+    "note    note" / minmax(0, 1fr) auto;
   gap: 8px;
 }
 
@@ -126,12 +125,20 @@
   font-family: var(--mono);
 }
 
-.acl-rule-row .btn-delete {
-  grid-area: remove;
+.acl-rule-buttons {
+  display: flex;
+  grid-area: buttons;
+  justify-content: flex-end;
 }
 
-.acl-rule-row .form-error {
-  grid-area: error;
+.acl-rule-row .form-error,
+.acl-rule-warning {
+  grid-area: note;
+}
+
+.acl-rule-warning {
+  color: var(--warn);
+  font-size: 13px;
 }
 
 .acl-seg {
@@ -155,16 +162,10 @@
   color: var(--text);
 }
 
-/* The chosen side is filled: this decides who gets in. */
-.acl-seg-allow.active {
+/* The chosen side is filled. Not in red: keeping others out is the safe choice. */
+.acl-seg-btn.active {
   background: var(--text);
   color: var(--bg);
-  font-weight: 500;
-}
-
-.acl-seg-deny.active {
-  background: var(--danger-fill);
-  color: var(--on-danger);
   font-weight: 500;
 }
 
@@ -187,18 +188,19 @@
 
 .acl-form-actions {
   display: flex;
+  justify-content: flex-end;
   gap: 8px;
 }
 
 @media (min-width: 480px) {
   .acl-rule-row {
     grid-template:
-      "access address remove"
-      ".      error   error" / auto minmax(0, 1fr) var(--control);
+      "access address buttons"
+      ".      note    note" / auto minmax(0, 1fr) calc(2 * var(--control));
     row-gap: 4px;
   }
 
-  .acl-rule-row:not(.acl-rule-row-invalid) {
+  .acl-rule-row:not(.acl-rule-row-noted) {
     row-gap: 0;
   }
 }

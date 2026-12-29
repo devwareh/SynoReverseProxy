@@ -5,6 +5,7 @@ const WORDS = {
   update: ["Saving", "Saved", "Not saved", "saved"],
   delete: ["Deleting", "Deleted", "Not deleted", "deleted"],
   "turn-on": ["Turning on", "Turned on", "Not turned on", "turned on"],
+  open: ["Opening", "Opened", "Not opened", "opened"],
   "turn-off": ["Turning off", "Turned off", "Not turned off", "turned off"],
 };
 WORDS["bulk-delete"] = WORDS.delete;

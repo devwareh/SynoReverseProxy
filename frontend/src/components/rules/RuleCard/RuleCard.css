@@ -49,8 +49,35 @@
 }
 
 .rule-title {
+  border: 0;
+  background: none;
   font-weight: 500;
+  text-align: left;
   overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.rule-title:hover:not([aria-disabled]) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Quiet until the row is in use: they repeat on every line */
+.rule-actions .btn-icon {
+  color: var(--faint);
+}
+
+.rule:hover .rule-actions .btn-icon,
+.rule:focus-within .rule-actions .btn-icon {
+  color: var(--muted);
+}
+
+.rule .rule-actions .btn-icon:hover {
+  color: var(--text);
+}
+
+.rule .rule-actions .btn-delete:hover {
+  color: var(--danger);
 }
 
 /* Off: the row steps back, and says why. */
@@ -62,7 +89,7 @@
 
 .rule-off-label {
   margin-left: 8px;
-  color: var(--warn);
+  color: var(--muted);
   font-size: 13px;
 }
 
@@ -139,7 +166,7 @@
 }
 
 /* Wide: one line, columns lined up under their headings */
-@media (min-width: 1100px) {
+@media (min-width: 1240px) {
   .workspace:not(.workspace-editing) .rule-cell-label {
     display: none;
   }

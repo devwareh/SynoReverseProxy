@@ -28,10 +28,16 @@
   text-decoration: none;
 }
 
+/* Opens the address, so it looks like something to press */
+.address-link .address-host {
+  text-decoration: underline;
+  text-decoration-color: var(--edge);
+  text-underline-offset: 3px;
+}
+
 .address-link:hover .address-host {
   color: var(--accent);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  text-decoration-color: currentColor;
 }
 
 /* A whole address is worth a second line, and a finger needs room to hit it. */
@@ -49,6 +55,6 @@
 @media (pointer: coarse) {
   .address-link {
     align-items: center;
-    min-height: 36px;
+    min-height: var(--control);
   }
 }

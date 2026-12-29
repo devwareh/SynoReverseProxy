@@ -6,11 +6,12 @@ import Modal from "../../modals/Modal/Modal";
 import ConfirmDialog from "../../modals/ConfirmDialog/ConfirmDialog";
 import { aclAPI } from "../../../utils/api";
 import { toErrorString } from "../../../utils/errors";
+import { rulesUsing } from "../../../utils/accessProfiles";
 import AclProfileList from "../AclProfileList";
 import AclProfileForm from "../AclProfileForm";
 import "./AclManager.css";
 
-function AclManager({ onClose, rules = [] }) {
+function AclManager({ onClose, onProfilesChange, rules = [], rulesKnown = true }) {
   const [profiles, setProfiles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -75,6 +76,7 @@ function AclManager({ onClose, rules = [] }) {
       await aclAPI.create(payload);
     }
     showList();
+    onProfilesChange?.();
     await fetchProfiles();
   };
 
@@ -82,6 +84,7 @@ function AclManager({ onClose, rules = [] }) {
     try {
       await aclAPI.delete(uuid);
       returnToRef.current = "new-profile";
+      onProfilesChange?.();
       await fetchProfiles();
     } catch (err) {
       setError(toErrorString(err, "Failed to delete profile"));
@@ -119,6 +122,7 @@ function AclManager({ onClose, rules = [] }) {
             onSave={handleSave}
             onCancel={() => leaveForm(showList)}
             onDirtyChange={setDirty}
+            usedBy={isNew ? [] : rulesUsing(rules, editingProfile.uuid)}
             initialName={isNew ? "" : editingProfile.name || ""}
             initialRules={isNew ? [] : editingProfile.rules || []}
           />
@@ -126,6 +130,7 @@ function AclManager({ onClose, rules = [] }) {
           <AclProfileList
             profiles={profiles}
             rules={rules}
+            rulesKnown={rulesKnown}
             loading={loading}
             onEdit={openEdit}
             onDelete={handleDelete}
@@ -152,7 +157,11 @@ function AclManager({ onClose, rules = [] }) {
 
 AclManager.propTypes = {
   onClose: PropTypes.func.isRequired,
+  /** After a profile was saved or deleted. Rules may have changed with it. */
+  onProfilesChange: PropTypes.func,
   rules: PropTypes.array,
+  /** False while the list of rules is missing, so nobody can tell which rules use a profile */
+  rulesKnown: PropTypes.bool,
 };
 
 export default AclManager;

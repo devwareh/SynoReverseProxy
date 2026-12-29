@@ -10,6 +10,7 @@ const ConfirmDialog = ({
   onConfirm,
   title = "Confirm Action",
   message,
+  warning,
   confirmText = "Confirm",
   cancelText = "Cancel",
   variant = "danger",
@@ -44,7 +45,10 @@ const ConfirmDialog = ({
       closeOnOverlayClick={!loading}
       closeOnEscape={!loading}
     >
-      <p id={messageId} className="confirm-message">{message}</p>
+      <div id={messageId}>
+        {warning && <p className="confirm-warning">{warning}</p>}
+        <p className="confirm-message">{message}</p>
+      </div>
     </Modal>
   );
 };
@@ -55,6 +59,8 @@ ConfirmDialog.propTypes = {
   onConfirm: PropTypes.func.isRequired,
   title: PropTypes.string,
   message: PropTypes.string.isRequired,
+  /** What the user must not miss. Comes first. */
+  warning: PropTypes.string,
   confirmText: PropTypes.string,
   cancelText: PropTypes.string,
   variant: PropTypes.oneOf(["primary", "secondary", "danger"]),

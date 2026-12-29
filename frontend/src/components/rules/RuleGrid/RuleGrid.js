@@ -14,6 +14,8 @@ const SORT_COLUMNS = [
   { key: "backend", label: "Backend" },
 ];
 
+const OPENING = { kind: "open", status: "running" };
+
 const RuleGrid = ({
   rules,
   selectedRules,
@@ -29,7 +31,8 @@ const RuleGrid = ({
   loading = false,
   skeletonCount = 3,
   operationStateByRuleId = {},
-  profileNames = {},
+  profileNames = null,
+  openingRuleId = null,
   editingRuleId = null,
 }) => {
   const isPhone = useMediaQuery("(max-width: 699px)");
@@ -95,8 +98,9 @@ const RuleGrid = ({
               onDuplicate={onDuplicateRule}
               onToggleEnabled={onToggleRuleEnabled}
               loading={loading}
-              operationState={operationStateByRuleId[ruleId] || null}
-              accessProfileName={profileNames[getAclWhenOn(rule)]}
+              operationState={ruleId === openingRuleId ? OPENING : operationStateByRuleId[ruleId] || null}
+              accessProfileName={profileNames?.[getAclWhenOn(rule)]}
+              isProfileMissing={Boolean(profileNames && getAclWhenOn(rule)) && !(getAclWhenOn(rule) in profileNames)}
               isEditing={Boolean(ruleId) && ruleId === editingRuleId}
               compact={isPhone}
             />
@@ -122,8 +126,9 @@ RuleGrid.propTypes = {
   loading: PropTypes.bool,
   skeletonCount: PropTypes.number,
   operationStateByRuleId: PropTypes.object,
-  /** Names of the access profiles by ID */
+  /** Names of the access profiles by ID. Null until they are known. */
   profileNames: PropTypes.objectOf(PropTypes.string),
+  openingRuleId: PropTypes.string,
   editingRuleId: PropTypes.string,
 };
 

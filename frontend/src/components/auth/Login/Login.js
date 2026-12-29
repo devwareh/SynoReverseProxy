@@ -57,7 +57,7 @@ const Login = ({ notice, onDefaultLogin }) => {
   return (
     <main id="main-content" className="auth-page">
       <h1>Synology Reverse Proxy Manager</h1>
-      <p className="auth-lead" role={notice ? "status" : undefined}>
+      <p className="auth-lead" id="login-lead">
         {notice || "Log in to manage your rules."}
       </p>
 
@@ -70,6 +70,7 @@ const Login = ({ notice, onDefaultLogin }) => {
         <Input
           label="Username"
           id="login-username"
+          aria-describedby={notice ? "login-lead" : undefined}
           value={username}
           onChange={(e) => setUsername(e.target.value)}
           required

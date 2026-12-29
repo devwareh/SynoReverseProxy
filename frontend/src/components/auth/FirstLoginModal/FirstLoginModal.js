@@ -29,7 +29,7 @@ function FirstLoginModal({
             variant="primary"
             onClick={onSubmit}
             loading={loading}
-            disabled={loading || otpCode.trim().length === 0}
+            disabled={otpCode.length !== 6}
           >
             {isReauth ? "Connect" : "Continue"}
           </Button>
@@ -54,7 +54,7 @@ function FirstLoginModal({
         error={error}
         autoComplete="one-time-code"
         onKeyDown={(e) => {
-          if (e.key === "Enter" && !loading && otpCode.trim().length > 0) {
+          if (e.key === "Enter" && !loading && otpCode.length === 6) {
             onSubmit();
           }
         }}

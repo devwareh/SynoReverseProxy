@@ -1,7 +1,7 @@
 /* Reports about changes and messages share one corner, clear of the list and the form. */
 .status-dock {
   position: fixed;
-  bottom: 24px;
+  bottom: calc(24px + env(safe-area-inset-bottom));
   left: 24px;
   z-index: 45;
   display: flex;
@@ -22,19 +22,21 @@
   gap: 8px;
 }
 
+/* Above the bar with Save and Cancel, while the form fills the page */
+@media (max-width: 1099px) {
+  .status-dock-raised {
+    bottom: calc(var(--control) + 40px + env(safe-area-inset-bottom));
+  }
+}
+
 @media (max-width: 699px) {
   .status-dock {
     right: 16px;
-    bottom: calc(16px + env(safe-area-inset-bottom));
     left: 16px;
     width: auto;
   }
 
-  /* Above the bar with Save and Cancel, or the one for selected rules */
-  .status-dock-raised {
-    bottom: calc(var(--control) + 40px + env(safe-area-inset-bottom));
-  }
-
+  /* Above the bar for selected rules */
   .status-dock-raised-more {
     bottom: calc(2 * var(--control) + 48px + env(safe-area-inset-bottom));
   }

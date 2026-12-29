@@ -19,15 +19,17 @@ import { EmptyState, LoadingState } from "./components/empty-states";
 import Notification from "./components/notifications/Notification/Notification";
 import Login from "./components/auth/Login/Login";
 import Setup from "./components/auth/Setup/Setup";
+import ConfirmDialog from "./components/modals/ConfirmDialog/ConfirmDialog";
 import ChangePassword from "./components/auth/ChangePassword/ChangePassword";
 import FirstLoginModal from "./components/auth/FirstLoginModal/FirstLoginModal";
 import useAclManager from "./hooks/useAclManager";
+import useLeaveGuard from "./hooks/useLeaveGuard";
+import useMediaQuery from "./hooks/useMediaQuery";
 import useKeyboardShortcuts from "./hooks/useKeyboardShortcuts";
 import "./App.css";
 
 // Lazy load heavy components for code splitting
 const RuleForm = lazy(() => import("./components/forms/RuleForm/RuleForm"));
-const ConfirmDialog = lazy(() => import("./components/modals/ConfirmDialog/ConfirmDialog"));
 const AclManager = lazy(() => import("./components/acl/AclManager/AclManager"));
 
 const NO_FORM_ERRORS = { fields: {}, messages: [] };
@@ -37,6 +39,8 @@ const REFRESH_AFTER_MS = 30000;
 
 const addressOf = (end) =>
   `${end?.protocol === 0 ? "http" : "https"}://${end?.fqdn || ""}${end?.port ? `:${end.port}` : ""}`.toLowerCase();
+
+const isOwnAddress = (rule) => rule.frontend?.fqdn?.toLowerCase() === window.location.hostname;
 
 const countRules = (count) => `${count} ${count === 1 ? "rule" : "rules"}`;
 
@@ -87,8 +91,13 @@ function App() {
   const [formErrors, setFormErrors] = useState(NO_FORM_ERRORS);
   const headersInvalidRef = useRef(false);
   const formSessionRef = useRef(0);
+  const latestOpenRef = useRef(0);
+  const [openingRuleId, setOpeningRuleId] = useState(null);
   const startFormSession = useCallback(() => {
     formSessionRef.current += 1;
+    // A rule that is still on its way must not replace this form
+    latestOpenRef.current += 1;
+    setOpeningRuleId(null);
     setFormSession(formSessionRef.current);
     // A check that is still running belongs to the form from before
     submittingRef.current = false;
@@ -201,6 +210,13 @@ function App() {
     }
   }, [requiresFirstLogin, probeAuthentication]);
 
+  // A save or a delete can also be the first to find out that the NAS login has ended
+  useEffect(() => {
+    const handleLost = () => probeAuthentication(true);
+    window.addEventListener("nas:login-required", handleLost);
+    return () => window.removeEventListener("nas:login-required", handleLost);
+  }, [probeAuthentication]);
+
   // Filter and sort rules based on search and sort settings
   const filteredRules = useMemo(() => {
     // Filter first
@@ -245,9 +261,11 @@ function App() {
           return 0;
       }
 
-      if (aValue < bValue) return sortOrder === "asc" ? -1 : 1;
-      if (aValue > bValue) return sortOrder === "asc" ? 1 : -1;
-      return 0;
+      const direction = sortOrder === "asc" ? 1 : -1;
+      if (aValue !== bValue) return aValue < bValue ? -direction : direction;
+      // Many services share a host such as localhost, so the port decides next
+      const portOf = (rule) => (sortBy === "description" ? 0 : rule[sortBy]?.port || 0);
+      return (portOf(a) - portOf(b)) * direction;
     });
 
     return sorted;
@@ -286,7 +304,7 @@ function App() {
 
   // The names of the access profiles, for the list. Without them it says "Access profile".
   const usesProfiles = rules.some((rule) => getAclWhenOn(rule));
-  const [profileNames, setProfileNames] = useState({});
+  const [profileNames, setProfileNames] = useState(null);
   useEffect(() => {
     if (!isAuthenticated || !usesProfiles) return undefined;
     let cancelled = false;
@@ -335,13 +353,18 @@ function App() {
   const matchCount = filteredRules.length;
   useEffect(() => {
     if (!isSearching) return undefined;
+    setAnnouncement(""); // the same number twice in a row is announced again
     const timer = setTimeout(
       () => setAnnouncement(matchCount === 0 ? "No rules match your search" : `${countRules(matchCount)} found`),
       600
     );
     return () => clearTimeout(timer);
-  }, [isSearching, matchCount]);
-
+  }, [isSearching, searchTerm, matchCount]);
+  // Errors announce themselves; the rest needs an element that was there before
+  const lastNotification = notifications[notifications.length - 1];
+  useEffect(() => {
+    if (lastNotification && lastNotification.type !== "error") setAnnouncement(lastNotification.message);
+  }, [lastNotification]);
 
   // Handlers
   const handleFirstLogin = async () => {
@@ -369,11 +392,14 @@ function App() {
     [leaveForm, loadForm]
   );
 
-  // The message beside a field goes as soon as the field changes
-  const handleFieldsChange = useCallback((newFields) => {
+  // The message beside a field goes as soon as that field changes. The rest stays.
+  const handleFieldsChange = (newFields) => {
     setFields(newFields);
-    setFormErrors((prev) => (prev === NO_FORM_ERRORS ? prev : NO_FORM_ERRORS));
-  }, []);
+    const open = Object.entries(formErrors.fields).filter(([name]) => newFields[name] === fields[name]);
+    if (open.length < Object.keys(formErrors.fields).length) {
+      setFormErrors({ ...formErrors, fields: Object.fromEntries(open) });
+    }
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -403,6 +429,9 @@ function App() {
       return;
     }
 
+    if (!(await confirmOwnAddressChange(payload))) return;
+    if (session !== formSessionRef.current) return;
+
     // From here on the row in the list says how it goes, or the corner for a new rule
     const result = editingRule
       ? await updateRule(editingRule.id, payload, { background: true })
@@ -410,20 +439,47 @@ function App() {
     if (result.success) resetForm();
   };
 
+  // Saving can also cut off the address this page came from. Ask only when that part changes.
+  const confirmOwnAddressChange = (payload) => {
+    const current = editingRule && rules.find((rule) => getRuleId(rule) === editingRule.id);
+    if (!current || !isOwnAddress(current)) return true;
+    const before = fieldsToPayload(ruleToFields(current));
+    const cutsOff = ["frontend_fqdn", "frontend_port", "frontend_protocol", "acl", "backend_fqdn", "backend_port", "backend_protocol"]
+      .some((name) => before[name] !== payload[name]);
+    if (!cutsOff) return true;
+    return new Promise((resolve) => {
+      setConfirmDialog({
+        isOpen: true,
+        title: "Save changes",
+        warning: "You are using this address right now.",
+        message: "If the new settings don't work, you lose access to this page here. The address of the NAS itself still works.",
+        confirmText: "Save changes",
+        cancelText: "Keep editing",
+        variant: "primary",
+        onCancel: () => resolve(false),
+        onConfirm: () => {
+          setConfirmDialog(null);
+          resolve(true);
+        },
+      });
+    });
+  };
+
   // Two quick clicks on different rules: the last one counts
-  const latestOpenRef = useRef(0);
   const openRule = useCallback(async (ruleId, open) => {
     latestOpenRef.current += 1;
     const request = latestOpenRef.current;
+    setOpeningRuleId(ruleId);
     const result = await getRuleById(ruleId);
     if (request !== latestOpenRef.current) return;
+    setOpeningRuleId(null);
     if (result.success && result.data) open(result.data);
     else showNotification(result.error || "This rule couldn't be opened.", "error");
   }, [getRuleById, showNotification]);
 
   const handleEdit = useCallback((ruleId) => {
     leaveForm(() => openRule(ruleId, (rule) => {
-      const editing = { id: ruleId, name: rule.description, isOff: rule.enabled === false };
+      const editing = { id: ruleId, name: rule.description };
       loadForm(ruleToFields(rule), { editing });
     }));
   }, [leaveForm, loadForm, openRule]);
@@ -451,10 +507,10 @@ function App() {
   const rulesRef = useRef(rules);
   useLayoutEffect(() => { rulesRef.current = rules; }, [rules]);
   const warnAboutOwnAddress = useCallback((ids) => {
-    const isOwn = rulesRef.current.some(
-      (rule) => ids.includes(getRuleId(rule)) && rule.frontend?.fqdn?.toLowerCase() === window.location.hostname
-    );
-    return isOwn ? "\n\nYou are using this address right now. You will lose access to this page." : "";
+    const isOwn = rulesRef.current.some((rule) => ids.includes(getRuleId(rule)) && isOwnAddress(rule));
+    return isOwn
+      ? "You are using this address right now. You will lose access to this page. The address of the NAS itself still works."
+      : undefined;
   }, []);
 
   const editingId = editingRule?.id;
@@ -464,8 +520,8 @@ function App() {
       isOpen: true,
       title: "Delete rule",
       message:
-        `"${description}" (${addressOf(rule?.frontend)}) will be removed from your NAS. This cannot be undone.` +
-        warnAboutOwnAddress([ruleId]),
+        `"${description}" (${addressOf(rule?.frontend)}) will be removed from your NAS. This cannot be undone.`,
+      warning: warnAboutOwnAddress([ruleId]),
       confirmText: "Delete rule",
       onConfirm: async () => {
         setConfirmDialog(null);
@@ -497,7 +553,8 @@ function App() {
     setConfirmDialog({
       isOpen: true,
       title: `Delete ${countRules(selectedArray.length)}`,
-      message: `${list}\n\nThis cannot be undone.${warnAboutOwnAddress(selectedArray)}`,
+      message: `${list}\n\nThis cannot be undone.`,
+      warning: warnAboutOwnAddress(selectedArray),
       confirmText: `Delete ${countRules(selectedArray.length)}`,
       onConfirm: async () => {
         setConfirmDialog(null);
@@ -531,7 +588,8 @@ function App() {
       title: action,
       confirmText: action,
       variant: "primary",
-      message: `${list}\n\nVisitors are refused until you turn ${ids.length === 1 ? "it" : "them"} back on. All settings stay on the NAS.${warnAboutOwnAddress(ids)}`,
+      message: `${list}\n\nVisitors are refused until you turn ${ids.length === 1 ? "it" : "them"} back on. All settings stay on the NAS.`,
+      warning: warnAboutOwnAddress(ids),
       onConfirm: () => {
         setConfirmDialog(null);
         switchRules(ids, false, targetLabel);
@@ -583,7 +641,8 @@ function App() {
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+      // Safari reads the file a moment later
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
       showNotification(`Exported ${countRules(result.data.count)}.`, "success");
     } else {
       showNotification(result.error, "error");
@@ -606,7 +665,9 @@ function App() {
     }
     if (failed > 0) lines.push(`${failed} failed.`);
     errors.forEach(({ rule, error }) =>
-      lines.push(`${rule}: ${typeof error === "string" ? error : error?.message || "refused by the NAS"}`)
+      lines.push(
+        `${rule}: ${typeof error === "string" ? error : error?.message || "refused by the NAS"}`.replace(/\bFQDN\b/g, "host")
+      )
     );
     // Whatever needs reading stays until it is closed
     const isPlain = failed === 0 && errors.length === 0;
@@ -677,8 +738,15 @@ function App() {
     });
   };
 
+  // The buttons for the selection go away, and one of them may have the focus
   const clearSelection = () => {
     setSelectedRules(new Set());
+    document.getElementById("rules-heading")?.focus();
+  };
+
+  const clearSearch = () => {
+    setSearchTerm("");
+    document.querySelector(".search-input")?.focus();
   };
 
   // Clicking the active column reverses it; another column starts ascending.
@@ -691,6 +759,7 @@ function App() {
     }
   };
 
+  const hasDockContent = dockOperations.length > 0 || notifications.length > 0;
   const hiddenSelectedCount = [...selectedRules].filter((id) => !visibleIds.includes(id)).length;
   const chooseImportFile = () => importInputRef.current?.click();
 
@@ -721,6 +790,11 @@ function App() {
     },
   }, [showForm, isAuthenticated]);
 
+
+  useLeaveGuard({ isOpen: showForm && isAuthenticated, isDirty: isFormDirty, onBack: () => leaveForm(resetForm) });
+
+  // On a phone the first rule matters more than two buttons that are rarely used
+  const isPhone = useMediaQuery("(max-width: 699px)");
 
   const handleLogout = () => {
     resetForm();
@@ -768,7 +842,7 @@ function App() {
         <Login
           notice={
             sessionEnded
-              ? `Your session ended.${isFormDirty ? " The rule you were working on is kept." : ""} Log in to go on.`
+              ? `Your session ended.${isFormDirty ? " The rule you were working on is kept." : ""} Log in to continue.`
               : null
           }
           onDefaultLogin={() => {
@@ -797,6 +871,12 @@ function App() {
               icon={<FiChevronDown />}
               items={[
                 { label: "Access profiles", onSelect: openAclManager },
+                ...(isPhone && !cannotShowRules
+                  ? [
+                      { label: "Import rules", onSelect: chooseImportFile },
+                      ...(rules.length > 0 ? [{ label: "Export rules", onSelect: handleExport }] : []),
+                    ]
+                  : []),
                 ...(authDisabled
                   ? []
                   : [
@@ -809,7 +889,7 @@ function App() {
         />
 
         <main id="main-content" className={`workspace ${showForm ? "workspace-editing" : ""}`.trim()}>
-          <div className="workspace-list">
+          <div className={hasDockContent ? "workspace-list workspace-list-docked" : "workspace-list"}>
             {hasToolbar && (
               <Toolbar
                 className={selectedRules.size > 0 ? "toolbar-selecting" : ""}
@@ -833,7 +913,7 @@ function App() {
                 }
                 right={
                   selectedRules.size > 0 ? (
-                    <>
+                    <React.Fragment key="selection">
                       <span className="selection-count">
                         {selectedRules.size} selected
                         {hiddenSelectedCount > 0 && `, ${hiddenSelectedCount} hidden by search`}
@@ -847,28 +927,33 @@ function App() {
                       <Button variant="secondary" onClick={() => handleBulkSwitch(false)} disabled={loading}>
                         Turn off
                       </Button>
-                      <Button variant="danger" onClick={handleBulkDelete} disabled={loading}>
-                        Delete {countRules(selectedRules.size)}
-                      </Button>
-                    </>
-                  ) : (
-                    <>
                       <Button
+                        variant="danger"
+                        onClick={handleBulkDelete}
+                        disabled={loading}
+                        ariaLabel={`Delete ${countRules(selectedRules.size)}`}
+                      >
+                        Delete
+                      </Button>
+                    </React.Fragment>
+                  ) : (
+                    <React.Fragment key="main">
+                      {!isPhone && <Button
                         variant="secondary"
                         onClick={chooseImportFile}
                         disabled={loading}
                         ariaLabel="Import rules from a JSON file"
                       >
                         Import
-                      </Button>
-                      <Button
+                      </Button>}
+                      {!isPhone && <Button
                         variant="secondary"
                         onClick={handleExport}
                         disabled={loading}
                         ariaLabel="Export all rules to JSON"
                       >
                         Export
-                      </Button>
+                      </Button>}
                       {/* Save is the main action while the form is open */}
                       <Button
                         id="new-rule"
@@ -880,7 +965,7 @@ function App() {
                       >
                         New rule
                       </Button>
-                    </>
+                    </React.Fragment>
                   )
                 }
               />
@@ -896,7 +981,21 @@ function App() {
 
             {/* Older rules are still on screen, but the list couldn't be brought up to date */}
             {rulesError && loadFailed && !showFirstLogin && !cannotShowRules && (
-              <Notification message={rulesError} type="error" />
+              <Notification
+                message={rulesError}
+                type="error"
+                action={
+                  requiresFirstLogin ? (
+                    <Button variant="secondary" size="small" onClick={() => probeAuthentication(true)}>
+                      Connect to NAS
+                    </Button>
+                  ) : (
+                    <Button variant="secondary" size="small" onClick={() => fetchRules()}>
+                      Try again
+                    </Button>
+                  )
+                }
+              />
             )}
 
             <section aria-labelledby={rules.length > 0 ? "rules-heading" : undefined}>
@@ -972,7 +1071,7 @@ function App() {
                   }
                   action={
                     isSearching ? (
-                      <Button variant="secondary" onClick={() => setSearchTerm("")}>
+                      <Button variant="secondary" onClick={clearSearch}>
                         Clear search
                       </Button>
                     ) : (
@@ -1004,6 +1103,7 @@ function App() {
                   skeletonCount={6}
                   operationStateByRuleId={operationStateByRuleId}
                   profileNames={profileNames}
+                  openingRuleId={openingRuleId}
                   editingRuleId={showForm ? editingId : undefined}
                 />
               )}
@@ -1023,6 +1123,7 @@ function App() {
                   onOpenAclManager={openAclManager}
                   aclVersion={aclVersion}
                   editingRule={editingRule}
+                  isOff={rules.some((rule) => getRuleId(rule) === editingId && rule.enabled === false)}
                   copyOf={copyOf}
                   loading={submitting}
                   errors={formErrors}
@@ -1066,18 +1167,20 @@ function App() {
       )}
 
       {confirmDialog && (
-        <Suspense fallback={null}>
-          <ConfirmDialog
-            isOpen={confirmDialog.isOpen}
-            onClose={() => setConfirmDialog(null)}
-            onConfirm={confirmDialog.onConfirm}
-            title={confirmDialog.title}
-            message={confirmDialog.message}
-            confirmText={confirmDialog.confirmText}
-            cancelText={confirmDialog.cancelText}
-            variant={confirmDialog.variant || "danger"}
-          />
-        </Suspense>
+        <ConfirmDialog
+          isOpen={confirmDialog.isOpen}
+          onClose={() => {
+            setConfirmDialog(null);
+            confirmDialog.onCancel?.();
+          }}
+          onConfirm={confirmDialog.onConfirm}
+          title={confirmDialog.title}
+          warning={confirmDialog.warning}
+          message={confirmDialog.message}
+          confirmText={confirmDialog.confirmText}
+          cancelText={confirmDialog.cancelText}
+          variant={confirmDialog.variant || "danger"}
+        />
       )}
 
       <Suspense fallback={null}>
@@ -1086,7 +1189,12 @@ function App() {
 
       {showAclManager && (
         <Suspense fallback={null}>
-          <AclManager onClose={closeAclManager} rules={rules} />
+          <AclManager
+            onClose={closeAclManager}
+            onProfilesChange={() => fetchRules({ silent: true })}
+            rules={rules}
+            rulesKnown={!loadFailed && !(loading && rules.length === 0)}
+          />
         </Suspense>
       )}
     </>

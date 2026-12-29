@@ -13,7 +13,14 @@
 }
 
 .notification-message {
+  flex: 1;
   overflow-wrap: anywhere;
+}
+
+.notification .btn {
+  flex: none;
+  margin: -4px 0;
+  color: var(--text);
 }
 
 .notification-error {

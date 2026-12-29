@@ -28,13 +28,20 @@ const Button = ({
     return <span className={`btn-icon-wrapper btn-icon-${iconPosition}`}>{icon}</span>;
   };
 
+  // Not `disabled` while it works: the browser would take the keyboard focus away
+  const isInert = loading || unavailable;
+  const handleClick = (e) => {
+    if (isInert) e.preventDefault();
+    else onClick?.(e);
+  };
+
   return (
     <button
       type={type}
       className={classes}
-      disabled={disabled || loading}
-      onClick={unavailable ? undefined : onClick}
-      aria-disabled={unavailable || undefined}
+      disabled={disabled}
+      onClick={handleClick}
+      aria-disabled={isInert || undefined}
       aria-label={ariaLabel || (icon && !children ? "Button" : undefined)}
       aria-busy={loading || undefined}
       {...props}

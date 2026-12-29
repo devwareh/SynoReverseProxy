@@ -22,7 +22,7 @@ const Toast = ({ notification, onClose }) => {
   return (
     <div
       className={`toast toast-${type}`}
-      role={type === "error" ? "alert" : "status"}
+      role={type === "error" ? "alert" : undefined}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}

@@ -85,9 +85,16 @@ html {
   scroll-padding: calc(var(--control) + 32px) 0;
 }
 
-@media (min-width: 1100px) {
+@media (min-width: 1240px) {
   html {
     scroll-padding-top: calc(var(--control) + 68px); /* the column headings stay too */
+  }
+}
+
+/* The bar for selected rules lies over the end of the list on a phone */
+@media (max-width: 699px) {
+  html:has(.toolbar-selecting) {
+    scroll-padding-bottom: calc(2 * var(--control) + 40px);
   }
 }
 
@@ -101,6 +108,7 @@ html {
 
 body {
   min-height: 100vh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
   background: var(--bg);
   color: var(--text);
   font: 14px/1.45 var(--sans);

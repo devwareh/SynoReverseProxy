@@ -237,3 +237,21 @@ describe("AclManager — leaving the form", () => {
     expect(mockOnClose).toHaveBeenCalled();
   });
 });
+
+test("a line that never applies says why, and works after it is moved up", async () => {
+  aclAPI.getAll.mockResolvedValue({ data: { data: { entries: [{ UUID: "u", name: "Home", rules: [
+    { access: true, address: "192.168.1.0/24" },
+    { access: false, address: "192.168.1.50" },
+    { access: false, address: "" },
+  ] }] } } });
+  aclAPI.update.mockResolvedValue({ data: { success: true } });
+  renderAclManager();
+  await userEvent.click(await screen.findByRole("button", { name: /edit home/i }));
+  expect(screen.getByText(/Never applies: line 1 already allows it/)).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Move address 2 up" }));
+  expect(screen.queryByText(/Never applies/)).not.toBeInTheDocument();
+  expect(screen.getByText("Only 192.168.1.0/24 can open it, apart from 192.168.1.50.")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  await waitFor(() => expect(aclAPI.update).toHaveBeenCalled());
+  expect(aclAPI.update.mock.calls[0][1].rules[0]).toEqual({ access: false, address: "192.168.1.50" });
+});

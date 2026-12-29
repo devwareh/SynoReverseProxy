@@ -21,6 +21,7 @@ const RuleCard = ({
   loading = false,
   operationState = null,
   accessProfileName = null,
+  isProfileMissing = false,
   isEditing = false,
   compact = false,
 }) => {
@@ -47,7 +48,7 @@ const RuleCard = ({
     return () => {
       if (row?.contains(document.activeElement)) {
         setTimeout(() => {
-          if (document.activeElement === document.body) document.getElementById("rules-heading")?.focus();
+          if (document.activeElement === document.body) (document.getElementById("rules-heading") || document.getElementById("new-rule"))?.focus();
         });
       }
     };
@@ -94,10 +95,17 @@ const RuleCard = ({
         />
       </div>
 
-      <div role="cell" className="rule-name">
-        <span id={titleId} className="rule-title">
+      <div role="rowheader" className="rule-name">
+        {/* The name is the first thing people tap */}
+        <button
+          type="button"
+          id={titleId}
+          className="rule-title"
+          onClick={unavailable ? undefined : handleEdit}
+          aria-disabled={unavailable || undefined}
+        >
           {name}
-        </span>
+        </button>
         {isOff && (
           <span className="rule-off-label" title="Visitors are refused until you turn it back on">
             Off
@@ -131,8 +139,9 @@ const RuleCard = ({
       <div role="cell" className="rule-details">
         <RuleMeta
           hsts={Boolean(rule.frontend?.https?.hsts)}
-          unencrypted={frontendProtocol === "HTTP"}
-          accessProfile={getAclWhenOn(rule) && (accessProfileName || "Access profile")}
+          unencrypted={frontendProtocol === "HTTP" && !isOff}
+          accessProfile={getAclWhenOn(rule) && !isProfileMissing ? accessProfileName || "Access profile" : null}
+          profileMissing={isProfileMissing && !isOff}
           customHeadersCount={rule.customize_headers?.length || 0}
           connectTimeout={rule.proxy_connect_timeout || 60}
           readTimeout={rule.proxy_read_timeout || 60}
@@ -248,6 +257,8 @@ RuleCard.propTypes = {
     kind: PropTypes.string,
   }),
   accessProfileName: PropTypes.string,
+  /** The rule names a profile that the NAS no longer has */
+  isProfileMissing: PropTypes.bool,
   /** This rule is open in the form */
   isEditing: PropTypes.bool,
   /** Phone: all actions but Edit go into a menu with words */

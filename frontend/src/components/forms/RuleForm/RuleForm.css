@@ -59,7 +59,6 @@
 
 .rule-form-access {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
   gap: 8px;
 }
@@ -160,6 +159,10 @@
   font-size: 13px;
 }
 
+.header-json {
+  margin-left: auto;
+}
+
 .header-help summary {
   width: fit-content;
   cursor: pointer;
@@ -197,6 +200,13 @@
     grid-column: auto;
   }
 
+  .rule-form-access {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+
+/* Beside the list the form is too narrow for a header on one line */
+@media (min-width: 700px) and (max-width: 1099px) {
   .header-row {
     grid-template: "name value remove" / minmax(0, 2fr) minmax(0, 3fr) var(--control);
   }
@@ -216,6 +226,14 @@
 
   .rule-form-fields {
     flex: 1;
+  }
+}
+
+@media (pointer: coarse) {
+  .header-help summary {
+    display: flex;
+    align-items: center;
+    min-height: var(--control);
   }
 }
 

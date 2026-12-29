@@ -45,6 +45,7 @@ const Setup = ({ onComplete }) => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        if (loading) return;
         setError('');
 
         // Validate passwords match

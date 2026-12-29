@@ -31,6 +31,9 @@
   min-width: 0;
   overflow-wrap: anywhere;
   white-space: pre-line;
+  /* A long import report scrolls, so the close button stays in reach */
+  max-height: 40vh;
+  overflow-y: auto;
 }
 
 .toast-message .btn {

@@ -9,6 +9,7 @@ const RuleMeta = ({
   unencrypted = false,
   hsts = false,
   accessProfile = null,
+  profileMissing = false,
   customHeadersCount,
   connectTimeout,
   readTimeout,
@@ -17,11 +18,12 @@ const RuleMeta = ({
   const timeouts = [connectTimeout, readTimeout, sendTimeout];
   const customTimeouts = timeouts.some((seconds) => seconds !== DEFAULT_TIMEOUT);
 
-  if (!unencrypted && !hsts && !accessProfile && !customHeadersCount && !customTimeouts) return null;
+  if (!unencrypted && !hsts && !accessProfile && !profileMissing && !customHeadersCount && !customTimeouts) return null;
 
   return (
     <ul className="rule-meta">
       {unencrypted && <li className="rule-meta-warn">Not encrypted</li>}
+      {profileMissing && <li className="rule-meta-warn">Access profile deleted</li>}
       {accessProfile && (
         <li className="rule-meta-profile" title={`Access profile: ${accessProfile}`}>
           <span className="sr-only">Access profile: </span>
@@ -48,6 +50,7 @@ RuleMeta.propTypes = {
   hsts: PropTypes.bool,
   /** The name of the profile that limits who can open the rule */
   accessProfile: PropTypes.string,
+  profileMissing: PropTypes.bool,
   customHeadersCount: PropTypes.number.isRequired,
   connectTimeout: PropTypes.number.isRequired,
   readTimeout: PropTypes.number.isRequired,

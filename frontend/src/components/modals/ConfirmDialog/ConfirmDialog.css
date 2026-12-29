@@ -3,3 +3,13 @@
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
+
+.confirm-message {
+  color: var(--muted);
+}
+
+.confirm-warning {
+  margin-bottom: 12px;
+  color: var(--warn);
+  font-weight: 500;
+}

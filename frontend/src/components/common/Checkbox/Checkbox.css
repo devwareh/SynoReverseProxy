@@ -37,6 +37,11 @@
     margin-top: -1px;
   }
 
+  .checkbox-input + .checkbox-label {
+    padding: 11px 0; /* the words are part of the target */
+    margin: -11px 0;
+  }
+
   .checkbox-hit {
     width: 44px;
     margin-left: -11px; /* the box itself stays on the page edge */

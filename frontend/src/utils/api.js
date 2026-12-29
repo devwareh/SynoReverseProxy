@@ -57,6 +57,9 @@ api.interceptors.response.use(
 
       if (isWebAuthRequired) {
         window.dispatchEvent(new CustomEvent('auth:logout'));
+      } else if (errorDetail?.requires_first_login === true && error.config?.method !== 'get') {
+        // Loading the list shows its own message; a save or a delete has none
+        window.dispatchEvent(new CustomEvent('nas:login-required'));
       }
     }
     return Promise.reject(error);

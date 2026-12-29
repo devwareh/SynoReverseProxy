@@ -3,15 +3,9 @@ import PropTypes from "prop-types";
 import { FiPlus, FiTrash2, FiEdit2 } from "react-icons/fi";
 import { Button } from "../../common";
 import ConfirmDialog from "../../modals/ConfirmDialog/ConfirmDialog";
-import { describeAccess, isOffProfile, rulesUsing, splitEntries } from "../../../utils/accessProfiles";
+import { describeAccess, isOffProfile, listNames, rulesUsing, splitEntries } from "../../../utils/accessProfiles";
 
-const listNames = (names) => {
-  if (names.length > 4) return `${names.slice(0, 3).join(", ")} and ${names.length - 3} more rules`;
-  if (names.length < 2) return names.join("");
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-};
-
-function AclProfileList({ profiles, rules = [], loading, onEdit, onDelete, onNew }) {
+function AclProfileList({ profiles, rules = [], rulesKnown = true, loading, onEdit, onDelete, onNew }) {
   const [deletingId, setDeletingId] = useState(null);
   const [confirmDialog, setConfirmDialog] = useState(null);
 
@@ -32,6 +26,7 @@ function AclProfileList({ profiles, rules = [], loading, onEdit, onDelete, onNew
   };
 
   const describeDelete = ({ uuid, name }) => {
+    if (!rulesKnown) return `Rules that use "${name}" will be open to everyone. This cannot be undone.`;
     const users = rulesUsing(rules, uuid);
     if (users.length === 0) return `No rule uses "${name}". This cannot be undone.`;
     return `${listNames(users)} will be open to everyone without "${name}". This cannot be undone.`;
@@ -78,7 +73,7 @@ function AclProfileList({ profiles, rules = [], loading, onEdit, onDelete, onNew
                     ))}
                   </ol>
                 )}
-                {!isOwn && (
+                {!isOwn && rulesKnown && (
                   <span className="form-help">{users.length > 0 ? `Used by ${listNames(users)}` : "Not used by any rule"}</span>
                 )}
               </div>
@@ -130,6 +125,7 @@ function AclProfileList({ profiles, rules = [], loading, onEdit, onDelete, onNew
 AclProfileList.propTypes = {
   profiles: PropTypes.array.isRequired,
   rules: PropTypes.array,
+  rulesKnown: PropTypes.bool,
   loading: PropTypes.bool.isRequired,
   onEdit: PropTypes.func.isRequired,
   onDelete: PropTypes.func.isRequired,

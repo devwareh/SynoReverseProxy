@@ -11,7 +11,7 @@
 }
 
 .toolbar-left {
-  flex: 1 1 240px;
+  flex: 1 1 180px;
   min-width: 0;
 }
 
@@ -25,16 +25,12 @@
 @media (max-width: 699px) {
   .toolbar {
     position: static;
-    flex-direction: column;
-    align-items: stretch;
+    flex-wrap: nowrap;
+    gap: 8px;
   }
 
-  .toolbar-left {
+  .toolbar-right {
     flex: none;
-  }
-
-  .toolbar-right > .btn {
-    flex: 1 0 96px;
   }
 
   /* What to do with the selected rules stays under the thumb, wherever the list is */

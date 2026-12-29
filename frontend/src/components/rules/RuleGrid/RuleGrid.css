@@ -9,7 +9,7 @@
   display: none;
 }
 
-@media (min-width: 1100px) {
+@media (min-width: 1240px) {
   .workspace:not(.workspace-editing) .rules-table {
     border-top: 0;
   }

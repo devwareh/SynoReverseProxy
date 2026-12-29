@@ -32,16 +32,19 @@ const findHeaderProblem = (text) => {
   } catch {
     return "This isn't valid JSON, so the headers can't be saved yet.";
   }
-  return isHeaderList(parsed)
-    ? null
-    : 'This has to be a list of objects, each with a "name" and a "value".';
+  if (!isHeaderList(parsed)) return 'This has to be a list of objects, each with a "name" and a "value".';
+  const bad = parsed.findIndex(
+    ({ name, value }) => typeof name !== "string" || !name.trim() || typeof value !== "string"
+  );
+  return bad === -1 ? null : `Header ${bad + 1} needs a "name" and a "value", both as text.`;
 };
 
 /** Settings most rules leave alone: closed, with one line on what they are now. */
-const Section = ({ title, summary, startOpen, children }) => {
+const Section = ({ id, title, summary, startOpen, children }) => {
   const [open, setOpen] = useState(startOpen);
   return (
     <details
+      id={id}
       className="rule-form-section"
       open={open}
       onToggle={(e) => setOpen(e.currentTarget.open)}
@@ -58,10 +61,24 @@ const Section = ({ title, summary, startOpen, children }) => {
 };
 
 Section.propTypes = {
+  id: PropTypes.string.isRequired,
   title: PropTypes.string.isRequired,
   summary: PropTypes.string.isRequired,
   startOpen: PropTypes.bool.isRequired,
   children: PropTypes.node.isRequired,
+};
+
+/** What the folded section holds: the settings that aren't the usual ones. */
+const describeConnection = (fields) => {
+  const isOwn = (name) => String(fields[name]) !== String(DEFAULT_RULE_FIELDS[name]);
+  const parts = [
+    isOwn("proxy_connect_timeout") && `connect ${fields.proxy_connect_timeout} s`,
+    isOwn("proxy_read_timeout") && `read ${fields.proxy_read_timeout} s`,
+    isOwn("proxy_send_timeout") && `send ${fields.proxy_send_timeout} s`,
+    isOwn("proxy_http_version") && "HTTP 1.0",
+    isOwn("proxy_intercept_errors") && "intercepts errors",
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(", ") : "Standard: 60 second timeouts, HTTP 1.1";
 };
 
 const NO_ERRORS = { fields: {}, messages: [] };
@@ -75,6 +92,7 @@ const RuleForm = ({
   onHeadersInvalid,
   aclVersion = 0,
   editingRule = null,
+  isOff = false,
   copyOf = null,
   loading = false,
   errors = NO_ERRORS,
@@ -128,6 +146,9 @@ const RuleForm = ({
     });
   };
 
+  const hasOwnPort = (end) =>
+    fields[`${end}_port`] !== "" && ![80, 443].includes(Number(fields[`${end}_port`]));
+
   // A pasted address fills all three fields
   const handleHost = (end) => (e) => {
     const address = parseAddress(e.target.value);
@@ -139,7 +160,8 @@ const RuleForm = ({
       ...fields,
       [`${end}_protocol`]: address.protocol,
       [`${end}_fqdn`]: address.fqdn,
-      [`${end}_port`]: address.port,
+      // An address without a port doesn't undo one that was typed
+      [`${end}_port`]: address.hasPort || !hasOwnPort(end) ? address.port : fields[`${end}_port`],
       ...(end === "frontend" && address.protocol === 0 ? { frontend_hsts: false } : {}),
     });
   };
@@ -151,10 +173,17 @@ const RuleForm = ({
 
   const hasHeader = (name) => headers.some((header) => String(header.name ?? "").toLowerCase() === name.toLowerCase());
 
+  const addHeader = () => {
+    setHeaders([...headers, { name: "", value: "" }]);
+    setTimeout(() => [...(formRef.current?.querySelectorAll(".header-name input") || [])].pop()?.focus());
+  };
+
   const addPreset = (preset) => setHeaders([...headers, ...preset.headers.filter(({ name }) => !hasHeader(name))]);
 
   const showHeadersError = (problem) => {
     setHeadersError(problem);
+    // It may be folded away
+    document.getElementById("headers-section").open = true;
     document.getElementById("custom-headers-json")?.focus();
   };
 
@@ -201,7 +230,7 @@ const RuleForm = ({
   // Go to the first field the check complained about, or to the message on top
   useEffect(() => {
     if (Object.keys(errors.fields).length > 0) formRef.current?.querySelector('[aria-invalid="true"]')?.focus();
-    else if (errors.messages.length > 0) formRef.current?.querySelector(".form-message")?.scrollIntoView?.({ block: "center" });
+    else if (errors.messages.length > 0) formRef.current?.querySelector(".form-message")?.focus();
   }, [errors]);
 
   // A copy needs an address of its own before anything else
@@ -230,14 +259,14 @@ const RuleForm = ({
         <h2 id="rule-form-title">{title}</h2>
 
         {errors.messages.length > 0 && (
-          <div className="form-message" role="alert">
+          <div className="form-message" role="alert" tabIndex={-1}>
             {errors.messages.map((message) => (
               <p key={message}>{message}</p>
             ))}
           </div>
         )}
 
-        {editingRule?.isOff && <p className="form-help">This rule is off. Saving keeps it off.</p>}
+        {isOff && <p className="form-help">This rule is off. Saving keeps it off.</p>}
 
         <Input
           label="Name"
@@ -251,7 +280,9 @@ const RuleForm = ({
 
         <fieldset className="rule-form-group">
           <legend>Frontend</legend>
-          <p className="form-help">The address people open</p>
+          <p className="form-help">
+            The address people open. It has to point to your NAS, and HTTPS needs a certificate in DSM.
+          </p>
           <div className="rule-form-address">
             <Select
               label="Protocol"
@@ -293,7 +324,7 @@ const RuleForm = ({
                 Enable HSTS
                 <small>
                   {canUseHsts
-                    ? "Browsers always use HTTPS for this host. They remember it, also after you turn it off."
+                    ? "Browsers always use HTTPS for this host. They remember it even after you turn it off."
                     : "Needs HTTPS"}
                 </small>
               </>
@@ -366,8 +397,9 @@ const RuleForm = ({
         </fieldset>
 
         <Section
+          id="headers-section"
           title="Custom headers"
-          summary={headers.length === 0 ? "None" : headers.map((header) => header.name).join(", ")}
+          summary={headersError ? "Not saved yet: the JSON has a mistake" : headers.length === 0 ? "None" : headers.map((header) => header.name).join(", ")}
           startOpen={headers.length > 0}
         >
           {showJsonView ? (
@@ -425,7 +457,10 @@ const RuleForm = ({
                 <Button
                   variant="icon"
                   className="btn-delete"
-                  onClick={() => setHeaders(headers.filter((_, i) => i !== index))}
+                  onClick={() => {
+                    setHeaders(headers.filter((_, i) => i !== index));
+                    document.getElementById("add-header")?.focus();
+                  }}
                   ariaLabel={`Remove header ${index + 1}`}
                   title="Remove"
                 >
@@ -438,9 +473,10 @@ const RuleForm = ({
             {!showJsonView && (
               <>
                 <Button
+                  id="add-header"
                   variant="secondary"
                   size="small"
-                  onClick={() => setHeaders([...headers, { name: "", value: "" }])}
+                  onClick={addHeader}
                   icon={<FiPlus />}
                 >
                   Add header
@@ -451,7 +487,8 @@ const RuleForm = ({
                     variant="quiet"
                     size="small"
                     onClick={() => addPreset(preset)}
-                    disabled={preset.headers.every(({ name }) => hasHeader(name))}
+                    unavailable={preset.headers.every(({ name }) => hasHeader(name))}
+                    icon={<FiPlus />}
                     ariaLabel={`Add ${preset.name} header`}
                     title={preset.help}
                   >
@@ -460,7 +497,7 @@ const RuleForm = ({
                 ))}
               </>
             )}
-            <Button variant="quiet" size="small" onClick={toggleJsonView}>
+            <Button variant="quiet" size="small" className="header-json" onClick={toggleJsonView}>
               {showJsonView ? "Edit as list" : "Edit as JSON"}
             </Button>
           </div>
@@ -480,8 +517,9 @@ const RuleForm = ({
         </Section>
 
         <Section
+          id="connection-section"
           title="Connection"
-          summary={hasOwnConnection ? "Changed" : "Standard: 60 second timeouts, HTTP 1.1"}
+          summary={describeConnection(fields)}
           startOpen={hasOwnConnection}
         >
           <div className="rule-form-timeouts">
@@ -499,7 +537,6 @@ const RuleForm = ({
                 onChange={handleChange}
                 placeholder="60"
                 min="1"
-                max="3600"
               />
             ))}
             <Select
@@ -548,7 +585,8 @@ RuleForm.propTypes = {
   /** Called with true while the header text can't be read, and with false afterwards */
   onHeadersInvalid: PropTypes.func,
   aclVersion: PropTypes.number,
-  editingRule: PropTypes.shape({ id: PropTypes.string, name: PropTypes.string, isOff: PropTypes.bool }),
+  editingRule: PropTypes.shape({ id: PropTypes.string, name: PropTypes.string }),
+  isOff: PropTypes.bool,
   /** The name of the rule that this new one started from */
   copyOf: PropTypes.string,
   loading: PropTypes.bool,
