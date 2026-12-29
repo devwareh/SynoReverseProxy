@@ -9,6 +9,9 @@ const openModals = [];
 /** True while any modal is open. Page-wide shortcuts should stay quiet then. */
 export const isAnyModalOpen = () => openModals.length > 0;
 
+const FOCUSABLE =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 const Modal = ({
   isOpen,
   onClose,
@@ -21,39 +24,47 @@ const Modal = ({
   closeOnEscape = true,
 }) => {
   const modalRef = useRef(null);
-  const previousFocusRef = useRef(null);
 
   useEffect(() => {
-    if (isOpen) {
-      // Store the previously focused element
-      previousFocusRef.current = document.activeElement;
-      
-      // Focus trap: focus the modal
-      const timer = setTimeout(() => {
-        if (modalRef.current) {
-          const focusableElements = modalRef.current.querySelectorAll(
-            'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-          );
-          if (focusableElements.length > 0) {
-            focusableElements[0].focus();
-          }
-        }
-      }, 100);
+    if (!isOpen) return undefined;
+    const previouslyFocused = document.activeElement;
 
-      // Prevent body scroll
-      document.body.style.overflow = "hidden";
+    // Start in the first field, or on the first button if there is no field. The
+    // close button comes last, so that Enter doesn't close what was just opened.
+    const timer = setTimeout(() => {
+      const modal = modalRef.current;
+      if (!modal || modal.contains(document.activeElement)) return;
+      const first = [".modal-body", ".modal-footer", ".modal-header"]
+        .map((part) => modal.querySelector(part)?.querySelector(FOCUSABLE))
+        .find(Boolean);
+      first?.focus();
+    }, 100);
 
-      return () => {
-        clearTimeout(timer);
-        document.body.style.overflow = "";
-      };
-    } else {
-      // Restore focus when modal closes
-      if (previousFocusRef.current) {
-        previousFocusRef.current.focus();
-      }
-    }
+    // Prevent body scroll
+    document.body.style.overflow = "hidden";
+
+    return () => {
+      clearTimeout(timer);
+      if (openModals.length === 0) document.body.style.overflow = "";
+      if (previouslyFocused?.isConnected) previouslyFocused.focus();
+    };
   }, [isOpen]);
+
+  // Keep Tab inside the modal
+  const handleTab = (e) => {
+    if (e.key !== "Tab" || !modalRef.current) return;
+    const focusable = [...modalRef.current.querySelectorAll(FOCUSABLE)];
+    if (focusable.length === 0) return;
+    const [first, last] = [focusable[0], focusable[focusable.length - 1]];
+    const outside = !modalRef.current.contains(document.activeElement);
+    if (e.shiftKey && (outside || document.activeElement === first)) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && (outside || document.activeElement === last)) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
 
   // Kept apart from the listener below, whose dependencies change on most renders:
   // adding the modal again each time would change the order of the stack.
@@ -98,6 +109,7 @@ const Modal = ({
     <div
       className="modal-overlay"
       onClick={handleOverlayClick}
+      onKeyDown={handleTab}
       role="dialog"
       aria-modal="true"
       aria-labelledby={title ? "modal-title" : undefined}

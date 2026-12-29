@@ -39,15 +39,10 @@ function useNotifications() {
     return id;
   }, [removeNotification]);
 
-  const clearAll = useCallback(() => {
-    setNotifications([]);
-  }, []);
-
   return {
     notifications,
     showNotification,
     removeNotification,
-    clearAll,
   };
 }
 

@@ -379,17 +379,25 @@ def validate_rule(
     listed = require_success(mgr.list_rules(), "list the rules", status_code=502)
     wanted = _frontend_key(rule.frontend_fqdn, rule.frontend_port)
     conflicts = []
+    current_acl = None
     for entry in get_entries(listed):
+        frontend = entry.get("frontend") or {}
         # Skip the rule being updated
         entry_id = get_entry_id(entry)
         if exclude_rule_id and entry_id == exclude_rule_id:
+            current_acl = frontend.get("acl")
             continue
-        frontend = entry.get("frontend") or {}
         if _frontend_key(frontend.get("fqdn"), frontend.get("port")) == wanted:
             conflicts.append({
                 "rule_id": entry_id,
                 "description": entry.get("description") or "Unnamed Rule",
                 "frontend": f"{rule.frontend_fqdn}:{rule.frontend_port}"
             })
+
+    if rule.acl and rule.acl != current_acl:
+        try:
+            rule_switch.check_profile(mgr, rule.acl)
+        except rule_switch.SwitchError as exc:
+            errors.append(str(exc))
 
     return {"valid": not errors and not conflicts, "conflicts": conflicts, "errors": errors}

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import Modal, { isAnyModalOpen } from "./Modal";
 
 const Nested = () => {
@@ -24,4 +24,38 @@ test("Escape closes nested windows one at a time, the front one first", () => {
   fireEvent.keyDown(document.body, { key: "Escape" });
   expect(screen.queryByText("outer text")).not.toBeInTheDocument();
   expect(isAnyModalOpen()).toBe(false);
+});
+
+const WithField = () => {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button onClick={() => setOpen(true)}>Open</button>
+      {open && (
+        <Modal isOpen onClose={() => setOpen(false)} title="Second factor" footer={<button>Send</button>}>
+          <input aria-label="Code" />
+        </Modal>
+      )}
+    </>
+  );
+};
+
+test("focus starts in the first field, stays inside and goes back at the end", async () => {
+  render(<WithField />);
+  const opener = screen.getByText("Open");
+  opener.focus();
+  fireEvent.click(opener);
+  const field = screen.getByLabelText("Code");
+  await waitFor(() => expect(field).toHaveFocus());
+
+  const send = screen.getByText("Send");
+  const close = screen.getByLabelText("Close modal");
+  send.focus();
+  fireEvent.keyDown(send, { key: "Tab" });
+  expect(close).toHaveFocus();
+  fireEvent.keyDown(close, { key: "Tab", shiftKey: true });
+  expect(send).toHaveFocus();
+
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(opener).toHaveFocus();
 });

@@ -128,6 +128,14 @@ class TestValidate:
         same = connected.post(f"/rules/validate?exclude_rule_id={rule_id}", json=RULE).json()
         assert same["valid"] is True
 
+    def test_a_deleted_profile(self, connected, nas):
+        gone = "599e36d8-f3cc-4e81-8f95-4e175ced9bdc"
+        answer = connected.post("/rules/validate", json=_rule(acl=gone)).json()
+        assert answer["valid"] is False and "no longer exists" in answer["errors"][0]
+        rule_id = nas.add_rule(acl=gone)
+        answer = connected.post(f"/rules/validate?exclude_rule_id={rule_id}", json=_rule(acl=gone)).json()
+        assert answer["valid"] is True
+
     def test_problems_are_listed(self, connected, nas):
         answer = connected.post("/rules/validate", json=_rule(frontend_fqdn="", backend_port=0)).json()
         assert answer["valid"] is False

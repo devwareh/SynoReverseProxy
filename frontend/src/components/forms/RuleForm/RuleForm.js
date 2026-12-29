@@ -5,6 +5,7 @@ import { Input, Select, Checkbox as CheckboxComponent, Button } from "../../comm
 import { PROTOCOL_OPTIONS, HTTP_VERSION_OPTIONS, HEADER_PRESETS } from "../../../utils/constants";
 import { aclAPI } from "../../../utils/api";
 import { toErrorString } from "../../../utils/errors";
+import { isHeaderList } from "../../../utils/ruleFields";
 import "./RuleForm.css";
 
 const RuleForm = ({
@@ -44,7 +45,7 @@ const RuleForm = ({
   // Otherwise the form would show "None (unrestricted)" for a restricted rule.
   const profileOptions = aclProfiles.map((p) => ({ value: p.UUID, label: p.name }));
   if (fields.acl && !profileOptions.some((option) => option.value === fields.acl)) {
-    profileOptions.push({ value: fields.acl, label: "Current profile (name not available)" });
+    profileOptions.push({ value: fields.acl, label: aclLoading || aclFetchError ? "Current profile (name not available)" : "Deleted profile (please choose another)" });
   }
 
   const handleChange = (e) => {
@@ -86,7 +87,7 @@ const RuleForm = ({
     } else {
       try {
         const parsed = JSON.parse(customHeadersText);
-        if (Array.isArray(parsed)) {
+        if (isHeaderList(parsed)) {
           onChange({ ...fields, customize_headers: parsed });
         }
       } catch {
@@ -100,7 +101,7 @@ const RuleForm = ({
     setCustomHeadersText(e.target.value);
     try {
       const parsed = JSON.parse(e.target.value);
-      if (Array.isArray(parsed)) {
+      if (isHeaderList(parsed)) {
         onChange({ ...fields, customize_headers: parsed });
       }
     } catch {
@@ -111,7 +112,7 @@ const RuleForm = ({
   const handleJsonBlur = () => {
     try {
       const parsed = JSON.parse(customHeadersText);
-      if (Array.isArray(parsed)) {
+      if (isHeaderList(parsed)) {
         onChange({ ...fields, customize_headers: parsed });
         setCustomHeadersText(JSON.stringify(parsed, null, 2));
       }

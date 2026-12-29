@@ -353,4 +353,26 @@ describe("useRules async mutation operations", () => {
     expect(result.current.operations[0].status).toBe("succeeded");
     jest.useRealTimers();
   });
+
+  test("a newer change to the same rule removes the older failed one, so a retry can't undo it", async () => {
+    const { result } = renderHook(() => useRules());
+    await waitFor(() => expect(rulesAPI.getAll).toHaveBeenCalled());
+    rulesAPI.update.mockRejectedValueOnce({ response: { status: 400, data: { detail: "refused" } } });
+    await act(async () => { await result.current.updateRule("r1", { description: "wrong" }); });
+    expect(result.current.operations.map((op) => op.status)).toEqual(["failed"]);
+
+    rulesAPI.update.mockResolvedValue({ data: { success: true } });
+    await act(async () => { await result.current.updateRule("r1", { description: "right" }); });
+    expect(result.current.operations.map((op) => op.status)).toEqual(["succeeded"]);
+  });
+
+  test("the list is refreshed after an import whose answer got lost", async () => {
+    const { result } = renderHook(() => useRules());
+    await waitFor(() => expect(rulesAPI.getAll).toHaveBeenCalled());
+    rulesAPI.getAll.mockResolvedValue({ data: { data: { entries: [{ UUID: "new" }] } } });
+    rulesAPI.import.mockRejectedValue({ response: { status: 504, data: "<html>" } });
+    await act(async () => { await result.current.importRules([{}]); });
+    expect(result.current.rules).toEqual([{ UUID: "new" }]);
+    expect(result.current.error).toBeTruthy();
+  });
 });

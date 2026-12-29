@@ -58,6 +58,3 @@ export const DEFAULT_RULE_FIELDS = {
   acl: null,
 };
 
-// Re-export version info
-export { APP_VERSION, VERSION_INFO } from './version';
-

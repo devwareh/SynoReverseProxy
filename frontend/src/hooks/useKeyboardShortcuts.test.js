@@ -35,6 +35,9 @@ describe("useKeyboardShortcuts", () => {
     expect(escape).toHaveBeenCalledTimes(1);
     press({ key: "n" });
     expect(letter).toHaveBeenCalledTimes(1);
+    input.type = "checkbox";
+    press({ key: "n" }, input);
+    expect(letter).toHaveBeenCalledTimes(2);
     input.remove();
   });
 });

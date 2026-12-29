@@ -4,6 +4,16 @@ import { DEFAULT_RULE_FIELDS } from "./constants";
 export const getRuleId = (rule) => rule?.UUID || rule?.uuid || rule?.id || null;
 
 /**
+ * The access profile a rule has while it is on. The server takes this one when a rule
+ * is saved, and never turns a rule on or off by saving it.
+ *
+ * acl_when_on is missing when the app doesn't know which profile the rule had. Then
+ * this is the profile that blocks everyone, so a copy stays blocked rather than open.
+ */
+export const getAclWhenOn = (rule) =>
+  (rule?.enabled === false && rule.acl_when_on !== undefined ? rule.acl_when_on : rule?.frontend?.acl) || null;
+
+/**
  * Turn a rule from the NAS into the flat fields of the rule form.
  *
  * Protocol and HTTP version use 0 as a real value (HTTP, HTTP 1.0), so only a
@@ -24,22 +34,18 @@ export const ruleToFields = (rule) => ({
   proxy_send_timeout: rule.proxy_send_timeout ?? DEFAULT_RULE_FIELDS.proxy_send_timeout,
   proxy_http_version: rule.proxy_http_version ?? DEFAULT_RULE_FIELDS.proxy_http_version,
   proxy_intercept_errors: rule.proxy_intercept_errors ?? false,
-  acl: rule.frontend?.acl || null,
+  acl: getAclWhenOn(rule),
 });
 
 /** The fields for a copy of a rule. A copy of a rule that is off starts switched on. */
-export const ruleToCopyFields = (rule) => {
-  const fields = {
-    ...ruleToFields(rule),
-    description: `${rule.description || "Unnamed Rule"} (Copy)`,
-  };
-  // acl_when_on is missing when the app doesn't know which profile the rule had.
-  // Then the copy stays blocked rather than open to everyone.
-  if (rule.enabled === false && rule.acl_when_on !== undefined) {
-    fields.acl = rule.acl_when_on;
-  }
-  return fields;
-};
+export const ruleToCopyFields = (rule) => ({
+  ...ruleToFields(rule),
+  description: `${rule.description || "Unnamed Rule"} (Copy)`,
+});
+
+/** Whether this is a list of headers, as opposed to any other valid JSON. */
+export const isHeaderList = (value) =>
+  Array.isArray(value) && value.every((header) => header && typeof header === "object" && !Array.isArray(header));
 
 /** Tidy the form fields before they go to the server. */
 export const fieldsToPayload = (fields) => ({
@@ -52,7 +58,7 @@ export const fieldsToPayload = (fields) => ({
   proxy_http_version: Number(fields.proxy_http_version),
   // Rows that were added but never filled in
   customize_headers: (fields.customize_headers || []).filter(
-    (header) => (header?.name || "").trim() || (header?.value || "").trim()
+    (header) => String(header?.name ?? "").trim() || String(header?.value ?? "").trim()
   ),
 });
 
