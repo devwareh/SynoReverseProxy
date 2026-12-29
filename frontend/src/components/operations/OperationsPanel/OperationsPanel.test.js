@@ -33,6 +33,11 @@ describe("the line", () => {
     expect(screen.queryByText(/left/)).not.toBeInTheDocument();
   });
 
+  test("a quick save isn't called slower than usual, because the usual time is rounded up", () => {
+    renderPanel({ changes: [{ ...saving, seconds: 2 }], estimate: { usual: 2, current: null, all: 0 } });
+    expect(screen.getByText("2 seconds so far.")).toBeInTheDocument();
+  });
+
   test("a save that takes longer than usual says so", () => {
     renderPanel({ changes: [{ ...saving, seconds: 80 }], estimate: { usual: 45, current: 0, all: 0 } });
     expect(screen.getByText("Taking longer than usual: 80 seconds so far. Your last saves took about 45 seconds.")).toBeInTheDocument();

@@ -41,17 +41,22 @@ export const getOperationMessage = (change) => {
   return `${running}: ${name}`;
 };
 
+const roundSeconds = (seconds) =>
+  seconds < 90 ? Math.max(5, Math.round(seconds / 5) * 5) : Math.round(seconds / 60) * 60;
+
 /** "about 45 seconds". Rounded, because it is a guess. */
 export const describeSeconds = (seconds) => {
-  if (seconds < 90) return `about ${Math.max(5, Math.round(seconds / 5) * 5)} seconds`;
-  const minutes = Math.round(seconds / 60);
-  return `about ${minutes} minutes`;
+  const rounded = roundSeconds(seconds);
+  return seconds < 90 ? `about ${rounded} seconds` : `about ${rounded / 60} minutes`;
 };
 
 /** What to say about the time that the change on the NAS takes. */
 export const describeTime = (seconds, estimate) => {
   if (seconds === null || seconds === undefined) return null;
-  if (!estimate) return `${seconds} ${seconds === 1 ? "second" : "seconds"} so far.`;
+  const soFar = `${seconds} ${seconds === 1 ? "second" : "seconds"} so far.`;
+  if (!estimate) return soFar;
   if (estimate.current) return `Probably ${describeSeconds(estimate.current)} left, going by your last saves.`;
+  // The usual time is shown rounded, so only call it longer when it is longer than that
+  if (seconds <= roundSeconds(estimate.usual)) return soFar;
   return `Taking longer than usual: ${seconds} seconds so far. Your last saves took ${describeSeconds(estimate.usual)}.`;
 };
