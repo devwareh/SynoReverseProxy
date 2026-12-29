@@ -312,6 +312,7 @@ const RuleForm = ({
                 <Button variant="secondary" size="small" onClick={addHeader} icon={<FiPlus />}>
                   Add header
                 </Button>
+                <span className="header-presets-label">Common:</span>
                 {HEADER_PRESETS.map((preset) => (
                   <Button
                     key={preset.name}

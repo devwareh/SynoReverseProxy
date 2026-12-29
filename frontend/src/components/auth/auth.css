@@ -1,6 +1,6 @@
 /* Log in and first setup: one short column, no box around it. */
 .auth-page {
-  max-width: 352px;
+  max-width: 376px;
   min-height: 100vh;
   margin: 0 auto;
   padding: 18vh 16px 48px;

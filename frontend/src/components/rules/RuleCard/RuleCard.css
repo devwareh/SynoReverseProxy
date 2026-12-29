@@ -9,7 +9,7 @@
     "select name    actions"
     ".      front   front"
     ".      back    back"
-    ".      details details" / 28px minmax(0, 1fr) auto;
+    ".      details details" / 32px minmax(0, 1fr) calc(var(--control) * 3);
   align-items: center;
   padding: 8px 0 12px;
   border-bottom: 1px solid var(--line);
@@ -111,7 +111,7 @@
   .rule {
     grid-template:
       "select name    front actions"
-      "select details back  actions" / 36px minmax(0, 1fr) minmax(0, 1.5fr) auto;
+      "select details back  actions" / 36px minmax(0, 1fr) minmax(0, 1.5fr) calc(var(--control) * 3);
     column-gap: 12px;
     padding: 8px;
   }

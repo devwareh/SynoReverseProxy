@@ -17,6 +17,14 @@
   cursor: pointer;
 }
 
+@media (pointer: coarse) {
+  .checkbox-input {
+    width: 22px;
+    height: 22px;
+    margin-top: -1px;
+  }
+}
+
 .checkbox-label small {
   display: block;
   color: var(--faint);

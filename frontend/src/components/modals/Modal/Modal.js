@@ -24,15 +24,13 @@ const Modal = ({
       // Store the previously focused element
       previousFocusRef.current = document.activeElement;
       
-      // Focus trap: focus the modal
+      // Start in the first field when there is one, otherwise on the first control
       const timer = setTimeout(() => {
         if (modalRef.current) {
-          const focusableElements = modalRef.current.querySelectorAll(
-            'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-          );
-          if (focusableElements.length > 0) {
-            focusableElements[0].focus();
-          }
+          const target =
+            modalRef.current.querySelector("input, select, textarea") ||
+            modalRef.current.querySelector('button, [href], [tabindex]:not([tabindex="-1"])');
+          target?.focus();
         }
       }, 100);
 

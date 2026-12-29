@@ -52,13 +52,10 @@
 }
 
 .rule-form-access {
-  display: flex;
-  align-items: flex-end;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
   gap: 8px;
-}
-
-.rule-form-access .form-group {
-  flex: 1;
 }
 
 .rule-form-toggle {
@@ -79,9 +76,20 @@
   gap: 4px;
 }
 
+.header-presets .btn-quiet {
+  padding: 0 6px;
+}
+
+.header-presets-label {
+  align-self: center;
+  margin-left: 4px;
+  color: var(--faint);
+  font-size: 13px;
+}
+
 .rule-form-timeouts {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px 8px;
 }
 

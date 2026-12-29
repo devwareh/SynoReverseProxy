@@ -73,7 +73,7 @@ function AclManager({ onClose }) {
       <div className="acl-manager-header">
         {isEditing ? (
           <Button variant="quiet" className="acl-back-btn" onClick={cancelEdit} icon={<FiArrowLeft />}>
-            All Profiles
+            All profiles
           </Button>
         ) : (
           <h2>Access control profiles</h2>

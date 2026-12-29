@@ -42,7 +42,7 @@ const RuleGrid = ({
     <div role="table" aria-label="Reverse proxy rules" aria-busy={loading} className="rules-table">
       <div role="rowgroup">
         <div role="row" className="rules-head">
-          <div role="columnheader" className="rule-select">
+          <div role="columnheader">
             {onToggleAll && (
               <Checkbox
                 checked={allSelected}

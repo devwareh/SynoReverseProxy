@@ -28,7 +28,8 @@
   .workspace-form {
     position: sticky;
     top: 0;
-    height: 100vh;
+    /* Less the page header, so Save is on screen before any scrolling. */
+    height: calc(100vh - var(--control) - 25px);
     overflow-y: auto;
     border-left: 1px solid var(--line);
   }

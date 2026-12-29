@@ -8,6 +8,14 @@ import RuleAddress from "../RuleAddress/RuleAddress";
 import RuleMeta from "../RuleMeta/RuleMeta";
 import "./RuleCard.css";
 
+const STATUS_LABELS = {
+  queued: "Queued",
+  running: "Running",
+  verifying: "Verifying",
+  failed: "Failed",
+  succeeded: "Done",
+};
+
 const RuleCard = ({
   rule,
   isSelected = false,
@@ -112,7 +120,7 @@ const RuleCard = ({
               }
               size="small"
             >
-              {String(operationState.status).toUpperCase()}
+              {STATUS_LABELS[operationState.status] || operationState.status}
             </Badge>
             {operationState.message && (
               <span className="rule-operation-message">{operationState.message}</span>
