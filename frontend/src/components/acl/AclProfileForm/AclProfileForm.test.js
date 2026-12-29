@@ -228,7 +228,7 @@ describe("AclProfileForm — save error handling", () => {
     renderForm({ onSave });
     await userEvent.type(screen.getByPlaceholderText(/home network only/i), "Test");
     await userEvent.click(screen.getByRole("button", { name: /create profile/i }));
-    await waitFor(() => screen.getByRole("alert"));
+    await screen.findByRole("alert");
     expect(screen.getByRole("button", { name: /create profile/i })).not.toBeDisabled();
   });
 });
