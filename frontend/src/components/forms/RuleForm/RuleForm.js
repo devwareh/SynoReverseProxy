@@ -40,6 +40,13 @@ const RuleForm = ({
   }, [aclVersion]);
   const [customHeadersText, setCustomHeadersText] = useState(JSON.stringify(fields.customize_headers || [], null, 2));
 
+  // The rule's own profile stays in the list even when the list couldn't be loaded.
+  // Otherwise the form would show "None (unrestricted)" for a restricted rule.
+  const profileOptions = aclProfiles.map((p) => ({ value: p.UUID, label: p.name }));
+  if (fields.acl && !profileOptions.some((option) => option.value === fields.acl)) {
+    profileOptions.push({ value: fields.acl, label: "Current profile (name not available)" });
+  }
+
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
     onChange({
@@ -68,7 +75,7 @@ const RuleForm = ({
   };
 
   const addPresetHeader = (preset) => {
-    const newHeaders = [...(fields.customize_headers || []), { ...preset }];
+    const newHeaders = [...(fields.customize_headers || []), { name: preset.name, value: preset.value }];
     onChange({ ...fields, customize_headers: newHeaders });
     setCustomHeadersText(JSON.stringify(newHeaders, null, 2));
   };
@@ -189,10 +196,10 @@ const RuleForm = ({
               disabled={aclLoading}
               options={
                 aclLoading
-                  ? [{ value: "", label: "Loading profiles…" }]
+                  ? [{ value: fields.acl || "", label: "Loading profiles…" }]
                   : [
                       { value: "", label: "None (unrestricted)" },
-                      ...aclProfiles.map((p) => ({ value: p.UUID, label: p.name })),
+                      ...profileOptions,
                     ]
               }
               className="acl-select-group"
@@ -330,6 +337,7 @@ const RuleForm = ({
                       size="small"
                       onClick={() => addPresetHeader(preset)}
                       ariaLabel={`Add ${preset.name} header`}
+                      title={preset.help}
                     >
                       + {preset.name}
                     </Button>
@@ -338,7 +346,7 @@ const RuleForm = ({
               </div>
 
               <div className="headers-list">
-                {fields.customize_headers?.length === 0 ? (
+                {!fields.customize_headers?.length ? (
                   <div className="headers-empty">
                     No custom headers added. Click "Add Header" or use preset buttons above.
                   </div>

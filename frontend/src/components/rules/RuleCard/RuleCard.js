@@ -1,11 +1,12 @@
 import React, { memo, useEffect, useState } from "react";
 import PropTypes from "prop-types";
-import { FiEdit2, FiTrash2, FiCopy, FiShield, FiLock } from "react-icons/fi";
+import { FiEdit2, FiTrash2, FiCopy, FiShield, FiLock, FiPower } from "react-icons/fi";
 import Checkbox from "../../common/Checkbox/Checkbox";
 import Badge from "../../common/Badge/Badge";
 import Button from "../../common/Button/Button";
 import RulePath from "../RulePath/RulePath";
 import RuleMeta from "../RuleMeta/RuleMeta";
+import { getRuleId, getRuleUrl } from "../../../utils/ruleFields";
 import "./RuleCard.css";
 
 const RuleCard = ({
@@ -15,18 +16,20 @@ const RuleCard = ({
   onEdit,
   onDelete,
   onDuplicate,
+  onToggleEnabled,
   loading = false,
   operationState = null,
   onRetryRuleOperation,
 }) => {
-  const ruleId = rule.UUID || rule.uuid || rule.id;
+  const ruleId = getRuleId(rule);
+  // The server marks a rule that was turned off with enabled: false
+  const isOff = rule.enabled === false;
   const frontendProtocol = rule.frontend?.protocol === 1 ? "HTTPS" : "HTTP";
   const backendProtocol = rule.backend?.protocol === 1 ? "HTTPS" : "HTTP";
   const frontendPort = rule.frontend?.port || 443;
   const backendPort = rule.backend?.port || 5000;
-  const frontendScheme = frontendProtocol.toLowerCase();
   const frontendFqdn = rule.frontend?.fqdn;
-  const frontendHref = frontendFqdn ? `${frontendScheme}://${frontendFqdn}` : null;
+  const frontendHref = getRuleUrl(rule);
 
   const rowBusy =
     operationState &&
@@ -77,6 +80,10 @@ const RuleCard = ({
     onDuplicate(ruleId);
   };
 
+  const handleToggleEnabled = () => {
+    onToggleEnabled(ruleId, isOff, rule.description || "Unnamed Rule");
+  };
+
   const handleRetry = () => {
     if (canRetry) {
       onRetryRuleOperation(operationState.operationId);
@@ -108,7 +115,12 @@ const RuleCard = ({
                 HSTS
               </Badge>
             )}
-            {rule.frontend?.acl && (
+            {isOff && (
+              <Badge variant="error" size="small" icon={<FiPower />} title="Turned off. Visitors are refused.">
+                OFF
+              </Badge>
+            )}
+            {rule.frontend?.acl && !isOff && (
               <Badge variant="warning" size="small" icon={<FiLock />} title="Access Control List active">
                 ACL
               </Badge>
@@ -121,6 +133,18 @@ const RuleCard = ({
           </div>
         </div>
         <div className="rule-actions">
+          {onToggleEnabled && (
+            <Button
+              variant="icon"
+              onClick={handleToggleEnabled}
+              ariaLabel={isOff ? "Turn rule on" : "Turn rule off"}
+              title={isOff ? "Turn on" : "Turn off"}
+              disabled={loading || rowBusy}
+              className="btn-toggle"
+            >
+              <FiPower />
+            </Button>
+          )}
           <Button
             variant="icon"
             onClick={handleDuplicate}
@@ -203,10 +227,10 @@ const RuleCard = ({
               target="_blank"
               rel="noopener noreferrer"
               className="domain-pill"
-              title={`Open ${frontendScheme}://${frontendFqdn} in a new tab`}
+              title={`Open ${frontendHref} in a new tab`}
               onClick={(event) => event.stopPropagation()}
             >
-              {frontendFqdn}
+              {frontendHref.replace(/^https?:\/\//, "")}
             </a>
           </div>
         )}
@@ -221,6 +245,7 @@ RuleCard.propTypes = {
     uuid: PropTypes.string,
     id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
     description: PropTypes.string,
+    enabled: PropTypes.bool,
     frontend: PropTypes.shape({
       protocol: PropTypes.number,
       port: PropTypes.number,
@@ -245,6 +270,7 @@ RuleCard.propTypes = {
   onEdit: PropTypes.func.isRequired,
   onDelete: PropTypes.func.isRequired,
   onDuplicate: PropTypes.func.isRequired,
+  onToggleEnabled: PropTypes.func,
   loading: PropTypes.bool,
   operationState: PropTypes.shape({
     status: PropTypes.string,

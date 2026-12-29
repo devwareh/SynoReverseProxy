@@ -11,6 +11,7 @@ const RuleGrid = ({
   onEditRule,
   onDeleteRule,
   onDuplicateRule,
+  onToggleRuleEnabled,
   loading = false,
   skeletonCount = 3,
   operationStateByRuleId = {},
@@ -43,6 +44,7 @@ const RuleGrid = ({
             onEdit={onEditRule}
             onDelete={onDeleteRule}
             onDuplicate={onDuplicateRule}
+            onToggleEnabled={onToggleRuleEnabled}
             loading={loading}
             operationState={operationStateByRuleId[ruleId] || null}
             onRetryRuleOperation={onRetryRuleOperation}
@@ -60,6 +62,7 @@ RuleGrid.propTypes = {
   onEditRule: PropTypes.func.isRequired,
   onDeleteRule: PropTypes.func.isRequired,
   onDuplicateRule: PropTypes.func.isRequired,
+  onToggleRuleEnabled: PropTypes.func,
   loading: PropTypes.bool,
   skeletonCount: PropTypes.number,
   operationStateByRuleId: PropTypes.object,
