@@ -665,12 +665,7 @@ function App() {
 
       {confirmDialog && (
         <ConfirmDialog
-          title={confirmDialog.title}
-          warning={confirmDialog.warning}
-          message={confirmDialog.message}
-          confirmText={confirmDialog.confirmText}
-          cancelText={confirmDialog.cancelText}
-          variant={confirmDialog.variant}
+          {...confirmDialog}
           onClose={() => {
             setConfirmDialog(null);
             confirmDialog.onCancel?.();

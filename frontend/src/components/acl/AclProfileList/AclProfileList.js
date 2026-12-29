@@ -16,7 +16,6 @@ function AclProfileList({ profiles, changes = [], rules = [], rulesKnown = true,
   // The profile that is about to be deleted, once the question is answered
   const [deleting, setDeleting] = useState(null);
 
-
   // The change of a profile that is in the line, and the new ones that aren't on the NAS yet
   const changeOf = (uuid) => changes.filter((change) => change.ids[0] === uuid).pop();
   const newOnes = changes.filter((change) => change.kind === "profile-create" && isUnfinished(change.status));

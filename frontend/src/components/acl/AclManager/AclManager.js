@@ -204,6 +204,7 @@ function AclManager({ onClose, onChange, changes = [], savedCount = 0, draft = n
 
       {question && (
         <ConfirmDialog
+          {...question}
           onClose={() => {
             setQuestion(null);
             question.onCancel?.();
@@ -212,12 +213,6 @@ function AclManager({ onClose, onChange, changes = [], savedCount = 0, draft = n
             setQuestion(null);
             question.onConfirm();
           }}
-          title={question.title}
-          warning={question.warning}
-          message={question.message}
-          confirmText={question.confirmText}
-          cancelText={question.cancelText}
-          variant={question.variant}
         />
       )}
     </Modal>
