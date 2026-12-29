@@ -270,3 +270,14 @@ test("asks before new lines can lock out the person who saves them", async () =>
   await userEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
   await waitFor(() => expect(aclAPI.update).toHaveBeenCalled());
 });
+
+test("a failed load doesn't claim that there are no profiles, and can be tried again", async () => {
+  aclAPI.getAll.mockRejectedValueOnce({ response: { data: { detail: "The NAS did not answer." } } });
+  renderAclManager();
+  expect(await screen.findByText("The NAS did not answer.")).toBeInTheDocument();
+  expect(screen.queryByText(/No access profiles yet/)).not.toBeInTheDocument();
+  aclAPI.getAll.mockResolvedValue({ data: { data: { entries: SAMPLE_PROFILES } } });
+  await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await screen.findByText("Office")).toBeInTheDocument();
+  expect(screen.queryByText("The NAS did not answer.")).not.toBeInTheDocument();
+});

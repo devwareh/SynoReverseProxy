@@ -377,6 +377,38 @@ describe("the rule form", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Save changes" })).not.toHaveAttribute("aria-disabled"));
   });
 
+  test("Save works again after the session ended during the question about the own address", async () => {
+    setUp();
+    const own = { ...RULES[1], frontend: { ...RULES[1].frontend, fqdn: "localhost" } };
+    rulesAPI.getAll.mockResolvedValue({ data: { data: { entries: [own] } } });
+    rulesAPI.getById.mockResolvedValue({ data: { data: { entry: own } } });
+    await openPhotos();
+    typeInto(await screen.findByDisplayValue("2283"), "9999");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await question();
+    act(() => { window.dispatchEvent(new CustomEvent("auth:logout")); });
+
+    authAPI.login.mockResolvedValue({ data: { success: true, username: "pat" } });
+    typeInto(await screen.findByLabelText("Username"), "pat");
+    typeInto(screen.getByLabelText("Password"), "correct horse");
+    fireEvent.click(screen.getByRole("button", { name: /log in/i }));
+    expect(await screen.findByDisplayValue("9999")).toBeInTheDocument();
+    expect(rulesAPI.update).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(await question()).toBeInTheDocument();
+  });
+
+  test("a slow Edit doesn't open behind a question that came later", async () => {
+    setUp();
+    let finish;
+    rulesAPI.getById.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    await openPhotos();
+    fireEvent.click(within(card("Plain site")).getByRole("button", { name: "Delete rule" }));
+    await question();
+    await act(async () => finish({ data: { data: { entry: RULES[1] } } }));
+    expect(screen.queryByRole("heading", { name: "Edit Photos" })).not.toBeInTheDocument();
+  });
+
   test("the focus follows from one form to the next, and back to the row at the end", async () => {
     setUp();
     await openPhotos();

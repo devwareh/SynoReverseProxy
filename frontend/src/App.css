@@ -43,6 +43,13 @@
   padding-bottom: 180px;
 }
 
+/* A control reached with Tab must not end up behind those messages either */
+@media (min-width: 700px) {
+  html:has(.workspace-list-docked) {
+    scroll-padding-bottom: 200px;
+  }
+}
+
 /* Search */
 .search-box {
   position: relative;
@@ -165,5 +172,12 @@
   .toolbar-selecting ~ section .view-switch,
   .toolbar:not(.toolbar-selecting) ~ section .rules-sort .checkbox-group {
     display: none;
+  }
+}
+
+/* The smallest phones: the switch drops to a second line, and stays on the right */
+@media (max-width: 344px) {
+  .rules-bar .view-switch {
+    margin-left: auto;
   }
 }

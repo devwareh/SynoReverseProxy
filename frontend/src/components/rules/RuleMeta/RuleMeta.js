@@ -38,7 +38,7 @@ const RuleMeta = ({
       {profileMissing && <li className="rule-meta-warn">Access profile deleted</li>}
       {accessProfile && (
         <li className="rule-meta-profile" title={`Access profile: ${accessProfile}`}>
-          {labelled ? "Access: " : <span className="sr-only">Access profile: </span>}
+          {labelled && accessProfile !== "Access profile" ? "Access: " : <span className="sr-only">Access profile: </span>}
           {accessProfile}
         </li>
       )}

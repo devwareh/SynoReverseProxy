@@ -16,6 +16,7 @@ function AclManager({ onClose, onProfilesChange, onDirtyChange, rules = [], rule
   const [profiles, setProfiles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [editingProfile, setEditingProfile] = useState(null); // null | "new" | { uuid, name, rules }
   const [dirty, setDirty] = useState(false);
   useEffect(() => {
@@ -28,11 +29,13 @@ function AclManager({ onClose, onProfilesChange, onDirtyChange, rules = [], rule
   const fetchProfiles = useCallback(async () => {
     setLoading(true);
     setError(null);
+    setLoadFailed(false);
     try {
       const res = await aclAPI.getAll();
       setProfiles(res.data?.data?.entries || []);
     } catch (err) {
       setError(toErrorString(err, "Failed to load access profiles"));
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -148,6 +151,11 @@ function AclManager({ onClose, onProfilesChange, onDirtyChange, rules = [], rule
             {error}
           </div>
         )}
+        {loadFailed && !isEditing && (
+          <Button variant="secondary" onClick={fetchProfiles}>
+            Try again
+          </Button>
+        )}
 
         {isEditing ? (
           <AclProfileForm
@@ -160,7 +168,7 @@ function AclManager({ onClose, onProfilesChange, onDirtyChange, rules = [], rule
             initialName={isNew ? "" : editingProfile.name || ""}
             initialRules={isNew ? [] : editingProfile.rules || []}
           />
-        ) : (
+        ) : loadFailed && profiles.length === 0 ? null : (
           <AclProfileList
             profiles={profiles}
             rules={rules}

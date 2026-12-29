@@ -39,7 +39,7 @@
 
 /* Every other card says "Turn off", so the state has to stand out from that. */
 .rules-cards .rule-off:not(.rule-selected, .rule-editing) {
-  background: var(--field);
+  background: var(--off);
 }
 
 .rules-cards .rule-off-label {
@@ -110,7 +110,7 @@
   }
 
   .rules-cards .rule-off:not(.rule-selected, .rule-editing):hover {
-    background: var(--field);
+    background: var(--off);
   }
 }
 

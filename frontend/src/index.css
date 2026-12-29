@@ -10,6 +10,7 @@
   --raised: #212427;
   --hover: #25282b;
   --field: #141618;
+  --off: #141618;
   --line: #2f3337;
   --field-line: #6b737b;
   --edge: #474d53;
@@ -49,6 +50,7 @@
     --raised: #f7f8f8;
     --hover: #eef0f1;
     --field: #ffffff;
+    --off: #f7f8f8;
     --line: #dfe2e5;
     --field-line: #848c94;
     --edge: #c3c8cd;

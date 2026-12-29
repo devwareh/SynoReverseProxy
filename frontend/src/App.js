@@ -311,6 +311,17 @@ function App() {
     });
   }, [rules]);
 
+  const confirmDialogRef = useRef(null);
+  useLayoutEffect(() => { confirmDialogRef.current = confirmDialog; });
+
+  // A window that opens while a rule is still on its way: the form must not open behind it
+  const hasWindow = Boolean(confirmDialog) || showAclManager || showChangePassword;
+  useEffect(() => {
+    if (!hasWindow) return;
+    latestOpenRef.current += 1;
+    setOpeningRuleId(null);
+  }, [hasWindow]);
+
   // A login can run out while a form is half filled. Keep the form for the same user,
   // but leave nothing of one user's work on screen for another one.
   const lastUserRef = useRef(null);
@@ -321,8 +332,12 @@ function App() {
         setSearchTerm("");
       }
       lastUserRef.current = user;
+      // "Please log in" has been answered
+      setFormErrors(NO_FORM_ERRORS);
       return;
     }
+    // A save may be waiting for the answer
+    confirmDialogRef.current?.onCancel?.();
     removeNotification(defaultLoginNoticeRef.current);
     setConfirmDialog(null);
     closeAclManager();
@@ -847,7 +862,7 @@ function App() {
 
   const [isProfileDirty, setIsProfileDirty] = useState(false);
   useLeaveGuard({
-    isOpen: isAuthenticated && (showForm || showAclManager || showChangePassword || Boolean(confirmDialog)),
+    isOpen: isAuthenticated && (showForm || hasWindow || showFirstLogin),
     isDirty: isFormDirty || isProfileDirty,
     onBack: () => {
       if (!closeTopModal() && showForm) leaveForm(resetForm);
@@ -988,9 +1003,12 @@ function App() {
                 right={
                   selectedRules.size > 0 ? (
                     <React.Fragment key="selection">
-                      <span className="selection-count">
+                      <span
+                        className="selection-count"
+                        title={hiddenSelectedCount > 0 ? `Your search is hiding ${hiddenSelectedCount} of them` : undefined}
+                      >
                         {selectedRules.size} selected
-                        {hiddenSelectedCount > 0 && `, ${hiddenSelectedCount} hidden by search`}
+                        {hiddenSelectedCount > 0 && `, ${hiddenSelectedCount} hidden`}
                       </span>
                       <Button variant="secondary" className="selection-clear" onClick={clearSelection}>
                         Clear
