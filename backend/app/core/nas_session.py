@@ -19,6 +19,9 @@ _CONFIRMED_FOR = 60
 _REFUSED_PAUSE = 60
 
 _confirmed: Dict[str, Any] = {"sid": None, "at": 0.0}
+# The session that a save is running with. The save can take minutes, and asking the NAS
+# about the session in the middle of it would only make the page wait.
+_saving: Dict[str, Any] = {"sid": None}
 _refused: Dict[str, Any] = {"error": None, "at": 0.0, "with_token": False}
 
 
@@ -28,8 +31,15 @@ def mark_confirmed(sid: str) -> None:
     _refused.update(error=None, at=0.0)
 
 
+def mark_saving(sid: Optional[str]) -> None:
+    """A save runs with this session, or None when it has ended."""
+    _saving["sid"] = sid
+
+
 def is_confirmed(sid: Optional[str]) -> bool:
-    return bool(sid) and _confirmed["sid"] == sid and time.monotonic() - _confirmed["at"] < _CONFIRMED_FOR
+    if not sid or _confirmed["sid"] != sid:
+        return False
+    return _saving["sid"] == sid or time.monotonic() - _confirmed["at"] < _CONFIRMED_FOR
 
 
 def forget_confirmed() -> None:

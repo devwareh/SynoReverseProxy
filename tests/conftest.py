@@ -38,6 +38,7 @@ bcrypt.gensalt = lambda rounds=4, prefix=b"2b": _gensalt(4, prefix)
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app.core import auth, config, nas_http, nas_session, rule_switch, web_auth  # noqa: E402
+from app.api.saves import save_line  # noqa: E402
 from app.main import app  # noqa: E402
 from tests.fake_nas import FakeNas  # noqa: E402
 
@@ -49,6 +50,7 @@ WEB_PASSWORD = "correct horse"
 def clean_state(monkeypatch):
     """Start every test as a fresh installation."""
     def reset():
+        save_line.reset()
         for path in (web_auth.WEB_AUTH_FILE, web_auth.WEB_SESSIONS_FILE, Path(config.SESSION_FILE),
                      rule_switch.STORE_FILE):
             path.unlink(missing_ok=True)
@@ -59,6 +61,7 @@ def clean_state(monkeypatch):
         monkeypatch.setattr(auth, "_refused_settings_otp", None)
 
     monkeypatch.setattr(nas_http, "CHECK_PAUSES", (0, 0, 0.5))
+    monkeypatch.setattr(nas_http, "MORE_TIME_PER_RULE", 0)
     reset()
     yield
     reset()

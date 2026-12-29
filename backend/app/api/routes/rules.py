@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 
 from app.api.dependencies import get_current_user, get_mgr
 from app.api.results import require_success
+from app.api.saves import save_now
 from app.core import rule_switch
 from app.core.nas_http import NasRequestError
 from app.core.synology import SynoReverseProxyManager, get_entries
@@ -41,25 +42,27 @@ def get_rule(
     return {**result, "data": {"entry": rule_switch.annotate(mgr, [result["data"]["entry"]])[0]}}
 
 
+# The routes below answer when the NAS has saved the change. It waits for its turn first, so
+# that can take minutes. The page uses /changes instead, which answers at once.
+
 @router.post("")
 def create_rule(
     rule: ReverseProxyRule,
-    mgr: SynoReverseProxyManager = Depends(get_mgr),
+    _mgr: SynoReverseProxyManager = Depends(get_mgr),
     _: str = Depends(get_current_user)
 ):
     """Create a new reverse proxy rule."""
     try:
-        rule_switch.check_profile(mgr, rule.acl)
+        return save_now("create", rule.description, {"rule": rule.model_dump()})
     except rule_switch.SwitchError as exc:
         raise HTTPException(status_code=400, detail={"error": "profile_problem", "message": str(exc)})
-    return require_success(mgr.create_rule(mgr.build_rule(**rule.model_dump())), "create the rule")
 
 
 @router.put("/{rule_id}")
 def update_rule(
     rule_id: str,
     rule: ReverseProxyRule,
-    mgr: SynoReverseProxyManager = Depends(get_mgr),
+    _mgr: SynoReverseProxyManager = Depends(get_mgr),
     _: str = Depends(get_current_user)
 ):
     """Update an existing reverse proxy rule.
@@ -68,45 +71,39 @@ def update_rule(
     leaves it off; use /rules/switch to change that.
     """
     try:
-        result = rule_switch.update_rule(mgr, rule_id, mgr.build_rule(**rule.model_dump()))
+        return save_now("update", rule.description, {"rule": rule.model_dump()}, [rule_id])
     except rule_switch.RuleGoneError as exc:
         raise HTTPException(status_code=404, detail={"error": "not_found", "code": 404, "message": str(exc)})
     except rule_switch.SwitchError as exc:
         raise HTTPException(status_code=400, detail={"error": "profile_problem", "message": str(exc)})
-    return require_success(result, "change the rule")
 
 
 @router.delete("/{rule_id}")
 def delete_rule(
     rule_id: str,
-    mgr: SynoReverseProxyManager = Depends(get_mgr),
+    _mgr: SynoReverseProxyManager = Depends(get_mgr),
     _: str = Depends(get_current_user)
 ):
     """Delete a single reverse proxy rule by ID."""
-    result = require_success(mgr.delete_rule(rule_id), "delete the rule")
-    rule_switch.forget([rule_id])
-    return result
+    return save_now("delete", "1 rule", {}, [rule_id])
 
 
 @router.post("/bulk-delete")
 def bulk_delete_rules(
     rule_ids: List[str],
-    mgr: SynoReverseProxyManager = Depends(get_mgr),
+    _mgr: SynoReverseProxyManager = Depends(get_mgr),
     _: str = Depends(get_current_user)
 ):
     """Delete multiple reverse proxy rules by IDs."""
     if not rule_ids:
         raise HTTPException(status_code=400, detail="No rule IDs provided")
-
-    result = require_success(mgr.delete_rules(rule_ids), "delete the rules")
-    rule_switch.forget(rule_ids)
-    return result
+    return save_now("delete", f"{len(rule_ids)} rule(s)", {}, rule_ids)
 
 
 @router.post("/switch")
 def switch_rules(
     request: SwitchRequest,
-    mgr: SynoReverseProxyManager = Depends(get_mgr),
+    _mgr: SynoReverseProxyManager = Depends(get_mgr),
     _: str = Depends(get_current_user)
 ):
     """Turn rules on or off.
@@ -114,7 +111,7 @@ def switch_rules(
     DSM has no switch for this, so an "off" rule gets an access control profile
     that refuses every visitor. See app/core/rule_switch.py.
     """
-    switch = rule_switch.turn_on if request.enabled else rule_switch.turn_off
+    kind = "turn-on" if request.enabled else "turn-off"
     results = []
     connection_lost = None
     for rule_id in dict.fromkeys(request.ids):
@@ -122,7 +119,7 @@ def switch_rules(
             results.append({"id": rule_id, "success": False, "message": connection_lost})
             continue
         try:
-            switch(mgr, rule_id)
+            save_now(kind, "1 rule", {}, [rule_id])
             results.append({"id": rule_id, "success": True})
         except rule_switch.SwitchError as exc:
             results.append({"id": rule_id, "success": False, "message": str(exc)})

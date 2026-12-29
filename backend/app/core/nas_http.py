@@ -6,7 +6,7 @@ written for the user.
 """
 import logging
 import time
-from typing import Any, Callable, Dict, Optional, TypeVar
+from typing import Any, Callable, Dict, Optional
 from urllib.parse import urljoin, urlsplit
 
 import requests
@@ -15,10 +15,12 @@ from app.utils.redact import redact
 
 _logger = logging.getLogger(__name__)
 
-# Seconds to connect and to wait for an answer. DSM reloads its web server after
-# a change to a rule, which can take more than 15 seconds on a small NAS.
+# Seconds to connect and to wait for an answer
 NAS_TIMEOUT = (5, 30)
+# After every change, DSM writes the certificate files of all rules again and reloads its
+# web server before it answers. That was measured at about 2 seconds for each rule.
 NAS_CHANGE_TIMEOUT = (5, 120)
+MORE_TIME_PER_RULE = 4
 _REDIRECTS = (301, 302, 303, 307, 308)
 _MAX_REDIRECTS = 3
 
@@ -27,11 +29,13 @@ class NasRequestError(Exception):
     """The NAS couldn't be reached or didn't answer like DSM. ``str()`` is safe to show.
 
     ``maybe_done`` is true when the NAS got a change, but its answer didn't arrive.
+    ``not_reached`` is true when the NAS never got the request, so waiting may help.
     """
 
-    def __init__(self, message: str, maybe_done: bool = False):
+    def __init__(self, message: str, maybe_done: bool = False, not_reached: bool = False):
         super().__init__(message)
         self.maybe_done = maybe_done
+        self.not_reached = not_reached
 
 
 def _origin(url: str) -> str:
@@ -91,21 +95,21 @@ def _was_sent(exc: Exception) -> bool:
     )
 
 
-_T = TypeVar("_T")
-# Seconds to wait before each look at what became of an unconfirmed change
-CHECK_PAUSES = (1, 3, 6)
+# Seconds to wait before each look at what became of an unconfirmed change. DSM may still
+# be working on it, so this goes on for a minute.
+CHECK_PAUSES = (1, 3, 6, 10, 15, 15, 15)
 
 
-def check_unconfirmed(look: Callable[[], _T]) -> _T:
-    """Call ``look`` until the NAS answers again, for a short while."""
-    for pause in CHECK_PAUSES[:-1]:
+def shows_up(is_done: Callable[[], bool]) -> bool:
+    """Whether an unconfirmed change turns out to have been made, after looking for a while."""
+    for pause in CHECK_PAUSES:
         time.sleep(pause)
         try:
-            return look()
+            if is_done():
+                return True
         except NasRequestError:
-            pass
-    time.sleep(CHECK_PAUSES[-1])
-    return look()
+            pass  # DSM is restarting its web server
+    return False
 
 
 def nas_request(
@@ -117,28 +121,32 @@ def nas_request(
     data: Optional[Dict[str, Any]] = None,
     verify: bool = True,
     is_change: bool = False,
+    rule_count: int = 0,
 ) -> Dict[str, Any]:
     """Send a request to DSM and return the decoded JSON answer.
 
     ``http`` is a requests session. Raises NasRequestError when there is no
     usable answer. An answer that says ``success: false`` is returned as is.
 
-    ``is_change`` waits longer, because DSM reloads its web server before it answers.
+    ``is_change`` waits longer, and longer still with many rules (``rule_count``).
     """
+    connect, read = NAS_CHANGE_TIMEOUT if is_change else NAS_TIMEOUT
+    if is_change:
+        read += rule_count * MORE_TIME_PER_RULE
     for _ in range(_MAX_REDIRECTS + 1):
         try:
             # requests would turn a redirected POST into a GET and lose the body,
             # so redirects (DSM's http to https) are followed here instead.
             resp = getattr(http, method)(
                 url, params=params, verify=verify, allow_redirects=False,
-                timeout=NAS_CHANGE_TIMEOUT if is_change else NAS_TIMEOUT,
+                timeout=(connect, read),
                 **({"data": data} if data is not None else {}),
             )
         except requests.exceptions.RequestException as exc:
             _logger.warning("NAS request failed: %s", redact(exc))
             if is_change and _was_sent(exc):
                 raise NasRequestError(_UNCONFIRMED, maybe_done=True) from None
-            raise NasRequestError(_explain(exc, url)) from None
+            raise NasRequestError(_explain(exc, url), not_reached=True) from None
 
         location = resp.headers.get("Location") if resp.status_code in _REDIRECTS else None
         if not location:

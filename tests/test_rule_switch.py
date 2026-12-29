@@ -287,13 +287,24 @@ def test_the_off_profile_isnt_a_choice_in_the_form(connected, nas):
     assert answer.status_code == 400 and "power button" in answer.json()["detail"]["message"]
 
 
-def test_a_slow_create_says_that_it_may_have_worked(connected, nas, monkeypatch):
+def test_a_slow_create_is_looked_up(connected, nas, monkeypatch):
     _slow_changes(nas, monkeypatch)
     rule = {"description": "x", "backend_fqdn": "localhost", "backend_port": 81, "frontend_fqdn": "a.example.com"}
     answer = connected.post("/rules", json=rule)
-    assert answer.status_code == 504
-    assert "may still have been made" in answer.json()["detail"]["message"]
+    assert answer.status_code == 200
     imported = connected.post("/rules/import", json=[{
         "description": "y", "backend": {"fqdn": "localhost", "port": 1}, "frontend": {"fqdn": "b.example.com", "port": 443}
     }]).json()
     assert (imported["created"], imported["failed"]) == (1, 0)
+
+
+def test_a_create_that_never_shows_up_says_that_it_may_have_worked(connected, nas):
+    def lose(api, method):
+        nas.rules.clear()
+        return "drop the connection"
+
+    nas.after_change = lose
+    rule = {"description": "x", "backend_fqdn": "localhost", "backend_port": 81, "frontend_fqdn": "a.example.com"}
+    answer = connected.post("/rules", json=rule)
+    assert answer.status_code == 504
+    assert "may still have been made" in answer.json()["detail"]["message"]

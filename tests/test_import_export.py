@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from app.api.routes.import_export import _rules_match_exactly
+from app.core.rule_match import rules_match_exactly
 
 UNKNOWN = "599e36d8-f3cc-4e81-8f95-4e175ced9bdc"
 
@@ -33,7 +33,7 @@ def test_round_trip(connected, nas):
 
     assert _import(connected, exported)["created"] == 2
     for old, new in zip(before, nas.rules.values(), strict=True):
-        assert _rules_match_exactly(old, new)
+        assert rules_match_exactly(old, new)
 
 
 @pytest.mark.parametrize("body", [{}, {"rules": []}, [], {"rules": "text"}, {"rules": {"a": 1}}, "text"])

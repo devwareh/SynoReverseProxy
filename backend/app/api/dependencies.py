@@ -165,6 +165,11 @@ def get_mgr(_: str = Depends(get_current_user)) -> SynoReverseProxyManager:
     Note: This will fail if no session exists and no device token is available.
     For first-time setup, use the /auth/first-login endpoint instead.
     """
+    return open_manager()
+
+
+def open_manager() -> SynoReverseProxyManager:
+    """Like get_mgr, for work that no request waits for."""
     settings = get_settings()
     try:
         settings.require_nas()

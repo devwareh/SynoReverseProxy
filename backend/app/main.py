@@ -11,14 +11,15 @@ from app.core.logs import configure_logging
 from app.core.nas_http import NasRequestError
 from app.core.version import APP_VERSION, VERSION_INFO
 from app.core.web_auth import uses_default_login
-from app.api.routes import rules, import_export, auth, acl
+from app.api.saves import save_line
+from app.api.routes import rules, import_export, auth, acl, changes
 
 _logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    """Read the settings at startup, so that problems show in the log right away."""
+    """Read the settings at startup, so that problems show in the log right away, and go on saving."""
     configure_logging()
     _logger.info("Synology Reverse Proxy Manager %s", APP_VERSION)
     settings = get_settings()
@@ -33,6 +34,7 @@ async def lifespan(_: FastAPI):
         )
     elif uses_default_login():
         _logger.warning("The web login is still admin/admin. Change the password in the web UI now.")
+    save_line.start()
     yield
 
 
@@ -109,6 +111,7 @@ def unexpected_error(request: Request, exc: Exception) -> JSONResponse:
 # Note: import_export routes must come before rules routes to match /rules/export before /rules/{rule_id}
 app.include_router(auth.router)  # Auth routes first
 app.include_router(acl.router)
+app.include_router(changes.router)
 app.include_router(import_export.router)
 app.include_router(rules.router)
 

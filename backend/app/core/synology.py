@@ -1,12 +1,13 @@
 """Synology Reverse Proxy Manager - Core API interaction."""
 import json
 import logging
+import time
 from typing import Any, Callable, Dict, List, Optional
 
 import requests
 
 from app.core.nas_errors import SESSION_ERRORS, error_code
-from app.core.nas_http import nas_request
+from app.core.nas_http import NasRequestError, nas_request, shows_up
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +62,11 @@ class SynoReverseProxyManager:
         self.api_url = f"{self.nas_url}/webapi/entry.cgi"
         self.ssl_verify = ssl_verify
         self._renew_session = renew_session
+        # Called when a change got no clear answer and is being looked up
+        self.on_unclear: Optional[Callable[[], None]] = None
+        # How long DSM took for each change that it confirmed
+        self.change_seconds: List[float] = []
+        self._rule_count = 0
 
     def _get_params(self, **kwargs) -> Dict[str, Any]:
         """Build API parameters with SID and optional SynoToken."""
@@ -70,7 +76,8 @@ class SynoReverseProxyManager:
         return params
 
     def _send(self, api: str, method: str, data: Optional[Dict[str, Any]]) -> Dict[str, Any]:
-        return nas_request(
+        started = time.monotonic()
+        result = nas_request(
             self.session,
             "get" if data is None else "post",
             self.api_url,
@@ -78,7 +85,27 @@ class SynoReverseProxyManager:
             data=data,
             verify=self.ssl_verify,
             is_change=data is not None,
+            rule_count=self._rule_count,
         )
+        if data is not None and result.get("success"):
+            self.change_seconds.append(time.monotonic() - started)
+        return result
+
+    def confirmed(self, change: Callable[[], Dict[str, Any]], is_done: Callable[[], bool]) -> Dict[str, Any]:
+        """Send a change. When no answer arrives, look on the NAS whether it was made.
+
+        Raises the NasRequestError when that can't be seen, so it's never taken for done.
+        """
+        try:
+            return change()
+        except NasRequestError as exc:
+            if not exc.maybe_done:
+                raise
+            if self.on_unclear:
+                self.on_unclear()
+            if shows_up(is_done):
+                return {"success": True}
+            raise
 
     def _call(self, api: str, method: str, data: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """Call a DSM API, with one new try when the session turns out to be gone."""
@@ -93,7 +120,9 @@ class SynoReverseProxyManager:
 
     def list_rules(self) -> Dict[str, Any]:
         """List all reverse proxy rules."""
-        return self._call(REVERSE_PROXY_API, "list")
+        result = self._call(REVERSE_PROXY_API, "list")
+        self._rule_count = len(get_entries(result))
+        return result
 
     def get_rule(self, rule_id: str) -> Dict[str, Any]:
         """Get a single reverse proxy rule by UUID.
@@ -118,7 +147,11 @@ class SynoReverseProxyManager:
         return self._call(REVERSE_PROXY_API, "create", {"entry": json.dumps(rule_dict)})
 
     def update_rule(self, rule_id: str, rule_dict: Dict[str, Any]) -> Dict[str, Any]:
-        """Update an existing reverse proxy rule."""
+        """Update an existing reverse proxy rule.
+
+        Nothing is sent when the rule already looks like that: DSM would redo the
+        certificate files of every rule for it.
+        """
         found = self.get_rule(rule_id)
         if not found.get("success"):
             return found
@@ -138,6 +171,9 @@ class SynoReverseProxyManager:
         # Everything this app doesn't know about stays as DSM has it.
         entry = _merge(existing_entry, rule_dict)
         entry.setdefault("frontend", {})["acl"] = (rule_dict.get("frontend") or {}).get("acl")
+        existing_acl = (existing_entry.get("frontend") or {}).get("acl")
+        if entry == {**existing_entry, "frontend": {**(existing_entry.get("frontend") or {}), "acl": existing_acl}}:
+            return {"success": True}
         entry.update(UUID=rule_id, _key=_key)
         return self._call(REVERSE_PROXY_API, "update", {"entry": json.dumps(entry)})
 

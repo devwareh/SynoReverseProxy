@@ -1,9 +1,9 @@
 """Pydantic models for request/response schemas."""
 import ipaddress
 import re
-from typing import List, Optional
+from typing import Dict, List, Literal, Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.utils.validators import UUID_RE
 
@@ -142,3 +142,32 @@ class SwitchRequest(BaseModel):
     """Turn rules on or off."""
     ids: List[str] = Field(min_length=1)
     enabled: bool
+
+
+_RULE_IDS_NEEDED = ("update", "delete", "turn-on", "turn-off")
+
+
+class ChangeRequest(BaseModel):
+    """Something to change on the NAS, for the waiting line."""
+    kind: Literal[
+        "create", "update", "delete", "turn-on", "turn-off", "profile-create", "profile-update", "profile-delete"
+    ]
+    ids: List[str] = []
+    # What the rules or the profile are called, to report how it goes
+    names: Dict[str, str] = {}
+    rule: Optional[ReverseProxyRule] = None
+    profile: Optional[AclProfile] = None
+
+    @model_validator(mode="after")
+    def validate_parts(self):
+        if self.kind in _RULE_IDS_NEEDED and not self.ids:
+            raise ValueError("ids is missing")
+        if self.kind in ("update", "profile-update", "profile-delete") and len(self.ids) != 1:
+            raise ValueError("ids must hold exactly one ID")
+        if self.kind.startswith("profile-") and self.ids and not UUID_RE.match(self.ids[0]):
+            raise ValueError("ids must hold a valid UUID")
+        if self.kind in ("create", "update") and self.rule is None:
+            raise ValueError("rule is missing")
+        if self.kind in ("profile-create", "profile-update") and self.profile is None:
+            raise ValueError("profile is missing")
+        return self

@@ -78,6 +78,7 @@ def test_a_refusal_by_the_nas_is_an_error(connected, nas, nas_method, verb, path
     """DSM answers HTTP 200 with success: false, which used to look like it worked."""
     rule_id = nas.add_rule()
     nas.fail[(RULES_API, nas_method)] = 105
+    body = [rule_id] if isinstance(body, list) else body
     answer = connected.request(verb, path.format(id=rule_id), **({"json": body} if body else {}))
     assert answer.status_code >= 400
     assert "isn't allowed" in answer.json()["detail"]["message"]

@@ -1,0 +1,539 @@
+"""The waiting line: saves run in the background, one at a time.
+
+The stand-in NAS is slow here, like a real one that redoes its certificate files after
+each change. How long a real NAS takes, and what it answers meanwhile, can't be tested.
+"""
+import json
+import threading
+import time
+
+import pytest
+
+from app.api.saves import save_line
+from app.core import nas_http, save_line as save_line_module
+from tests.fake_nas import PROFILES, RULES
+
+OFF_NAME = "SynoReverseProxy Off"
+
+
+def _rule(fqdn="new.example.com", **values):
+    return {"description": f"Rule {fqdn}", "backend_fqdn": "localhost", "backend_port": 81, "frontend_fqdn": fqdn, **values}
+
+
+def _add(client, kind, *ids, **body):
+    answer = client.post("/changes", json={"kind": kind, "ids": list(ids), **body})
+    assert answer.status_code == 202, answer.text
+    return answer.json()
+
+
+def _changes(client):
+    return client.get("/changes").json()["changes"]
+
+
+def _statuses(client):
+    return [change["status"] for change in _changes(client)]
+
+
+def _until(check, seconds=5):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if check():
+            return
+        time.sleep(0.01)
+    raise AssertionError("This took too long")
+
+
+def _all_finished(client):
+    _until(lambda: set(_statuses(client)) <= {"done", "failed"})
+
+
+class Gate:
+    """Holds every change on the NAS until the test lets it through."""
+
+    def __init__(self, nas):
+        self.nas = nas
+        self.started = []       # (api, method) in order
+        self.running = 0
+        self.most_at_once = 0
+        self._lock = threading.Lock()
+        self._open = threading.Semaphore(0)
+        nas.before_answer = self._enter
+        nas.after_change = self._leave
+
+    def _enter(self, api, method):
+        if method not in ("create", "update", "delete"):
+            return
+        with self._lock:
+            self.started.append((api, method))
+            self.running += 1
+            self.most_at_once = max(self.most_at_once, self.running)
+        self._open.acquire(timeout=5)
+
+    def _leave(self, *_):
+        with self._lock:
+            self.running -= 1
+
+    def let_through(self, count=1):
+        for _ in range(count):
+            self._open.release()
+
+    def wait_for(self, count):
+        _until(lambda: len(self.started) >= count)
+
+
+@pytest.fixture
+def gate(nas, connected):
+    gate = Gate(nas)
+    yield gate
+    gate.let_through(100)
+
+
+def test_the_answer_comes_before_the_save(connected, nas, gate):
+    snapshot = _add(connected, "create", rule=_rule())
+    assert [(c["kind"], c["label"]) for c in snapshot["changes"]] == [("create", "Rule new.example.com")]
+    gate.wait_for(1)
+    assert _statuses(connected) == ["saving"]
+    assert nas.rules == {}
+    gate.let_through()
+    _all_finished(connected)
+    assert _statuses(connected) == ["done"]
+    assert len(nas.rules) == 1
+
+
+def test_one_change_at_a_time_and_in_order(connected, nas, gate):
+    ids = [nas.add_rule(fqdn=f"{n}.example.com") for n in "abc"]
+    _add(connected, "update", ids[0], rule=_rule("a2.example.com"))
+    gate.wait_for(1)
+    _add(connected, "create", rule=_rule())
+    _add(connected, "delete", ids[1])
+    _add(connected, "profile-create", profile={"name": "Family", "rules": []})
+    assert _statuses(connected) == ["saving", "waiting", "waiting", "waiting"]
+    gate.let_through(10)
+    _all_finished(connected)
+    assert gate.started == [(RULES, "update"), (RULES, "create"), (RULES, "delete"), (PROFILES, "create")]
+    assert gate.most_at_once == 1
+    assert _statuses(connected) == ["done"] * 4
+
+
+def test_other_api_users_wait_for_their_turn(connected, nas, gate):
+    _add(connected, "create", rule=_rule("a.example.com"))
+    gate.wait_for(1)
+    answers = []
+    caller = threading.Thread(target=lambda: answers.append(connected.post("/rules", json=_rule("b.example.com"))))
+    caller.start()
+    _until(lambda: len(_changes(connected)) == 2)
+    gate.let_through(10)
+    caller.join(5)
+    assert answers[0].status_code == 200
+    assert gate.most_at_once == 1
+
+
+def test_the_rest_of_the_app_works_during_a_save(connected, nas, gate):
+    rule_id = nas.add_rule()
+    _add(connected, "update", rule_id, rule=_rule("a.example.com"))
+    gate.wait_for(1)
+    assert len(connected.get("/rules").json()["data"]["entries"]) == 1
+    assert connected.get(f"/rules/{rule_id}").status_code == 200
+    assert connected.post("/rules/validate", json=_rule("c.example.com")).json()["valid"] is True
+
+
+def test_a_check_doesnt_need_the_nas_while_it_saves(connected, nas, gate, monkeypatch):
+    """Nobody knows whether DSM answers other questions in the middle of a save."""
+    _add(connected, "create", rule=_rule())
+    gate.wait_for(1)
+    monkeypatch.setattr(nas_http, "NAS_TIMEOUT", (5, 0.1))
+    nas.before_answer = lambda api, method: method == "list" and time.sleep(0.3)
+    assert connected.post("/rules/validate", json=_rule("c.example.com")).json()["valid"] is True
+
+
+# -- several changes of one rule ------------------------------------------------
+
+def test_a_second_edit_replaces_the_one_that_waits(connected, nas, gate):
+    busy, rule_id = nas.add_rule(), nas.add_rule(fqdn="b.example.com")
+    _add(connected, "update", busy, rule=_rule("a.example.com"))
+    gate.wait_for(1)
+    _add(connected, "update", rule_id, rule=_rule("b.example.com", backend_port=1))
+    changes = _add(connected, "update", rule_id, rule=_rule("b.example.com", backend_port=2))["changes"]
+    assert [c["payload"]["rule"]["backend_port"] for c in changes[1:]] == [2]
+    gate.let_through(10)
+    _all_finished(connected)
+    assert nas.rules[rule_id]["backend"]["port"] == 2
+    assert len(gate.started) == 2
+
+
+def test_an_edit_during_the_save_waits_behind_it(connected, nas, gate):
+    rule_id = nas.add_rule()
+    _add(connected, "update", rule_id, rule=_rule("a.example.com", backend_port=1))
+    gate.wait_for(1)
+    _add(connected, "update", rule_id, rule=_rule("a.example.com", backend_port=2))
+    assert _statuses(connected) == ["saving", "waiting"]
+    gate.let_through(10)
+    _all_finished(connected)
+    assert nas.rules[rule_id]["backend"]["port"] == 2
+
+
+def test_turning_off_and_on_again_saves_nothing(connected, nas, gate):
+    busy, rule_id = nas.add_rule(), nas.add_rule(fqdn="b.example.com")
+    _add(connected, "update", busy, rule=_rule("a.example.com"))
+    gate.wait_for(1)
+    _add(connected, "turn-off", rule_id)
+    changes = _add(connected, "turn-on", rule_id)["changes"]
+    assert [c["kind"] for c in changes[1:]] == ["turn-on"]
+    gate.let_through(10)
+    _all_finished(connected)
+    assert len(gate.started) == 1
+
+
+def test_deletes_go_together_and_replace_waiting_edits(connected, nas, gate):
+    ids = [nas.add_rule(fqdn=f"{n}.example.com") for n in "abcd"]
+    _add(connected, "update", ids[0], rule=_rule("a2.example.com"))
+    gate.wait_for(1)
+    _add(connected, "update", ids[1], rule=_rule("b2.example.com"))
+    _add(connected, "delete", ids[1], names={ids[1]: "Photos"})
+    _add(connected, "delete", ids[2], ids[3])
+    assert [c["label"] for c in _changes(connected)][1:] == ["Photos", "2 rules"]
+    refused = connected.post("/changes", json={"kind": "update", "ids": [ids[1]], "rule": _rule()})
+    assert refused.status_code == 409 and "waiting to be deleted" in refused.json()["detail"]["message"]
+    gate.let_through(10)
+    _all_finished(connected)
+    assert list(nas.rules) == [ids[0]]
+    assert gate.started == [(RULES, "update"), (RULES, "delete")]
+
+
+def test_the_same_new_rule_twice_is_one(connected, nas, gate):
+    _add(connected, "delete", nas.add_rule())
+    gate.wait_for(1)
+    _add(connected, "create", rule=_rule())
+    _add(connected, "create", rule=_rule())
+    assert len(_changes(connected)) == 2
+
+
+def test_a_waiting_rule_already_takes_its_address(connected, nas, gate):
+    old = nas.add_rule(fqdn="old.example.com")
+    _add(connected, "update", old, rule=_rule("moved.example.com"))
+    gate.wait_for(1)
+    _add(connected, "create", rule=_rule("next.example.com"))
+
+    def valid(fqdn):
+        return connected.post("/rules/validate", json=_rule(fqdn)).json()["valid"]
+
+    assert [valid(f"{n}.example.com") for n in ("moved", "next", "old", "free")] == [False, False, True, True]
+    result = connected.post("/rules/import?background=true", json=[
+        {"description": "x", "backend": {"fqdn": "localhost", "port": 1}, "frontend": {"fqdn": "NEXT.example.com", "port": 443}}
+    ]).json()
+    assert (result["skipped"], result["queued"]) == (1, 0)
+
+
+def test_a_waiting_change_can_be_cancelled_but_not_a_running_one(connected, nas, gate):
+    _add(connected, "create", rule=_rule("a.example.com"))
+    gate.wait_for(1)
+    _add(connected, "create", rule=_rule("b.example.com"))
+    running, waiting = _changes(connected)
+    refused = connected.delete(f"/changes/{running['id']}")
+    assert refused.status_code == 409 and "already saving" in refused.json()["detail"]["message"]
+    assert connected.delete(f"/changes/{waiting['id']}").status_code == 200
+    assert connected.delete(f"/changes/{waiting['id']}").status_code == 404
+    gate.let_through(10)
+    _all_finished(connected)
+    assert len(nas.rules) == 1
+
+
+# -- failures -------------------------------------------------------------------
+
+def test_a_refusal_fails_that_change_only_and_can_be_tried_again(connected, nas):
+    rule_id = nas.add_rule()
+    nas.fail[(RULES, "update")] = 105
+    _add(connected, "update", rule_id, rule=_rule("a.example.com", backend_port=5))
+    _add(connected, "create", rule=_rule())
+    _all_finished(connected)
+    failed, done = _changes(connected)
+    assert (failed["status"], done["status"]) == ("failed", "done")
+    assert "isn't allowed" in failed["error"]
+    assert failed["payload"]["rule"]["backend_port"] == 5
+    assert nas.rules[rule_id]["backend"]["port"] == 8080
+
+    nas.fail.clear()
+    assert connected.post(f"/changes/{failed['id']}/retry").status_code == 200
+    _all_finished(connected)
+    assert "failed" not in _statuses(connected)
+    assert nas.rules[rule_id]["backend"]["port"] == 5
+    assert connected.post(f"/changes/{done['id']}/retry").status_code == 409
+
+
+def test_a_new_edit_replaces_the_one_that_failed(connected, nas):
+    rule_id = nas.add_rule()
+    nas.fail[(RULES, "update")] = 105
+    _add(connected, "update", rule_id, rule=_rule("a.example.com"))
+    _all_finished(connected)
+    nas.fail.clear()
+    _add(connected, "update", rule_id, rule=_rule("b.example.com"))
+    _all_finished(connected)
+    assert _statuses(connected) == ["done"]
+
+
+def test_a_change_the_nas_ignored_isnt_called_saved(connected, nas):
+    rule_id = nas.add_rule()
+    nas.ignore_updates = True
+    _add(connected, "turn-off", rule_id)
+    _all_finished(connected)
+    assert _statuses(connected) == ["failed"]
+
+
+def test_a_slow_save_is_checked_before_it_counts(connected, nas, monkeypatch):
+    """The time limit passes while DSM is still working. The change shows up later."""
+    monkeypatch.setattr(nas_http, "NAS_CHANGE_TIMEOUT", (5, 0.1))
+    monkeypatch.setattr(nas_http, "CHECK_PAUSES", (0.1, 0.1, 0.1, 0.1, 0.1, 0.1))
+    nas.before_answer = lambda api, method: method == "create" and time.sleep(0.4)
+    _add(connected, "create", rule=_rule())
+    seen = set()
+
+    def finished():
+        seen.update(_statuses(connected))
+        return seen & {"done", "failed"}
+
+    _until(finished)
+    assert seen >= {"checking", "done"} and "failed" not in seen
+
+
+def test_a_lost_save_fails_and_trying_again_doesnt_make_two(connected, nas):
+    nas.after_change = lambda *_: "drop the connection"
+    nas.ignore_updates = True
+    rule_id = nas.add_rule()
+    _add(connected, "update", rule_id, rule=_rule("a.example.com", backend_port=5))
+    _all_finished(connected)
+    (failed,) = _changes(connected)
+    assert failed["status"] == "failed" and "didn't confirm" in failed["error"]
+
+    # Meanwhile DSM did finish it
+    nas.rules[rule_id]["backend"]["port"] = 5
+    nas.rules[rule_id]["description"] = "Rule a.example.com"
+    sent = len(nas.calls(RULES, "update"))
+    connected.post(f"/changes/{failed['id']}/retry")
+    _all_finished(connected)
+    assert _statuses(connected) == ["done"]
+    assert len(nas.calls(RULES, "update")) == sent
+
+
+def test_an_unchanged_rule_isnt_saved_again(connected, nas):
+    rule_id = nas.add_rule()
+    for _ in range(2):
+        _add(connected, "update", rule_id, rule=_rule("a.example.com"))
+        _all_finished(connected)
+    assert _statuses(connected) == ["done", "done"]
+    assert len(nas.calls(RULES, "update")) == 1
+
+
+def test_the_time_limit_grows_with_the_rules(connected, nas, monkeypatch):
+    """100 rules take longer than the two minutes that used to be the limit."""
+    monkeypatch.setattr(nas_http, "NAS_CHANGE_TIMEOUT", (5, 0.1))
+    monkeypatch.setattr(nas_http, "MORE_TIME_PER_RULE", 0.2)
+    ids = [nas.add_rule(fqdn=f"{n}.example.com") for n in "abc"]
+    nas.before_answer = lambda api, method: method == "delete" and time.sleep(0.3)
+    _add(connected, "delete", ids[0])
+    seen = set()
+    _until(lambda: seen.update(_statuses(connected)) or "done" in seen)
+    assert "checking" not in seen
+
+
+# -- the NAS login and the connection ----------------------------------------------
+
+def test_a_nas_login_that_ends_keeps_the_changes(connected, nas, gate):
+    nas.otp = "123456"
+    _add(connected, "create", rule=_rule("a.example.com"))
+    gate.wait_for(1)
+    _add(connected, "create", rule=_rule("b.example.com"))
+    nas.sessions.clear()
+    nas.devices.clear()
+    gate.let_through(10)
+    _until(lambda: connected.get("/changes").json()["hold"])
+    snapshot = connected.get("/changes").json()
+    assert snapshot["hold"]["reason"] == "login"
+    assert [c["status"] for c in snapshot["changes"]] == ["waiting", "waiting"]
+
+    assert connected.post("/auth/first-login", json={"otp_code": "123456"}).status_code == 200
+    _all_finished(connected)
+    assert _statuses(connected) == ["done", "done"]
+    assert connected.get("/changes").json()["hold"] is None
+    assert len(nas.rules) == 2
+
+
+def test_a_web_login_that_ends_stops_nothing(connected, nas, gate, anonymous):
+    _add(connected, "create", rule=_rule("a.example.com"))
+    gate.wait_for(1)
+    _add(connected, "create", rule=_rule("b.example.com"))
+    connected.post("/auth/logout")
+    assert connected.get("/changes").status_code == 401
+    assert anonymous.post("/changes", json={"kind": "delete", "ids": ["x"]}).status_code == 401
+    gate.let_through(10)
+    _until(lambda: len(nas.rules) == 2)
+
+
+def test_changes_wait_while_the_nas_is_off(connected, nas, monkeypatch):
+    monkeypatch.setattr(save_line_module, "_TRY_AGAIN_AFTER", 0.2)
+    from app.core.synology import SynoReverseProxyManager
+    real, calls = SynoReverseProxyManager.create_rule, []
+
+    def unreachable(self, rule):
+        calls.append(rule)
+        if len(calls) == 1:
+            raise nas_http.NasRequestError("The connection failed.", not_reached=True)
+        return real(self, rule)
+
+    monkeypatch.setattr(SynoReverseProxyManager, "create_rule", unreachable)
+    _add(connected, "create", rule=_rule())
+    _until(lambda: connected.get("/changes").json()["hold"])
+    assert connected.get("/changes").json()["hold"] == {"reason": "unreachable", "message": "The connection failed."}
+    _all_finished(connected)
+    assert _statuses(connected) == ["done"] and len(calls) == 2
+
+
+def test_on_hold_a_waiting_caller_gets_an_answer(connected, nas):
+    save_line._hold = {"reason": "login", "message": "x", "until": None}
+    assert connected.post("/rules", json=_rule()).status_code == 200
+    assert save_line._hold is None
+
+
+# -- restarts --------------------------------------------------------------------
+
+def _restart(monkeypatch, usual=0.0):
+    """Stop the line in the middle of what it does, and start a new one from its file."""
+    stored = save_line.file.read_text()
+    line = save_line_module.SaveLine(save_line.file, save_line._open_manager, save_line._save, save_line._explain)
+    data = json.loads(stored)
+    data["seconds"] = [usual]
+    save_line.file.write_text(json.dumps(data))
+    monkeypatch.setattr("app.api.saves.save_line", line)
+    line.start()
+    return line
+
+
+def test_a_restart_goes_on_with_what_waited(connected, nas, gate, monkeypatch):
+    _add(connected, "create", rule=_rule("a.example.com"))
+    gate.wait_for(1)
+    _add(connected, "create", rule=_rule("b.example.com"))
+    _add(connected, "delete", nas.add_rule(fqdn="c.example.com"))
+    assert save_line.file.stat().st_mode & 0o077 == 0
+    _restart(monkeypatch)
+    gate.let_through(10)
+    _all_finished(connected)
+    assert sorted(r["frontend"]["fqdn"] for r in nas.rules.values()) == ["a.example.com", "b.example.com"]
+
+
+def test_after_a_restart_a_finished_save_isnt_repeated(connected, nas, gate, monkeypatch):
+    """The NAS had saved the rule, but the app stopped before the answer came."""
+    _add(connected, "create", rule=_rule())
+    gate.wait_for(1)
+    stored = save_line.file.read_text()
+    gate.let_through()
+    _all_finished(connected)
+    save_line.file.write_text(stored)
+    line = _restart(monkeypatch, usual=0.4)
+    assert [c.status for c in line.unfinished()] == ["checking"]
+    _all_finished(connected)
+    assert _statuses(connected) == ["done"]
+    assert gate.started == [(RULES, "create")]
+
+
+def test_a_change_that_stops_the_app_each_time_ends_as_failed(connected, nas, monkeypatch):
+    save_line.file.write_text(json.dumps({"changes": [
+        {"kind": "create", "label": "x", "payload": {"rule": _rule()}, "status": "saving", "attempts": 3}
+    ]}))
+    line = save_line_module.SaveLine(save_line.file, save_line._open_manager, save_line._save, save_line._explain)
+    line.start()
+    assert [c["status"] for c in line.snapshot()["changes"]] == ["failed"]
+
+
+def test_a_damaged_file_is_kept(connected, nas):
+    save_line.file.write_text('{"changes": [{"ki')
+    save_line.start()
+    kept = save_line.file.with_suffix(".damaged")
+    assert kept.exists()
+    kept.unlink()
+
+
+# -- several rules at once -------------------------------------------------------------
+
+def test_switching_several_rules_reports_each(connected, nas):
+    ids = [nas.add_rule(fqdn=f"{n}.example.com") for n in "ab"]
+    snapshot = _add(connected, "turn-off", *ids, "gone", names={ids[0]: "Photos"})
+    assert snapshot["changes"][0]["label"] == "Photos"
+    assert {(c["group"]["label"], c["group"]["size"]) for c in snapshot["changes"]} == {("3 rules", 3)}
+    _all_finished(connected)
+    assert _statuses(connected) == ["done", "done", "failed"]
+
+
+def test_an_import_answers_at_once(connected, nas, gate):
+    taken = nas.add_rule(fqdn="a.example.com")
+    file = [
+        {"description": n, "backend": {"fqdn": "localhost", "port": 1}, "frontend": {"fqdn": f"{n}.example.com", "port": 443}}
+        for n in "aabcb"
+    ]
+    file[3]["enabled"] = False
+    result = connected.post("/rules/import?background=true", json={"rules": [*file, {"description": "broken"}]}).json()
+    assert (result["queued"], result["skipped"], result["failed"]) == (2, 3, 1)
+    assert result["skipped_rules"][0]["existing_rule_id"] == taken
+    gate.wait_for(1)
+    gate.let_through(10)
+    _all_finished(connected)
+    entries = connected.get("/rules").json()["data"]["entries"]
+    assert sorted((e["description"], e["enabled"]) for e in entries) == [("Rule", True), ("b", True), ("c", False)]
+
+
+# -- access profiles -------------------------------------------------------------------
+
+def test_access_profiles_go_through_the_line(connected, nas):
+    uuid = nas.add_profile()
+    _add(connected, "profile-update", uuid, profile={"name": "Home", "rules": []})
+    _all_finished(connected)
+    assert nas.profiles[uuid]["name"] == "Home"
+    _add(connected, "profile-delete", uuid, names={uuid: "Home"})
+    _all_finished(connected)
+    assert nas.profiles == {}
+    assert [c["label"] for c in _changes(connected)] == ["Home", "Home"]
+
+
+def test_the_off_profile_is_refused_at_once(connected, nas):
+    connected.post("/rules/switch", json={"ids": [nas.add_rule()], "enabled": False})
+    (uuid,) = nas.profiles
+    answer = connected.post("/changes", json={"kind": "profile-delete", "ids": [uuid]})
+    assert answer.status_code == 409 and "turned off" in answer.json()["detail"]["message"]
+
+
+# -- what the page shows ----------------------------------------------------------------
+
+def test_the_estimate_comes_from_measured_saves(connected, nas, gate):
+    assert connected.get("/changes").json()["estimate"] is None
+    save_line._seconds = [40.0, 50.0, 45.0]
+    for n in "ab":
+        _add(connected, "create", rule=_rule(f"{n}.example.com"))
+    gate.wait_for(1)
+    estimate = connected.get("/changes").json()["estimate"]
+    assert estimate["usual"] == 45 and 43 <= estimate["current"] <= 45 and 88 <= estimate["all"] <= 90
+    save_line._changes[0].started_at -= 60
+    late = connected.get("/changes").json()
+    assert late["estimate"]["current"] is None and late["estimate"]["all"] == 45
+    assert late["changes"][0]["seconds"] >= 60
+
+
+def test_the_revision_tells_other_pages_to_load_the_rules(connected, nas):
+    before = connected.get("/changes").json()["revision"]
+    assert connected.get("/changes").json()["revision"] == before
+    _add(connected, "create", rule=_rule())
+    _all_finished(connected)
+    assert connected.get("/changes").json()["revision"] != before
+
+
+def test_finished_changes_disappear_after_a_while(connected, nas):
+    _add(connected, "create", rule=_rule())
+    _all_finished(connected)
+    save_line._changes[0].finished_at -= 61
+    assert _changes(connected) == []
+
+
+@pytest.mark.parametrize("body", [
+    {"kind": "explode"}, {"kind": "create"}, {"kind": "update", "ids": ["a", "b"], "rule": _rule()},
+    {"kind": "delete"}, {"kind": "profile-delete", "ids": ["not a uuid"]}, {"kind": "profile-create"},
+])
+def test_incomplete_changes_are_refused(connected, nas, body):
+    assert connected.post("/changes", json=body).status_code == 422
+    assert _changes(connected) == []

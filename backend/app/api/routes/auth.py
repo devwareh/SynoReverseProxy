@@ -7,6 +7,7 @@ from pydantic import BaseModel
 
 from app.api.dependencies import NO_LOGIN_USERNAME, SESSION_COOKIE_NAME, nas_unavailable
 from app.api.dependencies import get_current_user as require_login
+from app.api.saves import save_line
 from app.core import nas_session
 from app.core.auth import SynologyAuthError, get_new_session, is_session_valid
 from app.core.config import NasNotConfiguredError, get_settings
@@ -97,9 +98,11 @@ def first_login(request: FirstLoginRequest, client_request: Request, _: str = De
     """
     try:
         with nas_session.renew_lock:
-            return _first_login(request, client_request)
+            answer = _first_login(request, client_request)
     except (NasRequestError, NasNotConfiguredError) as exc:
         raise nas_unavailable(str(exc))
+    save_line.resume()  # Changes may have been waiting for this login
+    return answer
 
 
 def _first_login(request: FirstLoginRequest, client_request: Request):

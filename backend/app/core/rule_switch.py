@@ -17,7 +17,7 @@ from typing import Any, Dict, List, Optional
 
 from app.core.config import DATA_DIR
 from app.core.nas_errors import nas_error_detail
-from app.core.nas_http import NasRequestError, check_unconfirmed
+from app.core.rule_match import rules_match_exactly
 from app.core.synology import SynoReverseProxyManager, get_entries, get_entry_id
 from app.utils.files import write_private_file
 
@@ -108,9 +108,16 @@ def ensure_off_profile(mgr: SynoReverseProxyManager) -> str:
 def _ensure_off_profile(mgr: SynoReverseProxyManager) -> str:
     profile = _find_off_profile(mgr)
     if profile is None:
-        result = mgr.create_acl_profile(OFF_PROFILE_NAME, OFF_PROFILE_RULES)
+        result = mgr.confirmed(
+            lambda: mgr.create_acl_profile(OFF_PROFILE_NAME, OFF_PROFILE_RULES),
+            lambda: _find_off_profile(mgr) is not None,
+        )
     elif not _refuses_everyone(profile):
-        result = mgr.update_acl_profile(profile["UUID"], OFF_PROFILE_NAME, OFF_PROFILE_RULES)
+        uuid = profile["UUID"]
+        result = mgr.confirmed(
+            lambda: mgr.update_acl_profile(uuid, OFF_PROFILE_NAME, OFF_PROFILE_RULES),
+            lambda: _refuses_everyone(_find_off_profile(mgr) or {}),
+        )
     else:
         result = {"success": True}
     if not result.get("success"):
@@ -196,16 +203,13 @@ def _set_acl(mgr: SynoReverseProxyManager, rule_id: str, acl: Optional[str]) -> 
         rule.pop(field, None)
     rule.setdefault("frontend", {})["acl"] = acl
 
-    try:
-        result = mgr.update_rule(rule_id, rule)
-        if not result.get("success"):
-            raise SwitchError(nas_error_detail(result, "change the rule")["message"])
-        entry = _get_entry(mgr, rule_id)
-    except NasRequestError as exc:
-        if not exc.maybe_done:
-            raise
-        entry = check_unconfirmed(lambda: _get_entry(mgr, rule_id))
-    if ((entry.get("frontend") or {}).get("acl") or None) != acl:
+    def has_acl() -> bool:
+        return ((_get_entry(mgr, rule_id).get("frontend") or {}).get("acl") or None) == acl
+
+    result = mgr.confirmed(lambda: mgr.update_rule(rule_id, rule), has_acl)
+    if not result.get("success"):
+        raise SwitchError(nas_error_detail(result, "change the rule")["message"])
+    if not has_acl():
         raise SwitchError("The NAS accepted the change, but the rule still has its old access profile.")
 
 
@@ -274,7 +278,11 @@ def update_rule(mgr: SynoReverseProxyManager, rule_id: str, rule: Dict[str, Any]
             check_profile(mgr, wanted)
 
         rule = {**rule, "frontend": {**rule["frontend"], "acl": current if is_off else wanted}}
-        result = mgr.update_rule(rule_id, rule)
+        def is_stored() -> bool:
+            stored = _get_entry(mgr, rule_id)
+            return rules_match_exactly(rule, stored) and rule["description"] == stored.get("description")
+
+        result = mgr.confirmed(lambda: mgr.update_rule(rule_id, rule), is_stored)
         if is_off and wanted != off_uuid and result.get("success"):
             remember_off(rule_id, wanted)
         return result
