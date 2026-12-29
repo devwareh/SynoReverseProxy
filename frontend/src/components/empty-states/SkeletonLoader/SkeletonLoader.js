@@ -2,37 +2,19 @@ import React from "react";
 import PropTypes from "prop-types";
 import "./SkeletonLoader.css";
 
+/** Empty rows the height of real ones, so the list does not jump when it arrives. */
 const SkeletonLoader = ({ count = 1, className = "" }) => {
   return (
-    <>
+    <div className={`skeleton ${className}`.trim()} role="status">
+      <span className="sr-only">Loading rules</span>
       {Array.from({ length: count }).map((_, index) => (
-        <div key={index} className={`skeleton-loader ${className}`}>
-          <div className="skeleton-header">
-            <div className="skeleton-checkbox"></div>
-            <div className="skeleton-title"></div>
-            <div className="skeleton-badges">
-              <div className="skeleton-badge"></div>
-              <div className="skeleton-badge"></div>
-            </div>
-          </div>
-          <div className="skeleton-body">
-            <div className="skeleton-path">
-              <div className="skeleton-path-header"></div>
-              <div className="skeleton-path-value"></div>
-            </div>
-            <div className="skeleton-arrow"></div>
-            <div className="skeleton-path">
-              <div className="skeleton-path-header"></div>
-              <div className="skeleton-path-value"></div>
-            </div>
-          </div>
-          <div className="skeleton-meta">
-            <div className="skeleton-meta-item"></div>
-            <div className="skeleton-meta-item"></div>
-          </div>
+        <div key={index} className="skeleton-row" aria-hidden="true">
+          <span />
+          <span />
+          <span />
         </div>
       ))}
-    </>
+    </div>
   );
 };
 
@@ -42,4 +24,3 @@ SkeletonLoader.propTypes = {
 };
 
 export default SkeletonLoader;
-

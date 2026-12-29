@@ -1,0 +1,5 @@
+.otp-field .form-input {
+  width: 152px;
+  font: 18px/1 var(--mono);
+  letter-spacing: 0.2em;
+}

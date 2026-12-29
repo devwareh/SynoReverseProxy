@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
 import PropTypes from "prop-types";
-import { FiSettings, FiGlobe, FiServer, FiClock, FiCode, FiCheck, FiX, FiTrash2, FiLock } from "react-icons/fi";
+import { FiPlus, FiTrash2 } from "react-icons/fi";
 import { Input, Select, Checkbox as CheckboxComponent, Button } from "../../common";
 import { PROTOCOL_OPTIONS, HTTP_VERSION_OPTIONS, HEADER_PRESETS } from "../../../utils/constants";
 import { aclAPI } from "../../../utils/api";
@@ -114,49 +114,57 @@ const RuleForm = ({
     }
   };
 
-  return (
-    <div className="form-container">
-      <h2>{editingRule ? "Edit Rule" : "Create New Rule"}</h2>
-      {error && (
-        <div className="form-error-message" role="alert">
-          {error}
-        </div>
-      )}
-      <form onSubmit={onSubmit}>
-        {/* Basic Information */}
-        <div className="form-section">
-          <h3>
-            <FiSettings className="section-icon" aria-hidden="true" /> Basic Information
-          </h3>
-          <div className="form-grid">
-            <Input
-              label="Description"
-              name="description"
-              value={fields.description}
-              onChange={handleChange}
-              required
-              placeholder="My Reverse Proxy Rule"
-            />
-          </div>
-        </div>
+  // Give focus back to the row that opened the form.
+  const editingId = editingRule?.id;
+  useEffect(() => {
+    if (!editingId) return undefined;
+    return () => document.getElementById(`edit-rule-${editingId}`)?.focus();
+  }, [editingId]);
 
-        {/* Frontend Configuration */}
-        <div className="form-section">
-          <h3>
-            <FiGlobe className="section-icon" aria-hidden="true" /> Frontend Configuration (Public-Facing)
-          </h3>
-          <div className="form-grid">
+  return (
+    <form className="rule-form" onSubmit={onSubmit} aria-labelledby="rule-form-title">
+      <div className="rule-form-fields">
+        <h2 id="rule-form-title">{editingRule ? "Edit rule" : "New rule"}</h2>
+
+        {error && (
+          <div className="form-message" role="alert">
+            {error}
+          </div>
+        )}
+
+        <Input
+          label="Name"
+          name="description"
+          value={fields.description}
+          onChange={handleChange}
+          required
+          autoFocus
+          autoComplete="off"
+        />
+
+        <fieldset className="rule-form-group">
+          <legend>Frontend</legend>
+          <p className="form-help">The address people open</p>
+          <div className="rule-form-address">
+            <Select
+              label="Protocol"
+              name="frontend_protocol"
+              value={fields.frontend_protocol}
+              onChange={handleChange}
+              options={PROTOCOL_OPTIONS}
+            />
             <Input
-              label="Frontend FQDN"
+              label="Host"
               name="frontend_fqdn"
-              type="text"
               value={fields.frontend_fqdn}
               onChange={handleChange}
               required
-              placeholder="example.com"
+              placeholder="app.example.com"
+              autoCapitalize="none"
+              spellCheck="false"
             />
             <Input
-              label="Frontend Port"
+              label="Port"
               name="frontend_port"
               type="number"
               value={fields.frontend_port}
@@ -165,24 +173,21 @@ const RuleForm = ({
               min="1"
               max="65535"
             />
+          </div>
+          <CheckboxComponent
+            name="frontend_hsts"
+            checked={fields.frontend_hsts}
+            onChange={handleChange}
+            label={
+              <>
+                Enable HSTS
+                <small>Browsers will always use HTTPS for this host</small>
+              </>
+            }
+          />
+          <div className="rule-form-access">
             <Select
-              label="Frontend Protocol"
-              name="frontend_protocol"
-              value={fields.frontend_protocol}
-              onChange={handleChange}
-              options={PROTOCOL_OPTIONS}
-            />
-            <div className="form-group">
-              <span className="form-label form-label-spacer" aria-hidden="true">&nbsp;</span>
-              <CheckboxComponent
-                name="frontend_hsts"
-                checked={fields.frontend_hsts}
-                onChange={handleChange}
-                label="Enable HSTS (HTTP Strict Transport Security)"
-              />
-            </div>
-            <Select
-              label="Access Control Profile"
+              label="Access profile"
               name="acl"
               value={fields.acl || ""}
               onChange={(e) => onChange({ ...fields, acl: e.target.value || null })}
@@ -191,45 +196,47 @@ const RuleForm = ({
                 aclLoading
                   ? [{ value: "", label: "Loading profiles…" }]
                   : [
-                      { value: "", label: "None (unrestricted)" },
+                      { value: "", label: "None, open to everyone" },
                       ...aclProfiles.map((p) => ({ value: p.UUID, label: p.name })),
                     ]
               }
-              className="acl-select-group"
-              helpText={fields.acl ? "Access restricted — only allowed IPs can reach this rule." : undefined}
             />
-            {aclFetchError && (
-              <div className="acl-fetch-warning" role="alert">
-                Could not load ACL profiles: {aclFetchError}
-              </div>
-            )}
             {onOpenAclManager && (
-              <div className="acl-manage-row">
-                <button type="button" className="acl-manage-link" onClick={onOpenAclManager}>
-                  <FiLock aria-hidden="true" /> Manage ACL Profiles
-                </button>
-              </div>
+              <Button variant="secondary" onClick={onOpenAclManager}>
+                Manage profiles
+              </Button>
             )}
           </div>
-        </div>
+          {aclFetchError && (
+            <div className="form-error" role="alert">
+              Could not load access profiles: {aclFetchError}
+            </div>
+          )}
+        </fieldset>
 
-        {/* Backend Configuration */}
-        <div className="form-section">
-          <h3>
-            <FiServer className="section-icon" aria-hidden="true" /> Backend Configuration (Internal Service)
-          </h3>
-          <div className="form-grid">
+        <fieldset className="rule-form-group">
+          <legend>Backend</legend>
+          <p className="form-help">The service on your network that answers</p>
+          <div className="rule-form-address">
+            <Select
+              label="Protocol"
+              name="backend_protocol"
+              value={fields.backend_protocol}
+              onChange={handleChange}
+              options={PROTOCOL_OPTIONS}
+            />
             <Input
-              label="Backend FQDN"
+              label="Host"
               name="backend_fqdn"
-              type="text"
               value={fields.backend_fqdn}
               onChange={handleChange}
               required
               placeholder="localhost"
+              autoCapitalize="none"
+              spellCheck="false"
             />
             <Input
-              label="Backend Port"
+              label="Port"
               name="backend_port"
               type="number"
               value={fields.backend_port}
@@ -238,145 +245,24 @@ const RuleForm = ({
               min="1"
               max="65535"
             />
-            <Select
-              label="Backend Protocol"
-              name="backend_protocol"
-              value={fields.backend_protocol}
-              onChange={handleChange}
-              options={PROTOCOL_OPTIONS}
-            />
           </div>
-        </div>
+        </fieldset>
 
-        {/* Proxy Settings */}
-        <div className="form-section">
-          <h3>
-            <FiClock className="section-icon" aria-hidden="true" /> Proxy Settings
-          </h3>
-          <div className="form-grid">
+        <fieldset className="rule-form-group">
+          <legend>Custom headers</legend>
+          <Button
+            variant="quiet"
+            size="small"
+            className="rule-form-toggle"
+            onClick={toggleJsonView}
+          >
+            {showJsonView ? "Edit as list" : "Edit as JSON"}
+          </Button>
+
+          {showJsonView ? (
             <div className="form-group">
-              <span className="form-label form-label-spacer" aria-hidden="true">&nbsp;</span>
-              <CheckboxComponent
-                name="proxy_intercept_errors"
-                checked={fields.proxy_intercept_errors}
-                onChange={handleChange}
-                label="Intercept Errors"
-              />
-            </div>
-            <Select
-              label="HTTP Version"
-              name="proxy_http_version"
-              value={fields.proxy_http_version}
-              onChange={handleChange}
-              options={HTTP_VERSION_OPTIONS}
-            />
-            <Input
-              label="Connect Timeout (seconds)"
-              name="proxy_connect_timeout"
-              type="number"
-              value={fields.proxy_connect_timeout}
-              onChange={handleChange}
-              min="1"
-              max="3600"
-            />
-            <Input
-              label="Read Timeout (seconds)"
-              name="proxy_read_timeout"
-              type="number"
-              value={fields.proxy_read_timeout}
-              onChange={handleChange}
-              min="1"
-              max="3600"
-            />
-            <Input
-              label="Send Timeout (seconds)"
-              name="proxy_send_timeout"
-              type="number"
-              value={fields.proxy_send_timeout}
-              onChange={handleChange}
-              min="1"
-              max="3600"
-            />
-          </div>
-        </div>
-
-        {/* Advanced Options */}
-        <div className="form-section">
-          <div className="form-section-header">
-            <h3>
-              <FiCode className="section-icon" aria-hidden="true" /> Advanced: Custom Headers
-            </h3>
-            <Button
-              type="button"
-              variant="secondary"
-              size="small"
-              onClick={toggleJsonView}
-              ariaLabel={showJsonView ? "Switch to visual editor" : "Switch to JSON view"}
-            >
-              {showJsonView ? "Visual Editor" : "Advanced JSON View"}
-            </Button>
-          </div>
-
-          {!showJsonView ? (
-            <>
-              <div className="preset-headers">
-                <label className="preset-headers-label">Quick Add Common Headers:</label>
-                <div className="preset-headers-buttons">
-                  {HEADER_PRESETS.map((preset, idx) => (
-                    <Button
-                      key={idx}
-                      type="button"
-                      variant="secondary"
-                      size="small"
-                      onClick={() => addPresetHeader(preset)}
-                      ariaLabel={`Add ${preset.name} header`}
-                    >
-                      + {preset.name}
-                    </Button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="headers-list">
-                {fields.customize_headers?.length === 0 ? (
-                  <div className="headers-empty">
-                    No custom headers added. Click "Add Header" or use preset buttons above.
-                  </div>
-                ) : (
-                  fields.customize_headers.map((header, index) => (
-                    <div key={index} className="header-row">
-                      <Input
-                        placeholder="Header Name (e.g., X-Forwarded-For)"
-                        value={header.name || ""}
-                        onChange={(e) => handleHeaderChange(index, "name", e.target.value)}
-                        className="header-input"
-                      />
-                      <Input
-                        placeholder="Header Value (e.g., $remote_addr)"
-                        value={header.value || ""}
-                        onChange={(e) => handleHeaderChange(index, "value", e.target.value)}
-                        className="header-input"
-                      />
-                      <Button
-                        type="button"
-                        variant="icon"
-                        onClick={() => removeHeader(index)}
-                        ariaLabel={`Remove header ${index + 1}`}
-                      >
-                        <FiTrash2 />
-                      </Button>
-                    </div>
-                  ))
-                )}
-                <Button type="button" variant="secondary" onClick={addHeader} style={{ width: "100%", marginTop: "10px" }}>
-                  + Add Header
-                </Button>
-              </div>
-            </>
-          ) : (
-            <div className="form-group">
-              <label htmlFor="custom-headers-json" className="form-label">
-                Custom Headers (JSON array)
+              <label htmlFor="custom-headers-json" className="sr-only">
+                Custom headers as JSON
               </label>
               <textarea
                 id="custom-headers-json"
@@ -385,26 +271,120 @@ const RuleForm = ({
                 onBlur={handleJsonBlur}
                 placeholder='[{"name": "X-Custom-Header", "value": "custom-value"}]'
                 rows="8"
-                className="json-textarea"
+                className="form-textarea"
                 aria-describedby="json-help"
+                spellCheck="false"
               />
               <small id="json-help" className="form-help">
-                Enter a JSON array of header objects with "name" and "value" properties.
+                A list of objects, each with a "name" and a "value".
               </small>
             </div>
+          ) : (
+            <>
+              {(fields.customize_headers || []).map((header, index) => (
+                <div key={index} className="header-row">
+                  <Input
+                    placeholder="Name"
+                    aria-label={`Header ${index + 1} name`}
+                    value={header.name || ""}
+                    onChange={(e) => handleHeaderChange(index, "name", e.target.value)}
+                    spellCheck="false"
+                  />
+                  <Input
+                    placeholder="Value"
+                    aria-label={`Header ${index + 1} value`}
+                    value={header.value || ""}
+                    onChange={(e) => handleHeaderChange(index, "value", e.target.value)}
+                    spellCheck="false"
+                  />
+                  <Button
+                    variant="icon"
+                    className="btn-delete"
+                    onClick={() => removeHeader(index)}
+                    ariaLabel={`Remove header ${index + 1}`}
+                    title="Remove"
+                  >
+                    <FiTrash2 />
+                  </Button>
+                </div>
+              ))}
+              <div className="header-presets">
+                <Button variant="secondary" size="small" onClick={addHeader} icon={<FiPlus />}>
+                  Add header
+                </Button>
+                {HEADER_PRESETS.map((preset) => (
+                  <Button
+                    key={preset.name}
+                    variant="quiet"
+                    size="small"
+                    onClick={() => addPresetHeader(preset)}
+                    ariaLabel={`Add ${preset.name} header`}
+                  >
+                    {preset.name}
+                  </Button>
+                ))}
+              </div>
+            </>
           )}
-        </div>
+        </fieldset>
 
-        <div className="form-actions">
-          <Button type="submit" variant="primary" loading={loading} icon={<FiCheck />}>
-            {editingRule ? "Update Rule" : "Create Rule"}
-          </Button>
-          <Button type="button" variant="secondary" onClick={onCancel} icon={<FiX />}>
-            Cancel
-          </Button>
-        </div>
-      </form>
-    </div>
+        <fieldset className="rule-form-group">
+          <legend>Connection</legend>
+          <div className="rule-form-timeouts">
+            <Input
+              label="Connect timeout"
+              name="proxy_connect_timeout"
+              type="number"
+              value={fields.proxy_connect_timeout}
+              onChange={handleChange}
+              min="1"
+              max="3600"
+            />
+            <Input
+              label="Read timeout"
+              name="proxy_read_timeout"
+              type="number"
+              value={fields.proxy_read_timeout}
+              onChange={handleChange}
+              min="1"
+              max="3600"
+            />
+            <Input
+              label="Send timeout"
+              name="proxy_send_timeout"
+              type="number"
+              value={fields.proxy_send_timeout}
+              onChange={handleChange}
+              min="1"
+              max="3600"
+            />
+            <Select
+              label="HTTP version"
+              name="proxy_http_version"
+              value={fields.proxy_http_version}
+              onChange={handleChange}
+              options={HTTP_VERSION_OPTIONS}
+            />
+          </div>
+          <p className="form-help">Timeouts are in seconds.</p>
+          <CheckboxComponent
+            name="proxy_intercept_errors"
+            checked={fields.proxy_intercept_errors}
+            onChange={handleChange}
+            label="Intercept errors"
+          />
+        </fieldset>
+      </div>
+
+      <div className="rule-form-actions">
+        <Button type="submit" variant="primary" loading={loading}>
+          {editingRule ? "Save changes" : "Create rule"}
+        </Button>
+        <Button variant="secondary" onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </form>
   );
 };
 

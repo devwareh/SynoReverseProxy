@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { FiShield, FiUser, FiLock, FiCheckCircle } from 'react-icons/fi';
+import Button from '../../common/Button/Button';
+import Input from '../../common/Input/Input';
 import { authAPI } from '../../../utils/api';
-import './Setup.css';
+import '../auth.css';
 
 const Setup = ({ onComplete }) => {
     const [setupData, setSetupData] = useState({
@@ -93,99 +94,68 @@ const Setup = ({ onComplete }) => {
     };
 
     return (
-        <div className="setup-container">
-            <div className="setup-card">
-                <div className="setup-header">
-                    <FiShield className="setup-icon" />
-                    <h1>Welcome to Synology Reverse Proxy Manager</h1>
-                    <p>Create your admin account to get started</p>
-                </div>
+        <main id="main-content" className="auth-page">
+            <h1>Create your admin account</h1>
+            <p className="auth-lead">
+                You will use it to log in to Synology Reverse Proxy Manager. This is asked only once.
+            </p>
 
-                <form onSubmit={handleSubmit} className="setup-form">
-                    {needsUsername ? (
-                        <div className="form-group">
-                            <label htmlFor="username">
-                                <FiUser /> Username
-                            </label>
-                            <input
-                                id="username"
-                                type="text"
-                                value={setupData.username}
-                                onChange={(e) => setSetupData({ ...setupData, username: e.target.value })}
-                                placeholder="Enter username (min 3 characters)"
-                                required
-                                minLength={3}
-                                autoFocus
-                            />
-                        </div>
-                    ) : (
-                        <div className="form-group">
-                            <label>
-                                <FiUser /> Username
-                            </label>
-                            <input
-                                type="text"
-                                value={defaultUsername}
-                                disabled
-                                className="input-disabled"
-                            />
-                            <small className="help-text">Username set via environment variable</small>
-                        </div>
-                    )}
-
-                    <div className="form-group">
-                        <label htmlFor="password">
-                            <FiLock /> Password
-                        </label>
-                        <input
-                            id="password"
-                            type="password"
-                            value={setupData.password}
-                            onChange={(e) => setSetupData({ ...setupData, password: e.target.value })}
-                            placeholder="Enter password (min 8 characters)"
-                            required
-                            minLength={8}
-                            autoFocus={!needsUsername}
-                        />
+            <form onSubmit={handleSubmit} className="auth-form">
+                {error && (
+                    <div className="form-message" role="alert">
+                        {error}
                     </div>
-
-                    <div className="form-group">
-                        <label htmlFor="confirmPassword">
-                            <FiCheckCircle /> Confirm Password
-                        </label>
-                        <input
-                            id="confirmPassword"
-                            type="password"
-                            value={setupData.confirmPassword}
-                            onChange={(e) => setSetupData({ ...setupData, confirmPassword: e.target.value })}
-                            placeholder="Confirm your password"
-                            required
-                            minLength={8}
-                        />
-                    </div>
-
-                    {error && (
-                        <div className="setup-error">
-                            {error}
-                        </div>
-                    )}
-
-                    <button
-                        type="submit"
-                        className="setup-button"
-                        disabled={loading}
-                    >
-                        {loading ? 'Creating Account...' : 'Create Account'}
-                    </button>
-                </form>
-
-                <div className="setup-footer">
-                    <small>
-                        This is a one-time setup. Your credentials will be securely stored.
-                    </small>
-                </div>
-            </div>
-        </div>
+                )}
+                {needsUsername ? (
+                    <Input
+                        label="Username"
+                        id="username"
+                        value={setupData.username}
+                        onChange={(e) => setSetupData({ ...setupData, username: e.target.value })}
+                        helpText="At least 3 characters"
+                        required
+                        minLength={3}
+                        autoComplete="username"
+                        autoCapitalize="none"
+                        autoFocus
+                    />
+                ) : (
+                    <Input
+                        label="Username"
+                        id="username"
+                        value={defaultUsername}
+                        onChange={() => {}}
+                        helpText="Set by the APP_USERNAME environment variable"
+                        disabled
+                    />
+                )}
+                <Input
+                    label="Password"
+                    id="password"
+                    type="password"
+                    value={setupData.password}
+                    onChange={(e) => setSetupData({ ...setupData, password: e.target.value })}
+                    helpText="At least 8 characters"
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                    autoFocus={!needsUsername}
+                />
+                <Input
+                    label="Confirm password"
+                    id="confirmPassword"
+                    type="password"
+                    value={setupData.confirmPassword}
+                    onChange={(e) => setSetupData({ ...setupData, confirmPassword: e.target.value })}
+                    required
+                    minLength={8}
+                    autoComplete="new-password"
+                />
+                <Button type="submit" className="btn-full" loading={loading}>
+                    {loading ? 'Creating account' : 'Create account'}
+                </Button>
+            </form>
+        </main>
     );
 };
 

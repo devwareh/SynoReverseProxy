@@ -47,7 +47,7 @@ const Button = ({
 
 Button.propTypes = {
   children: PropTypes.node,
-  variant: PropTypes.oneOf(["primary", "secondary", "danger", "icon"]),
+  variant: PropTypes.oneOf(["primary", "secondary", "danger", "quiet", "icon"]),
   size: PropTypes.oneOf(["small", "medium", "large"]),
   icon: PropTypes.node,
   iconPosition: PropTypes.oneOf(["left", "right"]),

@@ -1,13 +1,25 @@
 import React, { memo } from "react";
 import PropTypes from "prop-types";
+import { FiArrowUp, FiArrowDown } from "react-icons/fi";
+import Checkbox from "../../common/Checkbox/Checkbox";
 import RuleCard from "../RuleCard/RuleCard";
 import SkeletonLoader from "../../empty-states/SkeletonLoader/SkeletonLoader";
 import "./RuleGrid.css";
+
+const SORT_COLUMNS = [
+  { key: "description", label: "Name" },
+  { key: "frontend", label: "Frontend" },
+  { key: "backend", label: "Backend" },
+];
 
 const RuleGrid = ({
   rules,
   selectedRules,
   onSelectRule,
+  onToggleAll,
+  sortBy = "description",
+  sortOrder = "asc",
+  onSort,
   onEditRule,
   onDeleteRule,
   onDuplicateRule,
@@ -17,38 +29,71 @@ const RuleGrid = ({
   onRetryRuleOperation,
 }) => {
   if (loading && rules.length === 0) {
-    return (
-      <div className="rules-grid">
-        <SkeletonLoader count={skeletonCount} />
-      </div>
-    );
+    return <SkeletonLoader count={skeletonCount} />;
   }
 
   if (rules.length === 0) {
     return null;
   }
 
-  return (
-    <div className="rules-grid">
-      {rules.map((rule, index) => {
-        const ruleId = rule.UUID || rule.uuid || rule.id;
-        const isSelected = selectedRules.has(ruleId);
+  const allSelected = selectedRules.size > 0 && selectedRules.size === rules.length;
 
-        return (
-          <RuleCard
-            key={ruleId || index}
-            rule={rule}
-            isSelected={isSelected}
-            onSelect={onSelectRule}
-            onEdit={onEditRule}
-            onDelete={onDeleteRule}
-            onDuplicate={onDuplicateRule}
-            loading={loading}
-            operationState={operationStateByRuleId[ruleId] || null}
-            onRetryRuleOperation={onRetryRuleOperation}
-          />
-        );
-      })}
+  return (
+    <div role="table" aria-label="Reverse proxy rules" aria-busy={loading} className="rules-table">
+      <div role="rowgroup">
+        <div role="row" className="rules-head">
+          <div role="columnheader" className="rule-select">
+            {onToggleAll && (
+              <Checkbox
+                checked={allSelected}
+                indeterminate={selectedRules.size > 0 && !allSelected}
+                onChange={onToggleAll}
+                disabled={loading}
+                aria-label={allSelected ? "Deselect all rules" : "Select all rules"}
+              />
+            )}
+          </div>
+          {SORT_COLUMNS.map(({ key, label }) => {
+            const active = sortBy === key;
+            return (
+              <div
+                key={key}
+                role="columnheader"
+                aria-sort={active ? (sortOrder === "asc" ? "ascending" : "descending") : "none"}
+                className={`rules-head-sort rules-head-${key}`}
+              >
+                <button type="button" onClick={() => onSort?.(key)}>
+                  {label}
+                  {active && (sortOrder === "asc" ? <FiArrowUp aria-hidden="true" /> : <FiArrowDown aria-hidden="true" />)}
+                </button>
+              </div>
+            );
+          })}
+          <div role="columnheader">Settings</div>
+          <div role="columnheader">
+            <span className="sr-only">Actions</span>
+          </div>
+        </div>
+      </div>
+      <div role="rowgroup">
+        {rules.map((rule, index) => {
+          const ruleId = rule.UUID || rule.uuid || rule.id;
+          return (
+            <RuleCard
+              key={ruleId || index}
+              rule={rule}
+              isSelected={selectedRules.has(ruleId)}
+              onSelect={onSelectRule}
+              onEdit={onEditRule}
+              onDelete={onDeleteRule}
+              onDuplicate={onDuplicateRule}
+              loading={loading}
+              operationState={operationStateByRuleId[ruleId] || null}
+              onRetryRuleOperation={onRetryRuleOperation}
+            />
+          );
+        })}
+      </div>
     </div>
   );
 };
@@ -57,6 +102,10 @@ RuleGrid.propTypes = {
   rules: PropTypes.arrayOf(PropTypes.object).isRequired,
   selectedRules: PropTypes.instanceOf(Set).isRequired,
   onSelectRule: PropTypes.func.isRequired,
+  onToggleAll: PropTypes.func,
+  sortBy: PropTypes.string,
+  sortOrder: PropTypes.oneOf(["asc", "desc"]),
+  onSort: PropTypes.func,
   onEditRule: PropTypes.func.isRequired,
   onDeleteRule: PropTypes.func.isRequired,
   onDuplicateRule: PropTypes.func.isRequired,

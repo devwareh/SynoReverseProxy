@@ -1,29 +1,53 @@
-.rules-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 20px;
+.rules-table {
+  --rule-columns: 36px minmax(0, 1fr) minmax(0, 1.5fr) minmax(0, 1.2fr) 176px 100px;
+
+  border-top: 1px solid var(--line);
 }
 
-/* Desktop: 1024px - 1199px */
-@media (min-width: 1024px) and (max-width: 1199px) {
-  .rules-grid {
-    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-    gap: 20px;
+/* Below the wide layout, the bar above the list carries select-all and sort. */
+.rules-head {
+  display: none;
+}
+
+@media (min-width: 1100px) {
+  .workspace:not(.workspace-editing) .rules-table {
+    border-top: 0;
+  }
+
+  .workspace:not(.workspace-editing) .rules-head {
+    position: sticky;
+    top: calc(var(--control) + 24px); /* under the toolbar */
+    z-index: 5;
+    display: grid;
+    grid-template-columns: var(--rule-columns);
+    align-items: center;
+    column-gap: 12px;
+    min-height: 36px;
+    padding: 0 8px;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--muted);
+    font-size: 13px;
   }
 }
 
-/* Large Desktop: 1200px+ */
-@media (min-width: 1200px) {
-  .rules-grid {
-    grid-template-columns: repeat(auto-fill, minmax(350px, 1fr));
-  }
+.rules-head-sort button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
 }
 
-/* Mobile & Tablet: up to 1023px */
-@media (max-width: 1023px) {
-  .rules-grid {
-    grid-template-columns: 1fr;
-    gap: 15px;
-  }
+.rules-head-sort button:hover,
+.rules-head-sort[aria-sort$="cending"] button {
+  color: var(--text);
 }
 
+/* Line the heading up with the address, past the arrow. */
+.rules-head-backend {
+  padding-left: 22px;
+}

@@ -1,160 +1,110 @@
 .btn {
-  padding: 12px 24px;
-  border: none;
-  border-radius: 10px;
-  font-size: 1rem;
-  cursor: pointer;
-  transition: all 0.3s;
-  font-weight: 500;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
-  box-shadow: var(--elevation-1);
-  position: relative;
-  min-height: 44px; /* Touch target size */
+  gap: 6px;
+  min-height: var(--control);
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  font-weight: 500;
+  line-height: 1.2;
   white-space: nowrap;
-  flex-wrap: nowrap;
-  line-height: 1.5;
-  vertical-align: middle;
-}
-
-/* Ensure icons in any .btn element (including labels) are properly aligned */
-.btn svg {
-  flex-shrink: 0;
-  width: 1.125em;
-  height: 1.125em;
-  vertical-align: middle;
-  display: inline-block;
-  margin: 0;
-  position: relative;
+  cursor: pointer;
+  transition: background-color 0.12s, color 0.12s;
 }
 
 .btn:disabled {
-  opacity: 0.6;
+  opacity: 0.5;
   cursor: not-allowed;
-  transform: none !important;
 }
 
-.btn:focus-visible {
-  outline: 2px solid var(--accent-primary);
-  outline-offset: 2px;
-}
-
-.btn-primary {
-  background: var(--btn-primary-bg);
-  color: white;
-}
-
-.btn-primary:hover:not(:disabled) {
-  transform: translateY(-2px);
-  box-shadow: var(--elevation-3), 0 0 20px var(--shadow-accent);
-}
-
-.btn-primary:active:not(:disabled) {
-  transform: translateY(0);
-}
-
-.btn-secondary {
-  background: var(--btn-secondary-bg);
-  color: white;
-}
-
-.btn-secondary:hover:not(:disabled) {
-  background: var(--btn-secondary-hover);
-  transform: translateY(-2px);
-  box-shadow: var(--elevation-2);
-}
-
-.btn-danger {
-  background: var(--btn-danger-bg);
-  color: white;
-}
-
-.btn-danger:hover:not(:disabled) {
-  background: var(--btn-danger-hover);
-  transform: translateY(-2px);
-  box-shadow: var(--elevation-2);
-}
-
-.btn-icon {
-  background: none;
-  border: none;
-  color: var(--btn-icon-color);
-  padding: 8px;
-}
-
-.btn-icon:hover:not(:disabled) {
-  background: var(--btn-icon-hover-bg);
-  transform: scale(1.1);
-}
-
-.btn-small {
-  padding: 8px 16px;
-  font-size: 0.875rem;
-  min-height: 36px;
-}
-
-.btn-large {
-  padding: 16px 32px;
-  font-size: 1.125rem;
-  min-height: 52px;
-}
-
-.btn-icon-only {
-  padding: 8px;
-  min-width: 44px;
-  min-height: 44px;
-}
-
-.btn-icon-wrapper {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  line-height: 1;
+.btn svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
 }
 
 .btn-text {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  flex: 0 1 auto;
-  min-width: 0;
-  line-height: 1;
+  gap: 6px;
 }
 
-/* Style React Icons (they render as SVG) - ensure proper alignment */
-.btn-text svg {
-  flex-shrink: 0;
-  width: 1.125em;
-  height: 1.125em;
-  vertical-align: middle;
-  display: inline-block;
-  margin: 0;
-  position: relative;
-  top: 0;
+.btn-icon-wrapper {
+  display: inline-flex;
 }
 
-/* Handle icons that are direct children (not wrapped) */
-.btn-text > svg {
-  flex-shrink: 0;
-  width: 1.125em;
-  height: 1.125em;
+/* One filled button per screen: the main action. */
+.btn-primary {
+  background: var(--text);
+  color: var(--bg);
 }
 
-/* Handle text nodes - ensure they align with icons */
-.btn-text > *:not(svg):not(:empty) {
-  display: inline;
-  vertical-align: baseline;
-  line-height: inherit;
+.btn-primary:hover:not(:disabled) {
+  background: #ffffff;
 }
 
-.btn .spinner {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
+.btn-secondary {
+  border-color: #474d53;
 }
 
+.btn-secondary:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.btn-danger {
+  background: var(--danger-fill);
+  color: #ffffff;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: var(--danger-fill-hover);
+}
+
+.btn-quiet {
+  padding: 0 10px;
+  color: var(--muted);
+}
+
+.btn-quiet:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.btn-icon {
+  width: var(--control);
+  padding: 0;
+  color: var(--muted);
+}
+
+.btn-icon:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.btn-delete:hover:not(:disabled) {
+  background: var(--danger-tint);
+  color: var(--danger);
+}
+
+.btn-small {
+  font-size: 13px;
+  padding: 0 10px;
+}
+
+.btn-icon.btn-small {
+  padding: 0;
+}
+
+.btn-full {
+  width: 100%;
+}
+
+@media (pointer: fine) {
+  .btn-small {
+    min-height: 28px;
+  }
+}

@@ -1,6 +1,7 @@
 import React from "react";
 import PropTypes from "prop-types";
 import { FiTrash2 } from "react-icons/fi";
+import { Button } from "../../common";
 
 function AclRuleRow({ index, rule, totalRules, onToggleAccess, onAddressChange, onRemove }) {
   const placeholder =
@@ -11,10 +12,11 @@ function AclRuleRow({ index, rule, totalRules, onToggleAccess, onAddressChange, 
   return (
     <div className="acl-rule-row">
       <span className="acl-rule-num">{index + 1}</span>
-      <div className="acl-seg" role="group" aria-label="Access type">
+      <div className="acl-seg" role="group" aria-label={`Rule ${index + 1} access`}>
         <button
           type="button"
           className={`acl-seg-btn acl-seg-allow${rule.access ? " active" : ""}`}
+          aria-pressed={rule.access}
           onClick={() => onToggleAccess(index, true)}
         >
           Allow
@@ -22,6 +24,7 @@ function AclRuleRow({ index, rule, totalRules, onToggleAccess, onAddressChange, 
         <button
           type="button"
           className={`acl-seg-btn acl-seg-deny${!rule.access ? " active" : ""}`}
+          aria-pressed={!rule.access}
           onClick={() => onToggleAccess(index, false)}
         >
           Deny
@@ -35,16 +38,16 @@ function AclRuleRow({ index, rule, totalRules, onToggleAccess, onAddressChange, 
         placeholder={placeholder}
         aria-label={`Rule ${index + 1} address`}
       />
-      <button
-        type="button"
-        className="acl-remove-btn"
+      <Button
+        variant="icon"
+        className="btn-delete"
         onClick={() => onRemove(index)}
         disabled={totalRules === 1}
-        aria-label={`Remove rule ${index + 1}`}
+        ariaLabel={`Remove rule ${index + 1}`}
         title="Remove rule"
       >
         <FiTrash2 />
-      </button>
+      </Button>
     </div>
   );
 }

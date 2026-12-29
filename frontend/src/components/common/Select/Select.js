@@ -26,7 +26,6 @@ const Select = ({
       {label && (
         <label htmlFor={selectId} className="form-label">
           {label}
-          {required && <span className="required-indicator" aria-label="required">*</span>}
         </label>
       )}
       <select

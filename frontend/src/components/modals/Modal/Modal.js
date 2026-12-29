@@ -1,12 +1,14 @@
 import React, { useEffect, useRef } from "react";
 import PropTypes from "prop-types";
 import { FiX } from "react-icons/fi";
+import Button from "../../common/Button/Button";
 import "./Modal.css";
 
 const Modal = ({
   isOpen,
   onClose,
   title,
+  ariaLabel,
   children,
   footer,
   size = "medium",
@@ -80,18 +82,15 @@ const Modal = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby={title ? "modal-title" : undefined}
+      aria-label={title ? undefined : ariaLabel}
     >
       <div className={classes} ref={modalRef}>
         {title && (
           <div className="modal-header">
             <h2 id="modal-title">{title}</h2>
-            <button
-              className="modal-close"
-              onClick={onClose}
-              aria-label="Close modal"
-            >
+            <Button variant="icon" className="modal-close" onClick={onClose} ariaLabel="Close modal">
               <FiX aria-hidden="true" />
-            </button>
+            </Button>
           </div>
         )}
         <div className="modal-body">{children}</div>
@@ -104,7 +103,8 @@ const Modal = ({
 Modal.propTypes = {
   isOpen: PropTypes.bool.isRequired,
   onClose: PropTypes.func.isRequired,
-  title: PropTypes.string,
+  title: PropTypes.node,
+  ariaLabel: PropTypes.string,
   children: PropTypes.node.isRequired,
   footer: PropTypes.node,
   size: PropTypes.oneOf(["small", "medium", "large", "full"]),

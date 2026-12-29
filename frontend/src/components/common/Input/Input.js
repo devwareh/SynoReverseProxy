@@ -28,7 +28,6 @@ const Input = ({
       {label && (
         <label htmlFor={inputId} className="form-label">
           {label}
-          {required && <span className="required-indicator" aria-label="required">*</span>}
         </label>
       )}
       <div className="input-wrapper">

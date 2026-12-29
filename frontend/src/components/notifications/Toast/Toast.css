@@ -1,84 +1,63 @@
 .toast {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 20px;
-  border-radius: 10px;
-  margin-bottom: 12px;
-  box-shadow: 0 4px 12px var(--shadow-md);
-  font-weight: 500;
-  min-width: 300px;
-  max-width: 500px;
-  animation: toastSlideIn 0.3s ease-out;
-  position: relative;
-}
-
-@keyframes toastSlideIn {
-  from {
-    opacity: 0;
-    transform: translateX(100%);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-.toast-success {
-  background: var(--success-bg);
-  color: var(--success-text);
-  border: 1px solid var(--success-border);
-}
-
-.toast-error {
-  background: var(--error-bg);
-  color: var(--error-text);
-  border: 1px solid var(--error-border);
-}
-
-.toast-info {
-  background: var(--bg-selection);
-  color: var(--text-primary);
-  border: 1px solid var(--border-color);
-}
-
-.toast-warning {
-  background: var(--badge-http-bg);
-  color: var(--badge-http-text);
-  border: 1px solid var(--badge-http-border);
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 8px 10px 12px;
+  border: 1px solid #474d53;
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  animation: toast-in 0.16s ease-out;
 }
 
 .toast-icon {
-  font-size: 1.2rem;
-  flex-shrink: 0;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  color: var(--accent);
+}
+
+.toast-success .toast-icon {
+  color: var(--ok);
+}
+
+.toast-error .toast-icon {
+  color: var(--danger);
+}
+
+.toast-warning .toast-icon {
+  color: var(--warn);
 }
 
 .toast-message {
   flex: 1;
-  line-height: 1.5;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .toast-close {
-  background: none;
-  border: none;
-  color: inherit;
-  cursor: pointer;
-  padding: 4px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-top: -2px;
+  border: 0;
   border-radius: 4px;
-  opacity: 0.8;
-  transition: opacity 0.2s;
-  flex-shrink: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
 }
 
 .toast-close:hover {
-  opacity: 1;
+  background: var(--hover);
+  color: var(--text);
 }
 
-.toast-close:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 2px;
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
 }
-

@@ -1,316 +1,127 @@
-.rule-card {
-  background: var(--bg-card);
-  border: 2px solid var(--border-color);
-  border-radius: 12px;
-  padding: 20px;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+/*
+ * One rule per row. The same cells take three arrangements:
+ * phone (stacked), compact (addresses under each other), wide (one line).
+ */
+.rule {
   position: relative;
+  display: grid;
+  grid-template:
+    "select name    actions"
+    ".      front   front"
+    ".      back    back"
+    ".      details details" / 28px minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 8px 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.rule-select {
+  grid-area: select;
+}
+
+.rule-name {
+  grid-area: name;
+  min-width: 0;
+}
+
+.rule-frontend {
+  grid-area: front;
+  min-width: 0;
+}
+
+.rule-backend {
+  grid-area: back;
   display: flex;
-  flex-direction: column;
-  gap: 15px;
-  box-shadow: var(--elevation-1);
-  animation: cardFadeIn 0.4s ease-out;
-  /* Enable container queries for responsive font sizing based on card width */
-  container-type: inline-size;
-  container-name: rule-card;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 
-@keyframes cardFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+.rule-details {
+  grid-area: details;
+  min-width: 0;
 }
 
-.rule-card:hover {
-  border-color: var(--border-hover);
-  box-shadow: var(--elevation-3);
-  transform: translateY(-4px);
-}
-
-.rule-card:nth-child(1) { animation-delay: 0.05s; }
-.rule-card:nth-child(2) { animation-delay: 0.1s; }
-.rule-card:nth-child(3) { animation-delay: 0.15s; }
-.rule-card:nth-child(4) { animation-delay: 0.2s; }
-.rule-card:nth-child(5) { animation-delay: 0.25s; }
-.rule-card:nth-child(6) { animation-delay: 0.3s; }
-
-.rule-card.selected {
-  border-color: var(--accent-primary);
-  background: var(--bg-selection);
-}
-
-.rule-card-busy {
-  opacity: 0.86;
-}
-
-.rule-operation-message {
-  margin: 0;
-  font-size: 0.82rem;
-  color: var(--text-secondary);
-}
-
-.rule-operation-actions {
+.rule-actions {
+  grid-area: actions;
   display: flex;
   justify-content: flex-end;
 }
 
+.rule-title {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.rule-arrow {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--faint);
+}
+
+.rule-selected {
+  background: var(--accent-tint);
+}
+
+@media (hover: hover) {
+  .rule:not(.rule-selected):hover {
+    background: var(--raised);
+  }
+}
+
+/* A change in progress is reported on the row it belongs to. */
+.rule-operation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.rule-operation-message {
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
 .rule-progress {
-  width: 100%;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--border-light);
-  overflow: hidden;
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
 }
 
 .rule-progress-fill {
   height: 100%;
-  width: 0%;
-  transition: width 0.35s linear;
-  background: linear-gradient(90deg, var(--accent-primary), var(--accent-secondary));
-}
-
-.rule-progress-running .rule-progress-fill,
-.rule-progress-queued .rule-progress-fill,
-.rule-progress-verifying .rule-progress-fill {
-  box-shadow: 0 0 10px var(--shadow-accent);
-}
-
-.rule-progress-verifying .rule-progress-fill {
-  background: linear-gradient(90deg, #4b9ce2, #7dc9ff);
-}
-
-.rule-progress-succeeded .rule-progress-fill {
-  background: linear-gradient(90deg, #2bb673, #51d88a);
+  background: var(--accent);
+  transition: width 0.25s linear;
 }
 
 .rule-progress-failed .rule-progress-fill {
-  background: linear-gradient(90deg, #e45353, #f87171);
+  background: var(--danger);
 }
 
-.rule-checkbox {
-  position: absolute;
-  /* Align checkbox center with title text center */
-  /* Title font-size: clamp(0.95rem, 0.9rem + 0.5vw, 1.25rem) */
-  /* Position checkbox to align with title's visual center */
-  top: calc(20px + (clamp(0.95rem, 0.9rem + 0.5vw, 1.25rem) * 1.4 - 20px) / 2);
-  left: 20px; /* Match card padding */
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.rule-progress-succeeded .rule-progress-fill {
+  background: var(--ok);
 }
 
-.rule-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center; /* Center align all header elements */
-  gap: 16px; /* Modern 8px grid spacing */
-  padding-left: 40px; /* Space for checkbox (20px padding + 20px checkbox) */
-  min-height: calc(clamp(0.95rem, 0.9rem + 0.5vw, 1.25rem) * 1.4 + 8px); /* Title line-height + badge space */
-}
-
-.rule-title-section {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px; /* Consistent spacing between title and badges */
-}
-
-.rule-title-section h3 {
-  margin: 0;
-  /* Fluid rule title: scales smoothly based on viewport and card size */
-  /* Scales from 0.95rem (very small cards) to 1.25rem (large cards) */
-  font-size: clamp(0.95rem, 0.9rem + 0.5vw, 1.25rem);
-  font-weight: 600;
-  color: var(--text-heading);
-  word-break: normal;
-  overflow-wrap: break-word;
-  white-space: normal;
-  line-height: 1.4;
-  /* Ensure title aligns properly with checkbox and buttons */
-  display: block;
-}
-
-.rule-badges {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-/* Adaptive badge font sizes within rule cards */
-.rule-badges .badge {
-  /* Adaptive font size: scales from 0.7rem (small cards) to 0.75rem (large cards) */
-  font-size: clamp(0.7rem, 0.65rem + 0.1vw, 0.75rem);
-}
-
-.rule-badges .badge-small {
-  font-size: clamp(0.65rem, 0.6rem + 0.08vw, 0.7rem);
-}
-
-.rule-actions {
-  display: flex;
-  gap: 4px; /* Tight spacing for icon buttons */
-  flex-shrink: 0;
-  align-items: center; /* Center align buttons with title */
-}
-
-/* Make action buttons square in desktop/tablet view to match mobile */
-.rule-actions .btn-icon {
-  min-width: 44px;
-  min-height: 44px;
-  padding: 10px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.rule-body {
-  display: flex;
-  flex-direction: column;
-  gap: 15px;
-}
-
-.rule-footer {
-  margin-top: 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--border-divider);
-  display: flex;
-  justify-content: flex-start;
-  align-items: center;
-}
-
-.domain-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 6px 12px;
-  border-radius: 8px;
-  /* Adaptive font size: scales from 0.75rem (small cards) to 0.82rem (large cards) */
-  font-size: clamp(0.75rem, 0.7rem + 0.15vw, 0.82rem);
-  font-weight: 500;
-  text-decoration: none;
-  color: var(--pill-text);
-  background: var(--pill-bg);
-  border: 1px solid var(--pill-border);
-  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
-}
-
-.domain-pill:hover,
-.domain-pill:focus {
-  background: var(--pill-hover-bg);
-  border-color: var(--pill-hover-border);
-  color: var(--pill-hover-text);
-  transform: translateY(-1px);
-}
-
-.domain-pill:focus-visible {
-  outline: 2px solid var(--accent-primary);
-  outline-offset: 2px;
-}
-
-/* Small cards (when 3+ cards per row) - approximately 280px-350px card width */
-@media (min-width: 1024px) and (max-width: 1400px) {
-  .rule-title-section h3 {
-    /* Smaller font for narrower cards */
-    font-size: clamp(0.95rem, 0.9rem + 0.3vw, 1.1rem);
-  }
-  
-  .domain-pill {
-    font-size: clamp(0.72rem, 0.7rem + 0.1vw, 0.78rem);
-  }
-  
-  .rule-path-container {
-    padding: 12px;
+/* Compact: tablets, and the list while the form is docked beside it */
+@media (min-width: 700px) {
+  .rule {
+    grid-template:
+      "select name    front actions"
+      "select details back  actions" / 36px minmax(0, 1fr) minmax(0, 1.5fr) auto;
+    column-gap: 12px;
+    padding: 8px;
   }
 }
 
-/* Mobile & Tablet: up to 1023px */
-@media (max-width: 1023px) {
-  .rule-card {
-    padding: 15px;
-  }
-
-  .rule-header {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 12px;
-    padding-left: 0; /* Reset padding, handle spacing in title-section */
-    min-height: auto;
-    width: 100%;
-  }
-
-  .rule-checkbox {
-    position: absolute; /* Keep absolute positioning */
-    /* Align with title center: 15px padding + (1.1rem * 1.4 / 2) - 10px */
-    top: calc(15px + (1.1rem * 1.4 / 2) - 10px);
-    left: 15px; /* Match card padding */
-    z-index: 1; /* Ensure checkbox is above other content */
-  }
-  
-  .rule-title-section {
-    gap: 8px;
-    width: 100%;
-    padding-left: 45px; /* Space for checkbox: 15px (card padding) + 20px (checkbox) + 10px (safe gap) */
-    box-sizing: border-box;
-  }
-  
-  .rule-title-section h3 {
-    margin: 0;
-    padding: 0;
-    /* Adaptive font size for mobile */
-    font-size: clamp(0.95rem, 0.9rem + 0.2vw, 1.1rem);
-    line-height: 1.4;
-    /* Ensure text wraps properly on small screens */
-    word-break: break-word;
-    overflow-wrap: break-word;
-  }
-
-  .rule-actions {
-    width: 100%;
-    justify-content: flex-end;
-    gap: 8px;
-  }
-
-  .rule-actions .btn-icon {
-    min-width: 44px;
-    min-height: 44px;
-    padding: 10px;
-  }
-
-  .domain-pill {
-    /* Adaptive font size for mobile */
-    font-size: clamp(0.7rem, 0.68rem + 0.15vw, 0.8rem);
-    padding: 6px 12px;
-  }
-
-  .rule-path-container {
-    padding: 12px;
-    /* Ensure no horizontal overflow */
-    overflow-x: hidden;
-    min-width: 0;
-  }
-
-  .rule-meta {
-    gap: 12px;
-    /* Adaptive font size for mobile */
-    font-size: clamp(0.75rem, 0.72rem + 0.1vw, 0.8rem);
-    /* Ensure meta items wrap properly */
-    flex-wrap: wrap;
-  }
-  
-  /* Ensure card doesn't overflow on very small screens */
-  .rule-card {
-    min-width: 0;
-    overflow-x: hidden;
-  }
-  
-  /* Ensure action buttons don't overflow */
-  .rule-actions {
-    flex-wrap: wrap;
-    min-width: 0;
+/* Wide: one line, columns lined up under their headings */
+@media (min-width: 1100px) {
+  .workspace:not(.workspace-editing) .rule {
+    grid-template: "select name front back details actions" / var(--rule-columns);
+    min-height: 48px;
+    padding: 6px 8px;
   }
 }

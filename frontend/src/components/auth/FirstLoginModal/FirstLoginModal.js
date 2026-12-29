@@ -1,8 +1,8 @@
 import React from "react";
 import PropTypes from "prop-types";
-import { FiShield } from "react-icons/fi";
 import { Button, Input } from "../../common";
 import Modal from "../../modals/Modal/Modal";
+import "./FirstLoginModal.css";
 
 function FirstLoginModal({
   isOpen,
@@ -17,11 +17,8 @@ function FirstLoginModal({
     <Modal
       isOpen={isOpen}
       onClose={onCancel}
-      title={
-        <>
-          <FiShield /> {isReauth ? "Re-authenticate with NAS" : "2FA Authentication Required"}
-        </>
-      }
+      title={isReauth ? "Reconnect to your NAS" : "Enter your NAS one-time code"}
+      size="small"
       footer={
         <>
           <Button variant="secondary" onClick={onCancel} disabled={loading}>
@@ -33,18 +30,19 @@ function FirstLoginModal({
             loading={loading}
             disabled={loading || otpCode.trim().length === 0}
           >
-            {isReauth ? "Re-authenticate" : "Authenticate"}
+            {isReauth ? "Reconnect" : "Continue"}
           </Button>
         </>
       }
     >
       <p>
         {isReauth
-          ? "Your NAS session has expired. Please enter the current OTP code from your authenticator app to reconnect."
-          : "Your Synology account has two-factor authentication enabled. Please enter the current OTP code from your authenticator app to complete setup."}
+          ? "Your NAS session has ended. Enter the current code from your authenticator app to reconnect."
+          : "Your Synology account uses two-factor authentication. Enter the current code from your authenticator app. You need to do this only once."}
       </p>
       <Input
-        label="OTP Code"
+        label="6-digit code"
+        className="otp-field"
         id="otp-code"
         type="text"
         inputMode="numeric"
@@ -52,7 +50,7 @@ function FirstLoginModal({
         required
         value={otpCode}
         onChange={(e) => onOtpChange(e.target.value)}
-        placeholder="Enter 6-digit OTP code"
+        autoComplete="one-time-code"
         maxLength={6}
         onKeyPress={(e) => {
           if (e.key === "Enter" && !loading && otpCode.trim().length > 0) {

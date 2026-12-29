@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import PropTypes from "prop-types";
-import { FiPlus, FiCheck, FiX, FiInfo } from "react-icons/fi";
+import { FiPlus } from "react-icons/fi";
 import { Button, Input } from "../../common";
 import { toErrorString } from "../../../utils/errors";
 import AclRuleRow from "./AclRuleRow";
@@ -94,12 +94,12 @@ function AclProfileForm({ editingProfile, onSave, onCancel, initialName, initial
   return (
     <div className="acl-form">
       {error && (
-        <div className="acl-error" role="alert">
-          <FiX className="acl-error-icon" /> {error}
+        <div className="form-message" role="alert">
+          {error}
         </div>
       )}
       <Input
-        label="Profile Name"
+        label="Profile name"
         value={formName}
         onChange={(e) => setFormName(e.target.value)}
         placeholder="e.g. Home Network Only"
@@ -108,17 +108,17 @@ function AclProfileForm({ editingProfile, onSave, onCancel, initialName, initial
 
       <div className="acl-rules-section">
         <div className="acl-rules-header">
-          <span className="acl-rules-label">
-            IP Rules
-            <span className="acl-rules-hint"> — evaluated top to bottom, first match wins</span>
-          </span>
+          <div>
+            <h3>IP rules</h3>
+            <p className="form-help">Checked from top to bottom. The first match wins.</p>
+          </div>
           <Button type="button" variant="secondary" size="small" onClick={addRule} icon={<FiPlus />}>
-            Add Rule
+            Add rule
           </Button>
         </div>
 
         {formRules.length === 0 ? (
-          <div className="acl-rules-empty">No rules yet — all traffic will be allowed.</div>
+          <div className="acl-rules-empty">No rules yet, so everyone is allowed.</div>
         ) : (
           <div className="acl-rules-list">
             {formRules.map((rule, idx) => (
@@ -135,17 +135,16 @@ function AclProfileForm({ editingProfile, onSave, onCancel, initialName, initial
           </div>
         )}
 
-        <p className="acl-tip">
-          <FiInfo className="acl-tip-icon" />
-          End with a <strong>Deny</strong> + empty address to block all unmatched traffic.
+        <p className="form-help">
+          To block everyone else, end with a Deny rule and leave its address empty.
         </p>
       </div>
 
       <div className="acl-form-actions">
-        <Button variant="primary" onClick={handleSave} loading={saving} icon={<FiCheck />}>
-          {isNew ? "Create Profile" : "Save Changes"}
+        <Button variant="primary" onClick={handleSave} loading={saving}>
+          {isNew ? "Create profile" : "Save changes"}
         </Button>
-        <Button variant="secondary" onClick={onCancel} icon={<FiX />}>
+        <Button variant="secondary" onClick={onCancel}>
           Cancel
         </Button>
       </div>
