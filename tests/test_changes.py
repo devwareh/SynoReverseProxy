@@ -443,6 +443,19 @@ def test_changes_wait_while_the_nas_is_off(connected, nas, monkeypatch):
     assert _statuses(connected) == ["done"] and len(calls) == 2
 
 
+def test_a_restarting_web_server_doesnt_fail_a_change(connected, nas, monkeypatch):
+    """Something in front of DSM can answer for it, just after another save."""
+    monkeypatch.setattr(save_line_module, "_TRY_AGAIN_AFTER", 0.2)
+    rule_id = nas.add_rule()
+    nas.raw_answer = (502, {}, b"<html>Bad Gateway</html>")
+    _add(connected, "update", rule_id, rule=_rule("a.example.com"))
+    _until(lambda: connected.get("/changes").json()["hold"])
+    assert _statuses(connected) == ["waiting"]
+    nas.raw_answer = None
+    _all_finished(connected)
+    assert _statuses(connected) == ["done"]
+
+
 def test_on_hold_a_waiting_caller_gets_an_answer(connected, nas):
     save_line._hold = {"reason": "login", "message": "x", "until": None}
     assert connected.post("/rules", json=_rule()).status_code == 200

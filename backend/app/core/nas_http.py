@@ -180,7 +180,8 @@ def nas_request(
             )
         raise NasRequestError(
             f"{_origin(url)} answered with HTTP {resp.status_code} instead of DSM's API. "
-            "Check that SYNOLOGY_NAS_URL is the address of DSM itself."
+            "Check that SYNOLOGY_NAS_URL is the address of DSM itself.",
+            not_reached=resp.status_code in (502, 503, 504),
         )
     try:
         result = resp.json()
