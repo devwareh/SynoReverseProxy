@@ -1,5 +1,5 @@
 import React from "react";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import AclProfileForm from "./AclProfileForm";
 
@@ -31,7 +31,7 @@ describe("AclProfileForm — address validation", () => {
     const onSave = jest.fn();
     renderForm({ onSave });
     await userEvent.type(screen.getByPlaceholderText(/home network only/i), "My Profile");
-    const addrInput = screen.getByPlaceholderText(/empty = catch-all/i);
+    const addrInput = screen.getByLabelText("Address 1");
     await userEvent.clear(addrInput);
     if (address !== "") {
       await userEvent.type(addrInput, address);
@@ -40,9 +40,11 @@ describe("AclProfileForm — address validation", () => {
     return onSave;
   }
 
-  test("empty address (catch-all) is valid", async () => {
+  test("a line without an address is refused: it would let everyone in", async () => {
     const onSave = await attemptSave("");
-    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect(screen.getByRole("alert")).toHaveTextContent(/enter an address, or remove this line/i);
+    expect(screen.getByLabelText("Address 1")).toHaveAttribute("aria-invalid", "true");
+    expect(onSave).not.toHaveBeenCalled();
   });
 
   test("valid IPv4 address is accepted", async () => {
@@ -111,7 +113,7 @@ describe("AclProfileForm — genId fallback", () => {
     Object.defineProperty(window, "crypto", { value: {}, configurable: true, writable: true });
     try {
       renderForm();
-      expect(screen.getByPlaceholderText(/empty = catch-all/i)).toBeInTheDocument();
+      expect(screen.getByLabelText("Address 1")).toBeInTheDocument();
     } finally {
       if (savedDescriptor) {
         Object.defineProperty(window, "crypto", savedDescriptor);
@@ -126,51 +128,77 @@ describe("AclProfileForm — form name validation", () => {
   test("shows error when saving with empty name", async () => {
     renderForm();
     await userEvent.click(screen.getByRole("button", { name: /create profile/i }));
-    expect(screen.getByRole("alert")).toHaveTextContent(/profile name is required/i);
+    expect(screen.getByLabelText("Profile name")).toHaveAccessibleDescription("Profile name is required.");
   });
 
   test("whitespace-only name is rejected", async () => {
     renderForm();
     await userEvent.type(screen.getByPlaceholderText(/home network only/i), "   ");
     await userEvent.click(screen.getByRole("button", { name: /create profile/i }));
-    expect(screen.getByRole("alert")).toHaveTextContent(/profile name is required/i);
+    expect(screen.getByLabelText("Profile name")).toHaveAccessibleDescription("Profile name is required.");
   });
 });
 
 // ─── rule management ─────────────────────────────────────────────────────────
 
-describe("AclProfileForm — rule management", () => {
-  test("Add Rule button appends a new rule row", async () => {
+describe("AclProfileForm — addresses", () => {
+  test("adds and removes lines, also the last one", async () => {
     renderForm();
-    const before = screen.getAllByPlaceholderText(/empty = catch-all|192\.168/i).length;
-    await userEvent.click(screen.getByRole("button", { name: /add rule/i }));
-    const after = screen.getAllByLabelText(/remove rule/i).length;
-    expect(after).toBe(before + 1);
+    await userEvent.click(screen.getByRole("button", { name: "Add address" }));
+    expect(screen.getAllByLabelText(/^Address \d$/)).toHaveLength(2);
+    await userEvent.click(screen.getByRole("button", { name: "Remove address 2" }));
+    await userEvent.click(screen.getByRole("button", { name: "Remove address 1" }));
+    expect(screen.queryAllByLabelText(/^Address \d$/)).toHaveLength(0);
+    expect(screen.getByText("Nobody can open it.")).toBeInTheDocument();
   });
 
-  test("Remove rule button is disabled when only one rule remains", () => {
-    renderForm();
-    expect(screen.getByRole("button", { name: /remove rule 1/i })).toBeDisabled();
+  test("a new profile keeps everyone else out", async () => {
+    const onSave = jest.fn();
+    renderForm({ onSave });
+    await userEvent.type(screen.getByLabelText("Profile name"), "Home");
+    await userEvent.type(screen.getByLabelText("Address 1"), "192.168.1.0/24");
+    expect(screen.getByText("Only 192.168.1.0/24 can open it.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /create profile/i }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(null, {
+      name: "Home",
+      rules: [{ access: true, address: "192.168.1.0/24" }, { access: false, address: "" }],
+    }));
   });
 
-  test("Remove rule button is enabled when multiple rules exist", async () => {
-    renderForm();
-    await userEvent.click(screen.getByRole("button", { name: /add rule/i }));
-    expect(screen.getByRole("button", { name: /remove rule 1/i })).not.toBeDisabled();
+  test("an address added later still comes before everyone else", async () => {
+    const onSave = jest.fn();
+    renderForm({
+      onSave,
+      editingProfile: { uuid: "p1", name: "Home" },
+      initialName: "Home",
+      initialRules: [{ access: true, address: "10.0.0.0/8" }, { access: false, address: "" }],
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Add address" }));
+    await userEvent.type(screen.getByLabelText("Address 2"), "192.168.1.7");
+    await userEvent.click(screen.getByRole("button", { name: /save changes/i }));
+    await waitFor(() => expect(onSave.mock.calls[0][1].rules).toEqual([
+      { access: true, address: "10.0.0.0/8" },
+      { access: true, address: "192.168.1.7" },
+      { access: false, address: "" },
+    ]));
   });
 
-  test("removing a rule reduces the rule count", async () => {
-    renderForm();
-    await userEvent.click(screen.getByRole("button", { name: /add rule/i }));
-    await userEvent.click(screen.getByRole("button", { name: /remove rule 1/i }));
-    expect(screen.getAllByLabelText(/remove rule/i)).toHaveLength(1);
+  test("lines below everyone never applied, and the form says so", () => {
+    renderForm({
+      editingProfile: { uuid: "p1", name: "Home" },
+      initialName: "Home",
+      initialRules: [{ access: false, address: "" }, { access: true, address: "10.0.0.0/8" }],
+    });
+    expect(screen.getByText("Nobody can open it.")).toBeInTheDocument();
+    expect(screen.getByText(/never applied/)).toBeInTheDocument();
   });
 
-  test("Allow/Deny toggle updates rule access type", async () => {
+  test("letting everyone in is said out loud", async () => {
     renderForm();
-    const denyBtn = screen.getByRole("button", { name: /deny/i });
-    await userEvent.click(denyBtn);
-    expect(denyBtn).toHaveClass("active");
+    const everyone = within(screen.getByRole("group", { name: "Everyone else" }));
+    await userEvent.click(everyone.getByRole("button", { name: "Allow" }));
+    expect(everyone.getByRole("button", { name: "Allow" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByText("Everyone can open it.")).toBeInTheDocument();
   });
 });
 
@@ -189,7 +217,7 @@ describe("AclProfileForm — edit mode", () => {
     expect(screen.getByDisplayValue("10.0.0.0/8")).toBeInTheDocument();
   });
 
-  test('save button reads "Save Changes" in edit mode', () => {
+  test('save button reads "Save changes" in edit mode', () => {
     renderForm({ editingProfile: profile, initialName: "Home", initialRules: rules });
     expect(screen.getByRole("button", { name: /save changes/i })).toBeInTheDocument();
   });
@@ -217,6 +245,7 @@ describe("AclProfileForm — save error handling", () => {
     const onSave = jest.fn().mockRejectedValue({ message: "NAS unavailable" });
     renderForm({ onSave });
     await userEvent.type(screen.getByPlaceholderText(/home network only/i), "Test");
+    await userEvent.type(screen.getByLabelText("Address 1"), "10.0.0.1");
     await userEvent.click(screen.getByRole("button", { name: /create profile/i }));
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent(/NAS unavailable/i)
@@ -227,6 +256,7 @@ describe("AclProfileForm — save error handling", () => {
     const onSave = jest.fn().mockRejectedValue({ message: "error" });
     renderForm({ onSave });
     await userEvent.type(screen.getByPlaceholderText(/home network only/i), "Test");
+    await userEvent.type(screen.getByLabelText("Address 1"), "10.0.0.1");
     await userEvent.click(screen.getByRole("button", { name: /create profile/i }));
     await screen.findByRole("alert");
     expect(screen.getByRole("button", { name: /create profile/i })).not.toBeDisabled();

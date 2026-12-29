@@ -44,52 +44,41 @@ const baseOperations = [
 ];
 
 describe("OperationsPanel", () => {
-  test("renders operation groups and summary", () => {
+  const renderPanel = (props = {}) =>
     render(
       <OperationsPanel
         operations={baseOperations}
-        operationSummary={{ queued: 0, running: 1, verifying: 1, failed: 1, succeeded: 1 }}
         onRetryOperation={jest.fn()}
+        onEditOperation={jest.fn()}
         onDismissOperation={jest.fn()}
-        onClearCompletedOperations={jest.fn()}
+        {...props}
       />
     );
 
-    expect(screen.getByText("Operations")).toBeInTheDocument();
-    expect(screen.getByText(/running: 1/i)).toBeInTheDocument();
-    expect(screen.getByText(/verifying: 1/i)).toBeInTheDocument();
-    expect(screen.getByText(/failed: 1/i)).toBeInTheDocument();
+  test("says in words what each change is doing", () => {
+    renderPanel();
+    expect(screen.getByText("Saving: Plex")).toBeInTheDocument();
+    expect(screen.getByText("Old Rule: no clear answer, checking on your NAS")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("New Rule couldn't be created");
+    expect(screen.getByRole("alert")).toHaveTextContent("Timeout");
+    expect(screen.getByText("Created: Done Rule")).toBeInTheDocument();
   });
 
-  test("failed operation retry triggers callback", () => {
-    const onRetry = jest.fn();
-    render(
-      <OperationsPanel
-        operations={baseOperations}
-        operationSummary={{ queued: 0, running: 1, verifying: 1, failed: 1, succeeded: 1 }}
-        onRetryOperation={onRetry}
-        onDismissOperation={jest.fn()}
-        onClearCompletedOperations={jest.fn()}
-      />
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: /retry operation op-failed/i }));
-    expect(onRetry).toHaveBeenCalledWith("op-failed");
+  test("a failed change can be tried again, corrected or dismissed, by its name", () => {
+    const onRetryOperation = jest.fn();
+    const onEditOperation = jest.fn();
+    const onDismissOperation = jest.fn();
+    renderPanel({ onRetryOperation, onEditOperation, onDismissOperation });
+    fireEvent.click(screen.getByRole("button", { name: "Try again: New Rule" }));
+    expect(onRetryOperation).toHaveBeenCalledWith("op-failed");
+    fireEvent.click(screen.getByRole("button", { name: "Open the form again: New Rule" }));
+    expect(onEditOperation).toHaveBeenCalledWith(baseOperations[2]);
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss: New Rule" }));
+    expect(onDismissOperation).toHaveBeenCalledWith("op-failed");
   });
 
-  test("clear completed invokes callback", () => {
-    const onClearCompleted = jest.fn();
-    render(
-      <OperationsPanel
-        operations={baseOperations}
-        operationSummary={{ queued: 0, running: 1, verifying: 1, failed: 1, succeeded: 1 }}
-        onRetryOperation={jest.fn()}
-        onDismissOperation={jest.fn()}
-        onClearCompletedOperations={onClearCompleted}
-      />
-    );
-
-    fireEvent.click(screen.getByRole("button", { name: /clear completed operations/i }));
-    expect(onClearCompleted).toHaveBeenCalled();
+  test("a change that is still running can't be dismissed", () => {
+    renderPanel({ operations: baseOperations.slice(0, 1) });
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 });

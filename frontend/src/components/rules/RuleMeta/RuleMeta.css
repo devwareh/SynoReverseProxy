@@ -9,3 +9,13 @@
 .rule-meta li {
   white-space: nowrap;
 }
+
+.rule-meta-profile {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rule-meta-warn {
+  color: var(--warn);
+}

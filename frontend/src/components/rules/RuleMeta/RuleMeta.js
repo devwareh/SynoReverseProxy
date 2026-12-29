@@ -6,8 +6,9 @@ const DEFAULT_TIMEOUT = 60;
 
 /** Lists only what differs from a plain rule, so an empty cell means "defaults". */
 const RuleMeta = ({
+  unencrypted = false,
   hsts = false,
-  acl = false,
+  accessProfile = null,
   customHeadersCount,
   connectTimeout,
   readTimeout,
@@ -16,11 +17,17 @@ const RuleMeta = ({
   const timeouts = [connectTimeout, readTimeout, sendTimeout];
   const customTimeouts = timeouts.some((seconds) => seconds !== DEFAULT_TIMEOUT);
 
-  if (!hsts && !acl && !customHeadersCount && !customTimeouts) return null;
+  if (!unencrypted && !hsts && !accessProfile && !customHeadersCount && !customTimeouts) return null;
 
   return (
     <ul className="rule-meta">
-      {acl && <li title="Only addresses allowed by its access profile can open this rule">ACL</li>}
+      {unencrypted && <li className="rule-meta-warn">Not encrypted</li>}
+      {accessProfile && (
+        <li className="rule-meta-profile" title={`Access profile: ${accessProfile}`}>
+          <span className="sr-only">Access profile: </span>
+          {accessProfile}
+        </li>
+      )}
       {hsts && <li title="Browsers always use HTTPS for this address">HSTS</li>}
       {customHeadersCount > 0 && (
         <li>
@@ -28,8 +35,8 @@ const RuleMeta = ({
         </li>
       )}
       {customTimeouts && (
-        <li title={`Timeouts: connect ${connectTimeout} s, read ${readTimeout} s, send ${sendTimeout} s`}>
-          {timeouts.join("/")} s
+        <li title={`Connect ${connectTimeout} s, read ${readTimeout} s, send ${sendTimeout} s`}>
+          Timeouts {timeouts.join("/")} s
         </li>
       )}
     </ul>
@@ -37,8 +44,10 @@ const RuleMeta = ({
 };
 
 RuleMeta.propTypes = {
+  unencrypted: PropTypes.bool,
   hsts: PropTypes.bool,
-  acl: PropTypes.bool,
+  /** The name of the profile that limits who can open the rule */
+  accessProfile: PropTypes.string,
   customHeadersCount: PropTypes.number.isRequired,
   connectTimeout: PropTypes.number.isRequired,
   readTimeout: PropTypes.number.isRequired,

@@ -83,8 +83,9 @@ describe("errors are text, never objects", () => {
     rulesAPI[apiMethod].mockRejectedValue(sessionExpired());
     const { result } = renderHook(() => useRules());
     await waitFor(() => expect(result.current.loading).toBe(false));
-    await act(async () => { await result.current[hookMethod]("r1"); });
-    expect(result.current.error).toBe("Please log in to access this resource.");
+    let outcome;
+    await act(async () => { outcome = await result.current[hookMethod]("r1"); });
+    expect(outcome).toEqual({ success: false, error: "Please log in to access this resource." });
   });
 
   test("validateRule", async () => {
@@ -96,6 +97,16 @@ describe("errors are text, never objects", () => {
     const outcome = await result.current.validateRule({});
     expect(outcome.errors).toEqual(["Input should be a valid integer"]);
   });
+});
+
+test("a look in the background that fails leaves the list alone", async () => {
+  rulesAPI.getAll.mockResolvedValue(list(rule("r1", "a.example.com", 443)));
+  const { result } = renderHook(() => useRules());
+  await waitFor(() => expect(result.current.rules).toHaveLength(1));
+  rulesAPI.getAll.mockRejectedValue(timeoutError());
+  await act(async () => { await result.current.fetchRules({ quiet: true }); });
+  expect(result.current).toMatchObject({ error: null, loadFailed: false, loading: false });
+  expect(result.current.rules).toHaveLength(1);
 });
 
 describe("checking a create that timed out", () => {

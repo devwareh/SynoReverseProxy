@@ -9,7 +9,7 @@
     "select name    actions"
     ".      front   front"
     ".      back    back"
-    ".      details details" / 32px minmax(0, 1fr) calc(var(--control) * 4);
+    ".      details details" / 32px minmax(0, 1fr) calc(var(--control) * 2);
   align-items: center;
   padding: 8px 0 12px;
   border-bottom: 1px solid var(--line);
@@ -83,40 +83,48 @@
   }
 }
 
-/* A change in progress is reported on the row it belongs to. */
-.rule-operation {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
+/* The rule that is open in the form */
+.rule-editing,
+.rule-editing:hover {
+  background: var(--hover);
 }
 
-.rule-operation-message {
+/* A change is reported on the row it belongs to. It takes no extra line. */
+.rule-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: 8px;
   color: var(--muted);
   font-size: 13px;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
 }
 
-.rule-progress {
+.rule-status .spinner {
+  width: 11px;
+  height: 11px;
+}
+
+.rule-status-failed {
+  color: var(--danger);
+}
+
+/* Said by the column headings when they are on screen */
+.rule-cell-label {
   position: absolute;
-  right: 0;
-  bottom: -1px;
-  left: 0;
-  height: 2px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
-.rule-progress-fill {
-  height: 100%;
-  background: var(--accent);
-  transition: width 0.25s linear;
-}
-
-.rule-progress-failed .rule-progress-fill {
-  background: var(--danger);
-}
-
-.rule-progress-succeeded .rule-progress-fill {
-  background: var(--ok);
+@media (max-width: 699px) {
+  .rule-selected,
+  .rule-editing {
+    margin: 0 -8px;
+    padding-right: 8px;
+    padding-left: 8px;
+  }
 }
 
 /* Compact: tablets, and the list while the form is docked beside it */
@@ -132,6 +140,10 @@
 
 /* Wide: one line, columns lined up under their headings */
 @media (min-width: 1100px) {
+  .workspace:not(.workspace-editing) .rule-cell-label {
+    display: none;
+  }
+
   .workspace:not(.workspace-editing) .rule {
     grid-template: "select name front back details actions" / var(--rule-columns);
     min-height: 48px;

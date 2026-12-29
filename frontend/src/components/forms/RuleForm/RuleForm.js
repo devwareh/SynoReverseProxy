@@ -1,12 +1,70 @@
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { FiPlus, FiTrash2 } from "react-icons/fi";
 import { Input, Select, Checkbox as CheckboxComponent, Button } from "../../common";
-import { PROTOCOL_OPTIONS, HTTP_VERSION_OPTIONS, HEADER_PRESETS } from "../../../utils/constants";
+import {
+  DEFAULT_RULE_FIELDS,
+  HEADER_PRESETS,
+  HTTP_VERSION_OPTIONS,
+  PROTOCOL_OPTIONS,
+} from "../../../utils/constants";
 import { aclAPI } from "../../../utils/api";
+import { isOffProfile } from "../../../utils/accessProfiles";
 import { toErrorString } from "../../../utils/errors";
-import { isHeaderList } from "../../../utils/ruleFields";
+import { getUsualPort, isHeaderList, parseAddress } from "../../../utils/ruleFields";
 import "./RuleForm.css";
+
+const CONNECTION_FIELDS = [
+  "proxy_connect_timeout",
+  "proxy_read_timeout",
+  "proxy_send_timeout",
+  "proxy_http_version",
+  "proxy_intercept_errors",
+];
+
+const toText = (headers) => JSON.stringify(headers || [], null, 2);
+
+/** What is wrong with the header text, or null. */
+const findHeaderProblem = (text) => {
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return "This isn't valid JSON, so the headers can't be saved yet.";
+  }
+  return isHeaderList(parsed)
+    ? null
+    : 'This has to be a list of objects, each with a "name" and a "value".';
+};
+
+/** Settings most rules leave alone: closed, with one line on what they are now. */
+const Section = ({ title, summary, startOpen, children }) => {
+  const [open, setOpen] = useState(startOpen);
+  return (
+    <details
+      className="rule-form-section"
+      open={open}
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+      // The browser can't point at a field that is folded away
+      onInvalidCapture={() => setOpen(true)}
+    >
+      <summary>
+        <span className="rule-form-section-title">{title}</span>
+        {!open && <span className="rule-form-section-summary">{summary}</span>}
+      </summary>
+      <div className="rule-form-group">{children}</div>
+    </details>
+  );
+};
+
+Section.propTypes = {
+  title: PropTypes.string.isRequired,
+  summary: PropTypes.string.isRequired,
+  startOpen: PropTypes.bool.isRequired,
+  children: PropTypes.node.isRequired,
+};
+
+const NO_ERRORS = { fields: {}, messages: [] };
 
 const RuleForm = ({
   fields,
@@ -14,11 +72,14 @@ const RuleForm = ({
   onSubmit,
   onCancel,
   onOpenAclManager,
+  onHeadersInvalid,
   aclVersion = 0,
   editingRule = null,
+  copyOf = null,
   loading = false,
-  error = null,
+  errors = NO_ERRORS,
 }) => {
+  const formRef = useRef(null);
   const [showJsonView, setShowJsonView] = useState(false);
   const [aclProfiles, setAclProfiles] = useState([]);
   const [aclLoading, setAclLoading] = useState(true);
@@ -33,112 +94,150 @@ const RuleForm = ({
       .catch((err) => {
         if (!cancelled) {
           setAclProfiles([]);
-          setAclFetchError(toErrorString(err, "Failed to load ACL profiles"));
+          setAclFetchError(toErrorString(err, "Failed to load access profiles"));
         }
       })
       .finally(() => { if (!cancelled) setAclLoading(false); });
     return () => { cancelled = true; };
   }, [aclVersion]);
-  const [customHeadersText, setCustomHeadersText] = useState(JSON.stringify(fields.customize_headers || [], null, 2));
+  const headers = fields.customize_headers || [];
+  const [headersText, setHeadersText] = useState(() => toText(headers));
+  const [headersError, setHeadersError] = useState(null);
 
   // The rule's own profile stays in the list even when the list couldn't be loaded.
   // Otherwise the form would show "None" for a restricted rule.
-  const profileOptions = aclProfiles.map((p) => ({ value: p.UUID, label: p.name }));
+  const profileOptions = aclProfiles.filter((p) => !isOffProfile(p)).map((p) => ({ value: p.UUID, label: p.name }));
   if (fields.acl && !profileOptions.some((option) => option.value === fields.acl)) {
     profileOptions.push({ value: fields.acl, label: aclLoading || aclFetchError ? "Current profile (name not available)" : "Deleted profile (please choose another)" });
   }
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
+    onChange({ ...fields, [name]: type === "checkbox" ? checked : value });
+  };
+
+  // 443 goes with HTTPS and 80 with HTTP, unless the user chose another port
+  const handleFrontendProtocol = (e) => {
+    const protocol = Number(e.target.value);
+    const hadUsualPort = Number(fields.frontend_port) === getUsualPort(fields.frontend_protocol);
     onChange({
       ...fields,
-      [name]: type === "checkbox" ? checked : type === "number" ? parseInt(value) || 0 : value,
+      frontend_protocol: protocol,
+      frontend_port: hadUsualPort ? getUsualPort(protocol) : fields.frontend_port,
+      frontend_hsts: protocol === 1 && fields.frontend_hsts,
     });
   };
 
-  const handleHeaderChange = (index, field, value) => {
-    const newHeaders = [...(fields.customize_headers || [])];
-    newHeaders[index] = { ...newHeaders[index], [field]: value };
-    onChange({ ...fields, customize_headers: newHeaders });
-    setCustomHeadersText(JSON.stringify(newHeaders, null, 2));
+  // A pasted address fills all three fields
+  const handleHost = (end) => (e) => {
+    const address = parseAddress(e.target.value);
+    if (!address) {
+      handleChange(e);
+      return;
+    }
+    onChange({
+      ...fields,
+      [`${end}_protocol`]: address.protocol,
+      [`${end}_fqdn`]: address.fqdn,
+      [`${end}_port`]: address.port,
+      ...(end === "frontend" && address.protocol === 0 ? { frontend_hsts: false } : {}),
+    });
   };
 
-  const addHeader = () => {
-    const newHeaders = [...(fields.customize_headers || []), { name: "", value: "" }];
-    onChange({ ...fields, customize_headers: newHeaders });
-    setCustomHeadersText(JSON.stringify(newHeaders, null, 2));
-  };
+  const setHeaders = (newHeaders) => onChange({ ...fields, customize_headers: newHeaders });
 
-  const removeHeader = (index) => {
-    const newHeaders = (fields.customize_headers || []).filter((_, i) => i !== index);
-    onChange({ ...fields, customize_headers: newHeaders });
-    setCustomHeadersText(JSON.stringify(newHeaders, null, 2));
-  };
+  const handleHeaderChange = (index, field, value) =>
+    setHeaders(headers.map((header, i) => (i === index ? { ...header, [field]: value } : header)));
 
-  const addPresetHeader = (preset) => {
-    const newHeaders = [...(fields.customize_headers || []), { name: preset.name, value: preset.value }];
-    onChange({ ...fields, customize_headers: newHeaders });
-    setCustomHeadersText(JSON.stringify(newHeaders, null, 2));
+  const hasHeader = (name) => headers.some((header) => String(header.name ?? "").toLowerCase() === name.toLowerCase());
+
+  const addPreset = (preset) => setHeaders([...headers, ...preset.headers.filter(({ name }) => !hasHeader(name))]);
+
+  const showHeadersError = (problem) => {
+    setHeadersError(problem);
+    document.getElementById("custom-headers-json")?.focus();
   };
 
   const toggleJsonView = () => {
-    if (!showJsonView) {
-      setCustomHeadersText(JSON.stringify(fields.customize_headers || [], null, 2));
-    } else {
-      try {
-        const parsed = JSON.parse(customHeadersText);
-        if (isHeaderList(parsed)) {
-          onChange({ ...fields, customize_headers: parsed });
-        }
-      } catch {
-        // Invalid JSON - keep current headers
+    if (showJsonView) {
+      const problem = findHeaderProblem(headersText);
+      if (problem) {
+        showHeadersError(problem);
+        return;
       }
+    } else {
+      setHeadersText(toText(headers));
     }
+    setHeadersError(null);
     setShowJsonView(!showJsonView);
   };
 
   const handleJsonChange = (e) => {
-    setCustomHeadersText(e.target.value);
-    try {
-      const parsed = JSON.parse(e.target.value);
-      if (isHeaderList(parsed)) {
-        onChange({ ...fields, customize_headers: parsed });
-      }
-    } catch {
-      // Invalid JSON - user is still typing
-    }
+    const text = e.target.value;
+    setHeadersText(text);
+    const problem = findHeaderProblem(text);
+    onHeadersInvalid?.(Boolean(problem));
+    if (problem) return; // still typing; it is judged when the user leaves the field
+    setHeadersError(null);
+    setHeaders(JSON.parse(text));
   };
 
-  const handleJsonBlur = () => {
-    try {
-      const parsed = JSON.parse(customHeadersText);
-      if (isHeaderList(parsed)) {
-        onChange({ ...fields, customize_headers: parsed });
-        setCustomHeadersText(JSON.stringify(parsed, null, 2));
-      }
-    } catch {
-      // Reset to current headers on invalid JSON
-      setCustomHeadersText(JSON.stringify(fields.customize_headers || [], null, 2));
-    }
+  const undoHeadersText = () => {
+    setHeadersText(toText(headers));
+    setHeadersError(null);
+    onHeadersInvalid?.(false);
   };
 
-  // Give focus back to the row that opened the form.
-  const editingId = editingRule?.id;
+  const handleSubmit = (e) => {
+    const problem = showJsonView ? findHeaderProblem(headersText) : null;
+    if (problem) {
+      e.preventDefault();
+      showHeadersError(problem);
+      return;
+    }
+    onSubmit(e);
+  };
+
+  // Go to the first field the check complained about, or to the message on top
   useEffect(() => {
-    if (!editingId) return undefined;
-    return () => document.getElementById(`edit-rule-${editingId}`)?.focus();
-  }, [editingId]);
+    if (Object.keys(errors.fields).length > 0) formRef.current?.querySelector('[aria-invalid="true"]')?.focus();
+    else if (errors.messages.length > 0) formRef.current?.querySelector(".form-message")?.scrollIntoView?.({ block: "center" });
+  }, [errors]);
+
+  // A copy needs an address of its own before anything else
+  const isCopy = Boolean(copyOf);
+  useEffect(() => {
+    if (!isCopy) return;
+    const host = document.getElementById("frontend_fqdn");
+    host?.focus();
+    host?.select();
+  }, [isCopy]);
+
+  // Give focus back to the row that opened the form, or to the button for a new rule.
+  const editingId = editingRule?.id;
+  useEffect(
+    () => () => document.getElementById(editingId ? `edit-rule-${editingId}` : "new-rule")?.focus(),
+    [editingId]
+  );
+
+  const title = editingRule ? `Edit ${editingRule.name || "rule"}` : copyOf ? `Copy of ${copyOf}` : "New rule";
+  const hasOwnConnection = CONNECTION_FIELDS.some((name) => String(fields[name]) !== String(DEFAULT_RULE_FIELDS[name]));
+  const canUseHsts = Number(fields.frontend_protocol) === 1;
 
   return (
-    <form className="rule-form" onSubmit={onSubmit} aria-labelledby="rule-form-title">
+    <form className="rule-form" ref={formRef} onSubmit={handleSubmit} aria-labelledby="rule-form-title">
       <div className="rule-form-fields">
-        <h2 id="rule-form-title">{editingRule ? "Edit rule" : "New rule"}</h2>
+        <h2 id="rule-form-title">{title}</h2>
 
-        {error && (
+        {errors.messages.length > 0 && (
           <div className="form-message" role="alert">
-            {error}
+            {errors.messages.map((message) => (
+              <p key={message}>{message}</p>
+            ))}
           </div>
         )}
+
+        {editingRule?.isOff && <p className="form-help">This rule is off. Saving keeps it off.</p>}
 
         <Input
           label="Name"
@@ -146,7 +245,7 @@ const RuleForm = ({
           value={fields.description}
           onChange={handleChange}
           required
-          autoFocus
+          autoFocus={!isCopy}
           autoComplete="off"
         />
 
@@ -158,14 +257,15 @@ const RuleForm = ({
               label="Protocol"
               name="frontend_protocol"
               value={fields.frontend_protocol}
-              onChange={handleChange}
+              onChange={handleFrontendProtocol}
               options={PROTOCOL_OPTIONS}
             />
             <Input
               label="Host"
               name="frontend_fqdn"
               value={fields.frontend_fqdn}
-              onChange={handleChange}
+              onChange={handleHost("frontend")}
+              error={errors.fields.frontend_fqdn}
               required
               placeholder="app.example.com"
               autoCapitalize="none"
@@ -177,6 +277,7 @@ const RuleForm = ({
               type="number"
               value={fields.frontend_port}
               onChange={handleChange}
+              error={errors.fields.frontend_port}
               required
               min="1"
               max="65535"
@@ -186,10 +287,15 @@ const RuleForm = ({
             name="frontend_hsts"
             checked={fields.frontend_hsts}
             onChange={handleChange}
+            disabled={!canUseHsts}
             label={
               <>
                 Enable HSTS
-                <small>Browsers will always use HTTPS for this host</small>
+                <small>
+                  {canUseHsts
+                    ? "Browsers always use HTTPS for this host. They remember it, also after you turn it off."
+                    : "Needs HTTPS"}
+                </small>
               </>
             }
           />
@@ -237,7 +343,8 @@ const RuleForm = ({
               label="Host"
               name="backend_fqdn"
               value={fields.backend_fqdn}
-              onChange={handleChange}
+              onChange={handleHost("backend")}
+              error={errors.fields.backend_fqdn}
               required
               placeholder="localhost"
               autoCapitalize="none"
@@ -247,8 +354,10 @@ const RuleForm = ({
               label="Port"
               name="backend_port"
               type="number"
+              placeholder="8080"
               value={fields.backend_port}
               onChange={handleChange}
+              error={errors.fields.backend_port}
               required
               min="1"
               max="65535"
@@ -256,129 +365,143 @@ const RuleForm = ({
           </div>
         </fieldset>
 
-        <fieldset className="rule-form-group">
-          <legend>Custom headers</legend>
-          <Button
-            variant="quiet"
-            size="small"
-            className="rule-form-toggle"
-            onClick={toggleJsonView}
-          >
-            {showJsonView ? "Edit as list" : "Edit as JSON"}
-          </Button>
-
+        <Section
+          title="Custom headers"
+          summary={headers.length === 0 ? "None" : headers.map((header) => header.name).join(", ")}
+          startOpen={headers.length > 0}
+        >
           {showJsonView ? (
             <div className="form-group">
-              <label htmlFor="custom-headers-json" className="sr-only">
+              <label htmlFor="custom-headers-json" className="form-label">
                 Custom headers as JSON
               </label>
               <textarea
                 id="custom-headers-json"
-                value={customHeadersText}
+                value={headersText}
                 onChange={handleJsonChange}
-                onBlur={handleJsonBlur}
+                onBlur={() => setHeadersError(findHeaderProblem(headersText))}
                 placeholder='[{"name": "X-Custom-Header", "value": "custom-value"}]'
                 rows="8"
-                className="form-textarea"
-                aria-describedby="json-help"
+                className={headersError ? "form-textarea form-input-error" : "form-textarea"}
+                aria-invalid={headersError ? "true" : "false"}
+                aria-describedby={headersError ? "json-error" : "json-help"}
+                autoCapitalize="none"
                 spellCheck="false"
               />
-              <small id="json-help" className="form-help">
-                A list of objects, each with a "name" and a "value".
-              </small>
+              {headersError ? (
+                <div id="json-error" className="form-error" role="alert">
+                  {headersError}{" "}
+                  <button type="button" className="link-button" onClick={undoHeadersText}>
+                    Undo my changes
+                  </button>
+                </div>
+              ) : (
+                <small id="json-help" className="form-help">
+                  A list of objects, each with a "name" and a "value".
+                </small>
+              )}
             </div>
           ) : (
-            <>
-              {(fields.customize_headers || []).map((header, index) => (
-                <div key={index} className="header-row">
-                  <Input
-                    placeholder="Name"
-                    aria-label={`Header ${index + 1} name`}
-                    value={header.name || ""}
-                    onChange={(e) => handleHeaderChange(index, "name", e.target.value)}
-                    spellCheck="false"
-                  />
-                  <Input
-                    placeholder="Value"
-                    aria-label={`Header ${index + 1} value`}
-                    value={header.value || ""}
-                    onChange={(e) => handleHeaderChange(index, "value", e.target.value)}
-                    spellCheck="false"
-                  />
-                  <Button
-                    variant="icon"
-                    className="btn-delete"
-                    onClick={() => removeHeader(index)}
-                    ariaLabel={`Remove header ${index + 1}`}
-                    title="Remove"
-                  >
-                    <FiTrash2 />
-                  </Button>
-                </div>
-              ))}
-              <div className="header-presets">
-                <Button variant="secondary" size="small" onClick={addHeader} icon={<FiPlus />}>
+            headers.map((header, index) => (
+              <div key={index} className="header-row">
+                <Input
+                  className="header-name"
+                  placeholder="Name"
+                  aria-label={`Header ${index + 1} name`}
+                  value={header.name || ""}
+                  onChange={(e) => handleHeaderChange(index, "name", e.target.value)}
+                  autoCapitalize="none"
+                  spellCheck="false"
+                />
+                <Input
+                  className="header-value"
+                  placeholder="Value"
+                  aria-label={`Header ${index + 1} value`}
+                  value={header.value || ""}
+                  onChange={(e) => handleHeaderChange(index, "value", e.target.value)}
+                  autoCapitalize="none"
+                  spellCheck="false"
+                />
+                <Button
+                  variant="icon"
+                  className="btn-delete"
+                  onClick={() => setHeaders(headers.filter((_, i) => i !== index))}
+                  ariaLabel={`Remove header ${index + 1}`}
+                  title="Remove"
+                >
+                  <FiTrash2 />
+                </Button>
+              </div>
+            ))
+          )}
+          <div className="header-presets">
+            {!showJsonView && (
+              <>
+                <Button
+                  variant="secondary"
+                  size="small"
+                  onClick={() => setHeaders([...headers, { name: "", value: "" }])}
+                  icon={<FiPlus />}
+                >
                   Add header
                 </Button>
-                <span className="header-presets-label">Common:</span>
                 {HEADER_PRESETS.map((preset) => (
                   <Button
                     key={preset.name}
                     variant="quiet"
                     size="small"
-                    onClick={() => addPresetHeader(preset)}
+                    onClick={() => addPreset(preset)}
+                    disabled={preset.headers.every(({ name }) => hasHeader(name))}
                     ariaLabel={`Add ${preset.name} header`}
                     title={preset.help}
                   >
                     {preset.name}
                   </Button>
                 ))}
-              </div>
-              <details className="header-help">
-                <summary>What do these do?</summary>
-                <dl>
-                  {HEADER_PRESETS.map((preset) => (
-                    <React.Fragment key={preset.name}>
-                      <dt>{preset.name}</dt>
-                      <dd>{preset.help}</dd>
-                    </React.Fragment>
-                  ))}
-                </dl>
-              </details>
-            </>
+              </>
+            )}
+            <Button variant="quiet" size="small" onClick={toggleJsonView}>
+              {showJsonView ? "Edit as list" : "Edit as JSON"}
+            </Button>
+          </div>
+          {!showJsonView && (
+            <details className="header-help">
+              <summary>What do these do?</summary>
+              <dl>
+                {HEADER_PRESETS.map((preset) => (
+                  <React.Fragment key={preset.name}>
+                    <dt>{preset.name}</dt>
+                    <dd>{preset.help}</dd>
+                  </React.Fragment>
+                ))}
+              </dl>
+            </details>
           )}
-        </fieldset>
+        </Section>
 
-        <fieldset className="rule-form-group">
-          <legend>Connection</legend>
+        <Section
+          title="Connection"
+          summary={hasOwnConnection ? "Changed" : "Standard: 60 second timeouts, HTTP 1.1"}
+          startOpen={hasOwnConnection}
+        >
           <div className="rule-form-timeouts">
-            <Input
-              label="Connect timeout"
-              name="proxy_connect_timeout"
-              type="number"
-              value={fields.proxy_connect_timeout}
-              onChange={handleChange}
-              min="1"
-              max="3600"
-            />
-            <Input
-              label="Read timeout"
-              name="proxy_read_timeout"
-              type="number"
-              value={fields.proxy_read_timeout}
-              onChange={handleChange}
-              min="1"
-              max="3600"
-            />
-            <Input
-              label="Send timeout"
-              name="proxy_send_timeout"
-              type="number"
-              value={fields.proxy_send_timeout}
-              onChange={handleChange}
-              min="1"
-              max="3600"
-            />
+            {[
+              ["proxy_connect_timeout", "Connect timeout"],
+              ["proxy_read_timeout", "Read timeout"],
+              ["proxy_send_timeout", "Send timeout"],
+            ].map(([name, label]) => (
+              <Input
+                key={name}
+                label={label}
+                name={name}
+                type="number"
+                value={fields[name]}
+                onChange={handleChange}
+                placeholder="60"
+                min="1"
+                max="3600"
+              />
+            ))}
             <Select
               label="HTTP version"
               name="proxy_http_version"
@@ -387,14 +510,21 @@ const RuleForm = ({
               options={HTTP_VERSION_OPTIONS}
             />
           </div>
-          <p className="form-help">Timeouts are in seconds.</p>
+          <p className="form-help">
+            Timeouts are in seconds. Raise the read timeout if long uploads or slow pages break off.
+          </p>
           <CheckboxComponent
             name="proxy_intercept_errors"
             checked={fields.proxy_intercept_errors}
             onChange={handleChange}
-            label="Intercept errors"
+            label={
+              <>
+                Intercept errors
+                <small>Visitors see an error page of the NAS in place of the one from the service</small>
+              </>
+            }
           />
-        </fieldset>
+        </Section>
       </div>
 
       <div className="rule-form-actions">
@@ -415,10 +545,17 @@ RuleForm.propTypes = {
   onSubmit: PropTypes.func.isRequired,
   onCancel: PropTypes.func.isRequired,
   onOpenAclManager: PropTypes.func,
+  /** Called with true while the header text can't be read, and with false afterwards */
+  onHeadersInvalid: PropTypes.func,
   aclVersion: PropTypes.number,
-  editingRule: PropTypes.object,
+  editingRule: PropTypes.shape({ id: PropTypes.string, name: PropTypes.string, isOff: PropTypes.bool }),
+  /** The name of the rule that this new one started from */
+  copyOf: PropTypes.string,
   loading: PropTypes.bool,
-  error: PropTypes.string,
+  errors: PropTypes.shape({
+    fields: PropTypes.objectOf(PropTypes.string).isRequired,
+    messages: PropTypes.arrayOf(PropTypes.string).isRequired,
+  }),
 };
 
 export default RuleForm;

@@ -37,7 +37,7 @@ class ErrorBoundary extends React.Component {
       return (
         <div className="error-boundary">
           <div className="error-boundary-content">
-            <h2>Something went wrong</h2>
+            <h1>Something went wrong</h1>
             <p>This page hit an error it could not recover from. Your rules on the NAS are not affected. Reload the page to continue.</p>
             {process.env.NODE_ENV === "development" && this.state.error && (
               <details className="error-boundary-details">

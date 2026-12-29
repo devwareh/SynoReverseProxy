@@ -1,16 +1,18 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { FiPlus } from "react-icons/fi";
 import { Button, Input } from "../../common";
 import { toErrorString } from "../../../utils/errors";
+import { describeAccess, joinEntries, splitEntries } from "../../../utils/accessProfiles";
 import AclRuleRow from "./AclRuleRow";
+import AccessSwitch from "./AccessSwitch";
 
 const genId = () => {
   try { return window.crypto.randomUUID(); } catch { /* jsdom / old browser fallback */ }
   return Math.random().toString(36).slice(2) + Date.now().toString(36);
 };
 
-const makeRule = () => ({ _id: genId(), access: true, address: "" });
+const makeEntry = () => ({ _id: genId(), access: true, address: "" });
 
 /**
  * Quick client-side plausibility check for an IP/CIDR address.
@@ -18,7 +20,6 @@ const makeRule = () => ({ _id: genId(), access: true, address: "" });
  * this function only catches obviously wrong input to improve UX.
  */
 const isValidAddress = (addr) => {
-  if (addr === "") return true; // catch-all
   // IPv4: each octet 0-255, optional prefix 0-32
   if (/^(\d{1,3}\.){3}\d{1,3}(\/\d{1,2})?$/.test(addr)) {
     const [ip, prefix] = addr.split("/");
@@ -44,46 +45,76 @@ const isValidAddress = (addr) => {
   return false;
 };
 
-function AclProfileForm({ editingProfile, onSave, onCancel, initialName, initialRules }) {
+const contentOf = (name, entries, allowOthers) =>
+  JSON.stringify([name.trim(), entries.map(({ access, address }) => [access, address]), allowOthers]);
+
+function AclProfileForm({ editingProfile, onSave, onCancel, onDirtyChange, initialName, initialRules }) {
+  const isNew = editingProfile === "new";
+  const [stored] = useState(() => splitEntries(initialRules));
+
   const [formName, setFormName] = useState(initialName);
-  const [formRules, setFormRules] = useState(
-    () => initialRules.length ? initialRules.map((r) => ({ ...r, _id: r._id || genId() })) : [makeRule()]
+  const [entries, setEntries] = useState(() =>
+    isNew ? [makeEntry()] : stored.entries.map((entry) => ({ ...entry, _id: entry._id || genId() }))
   );
+  // A new profile keeps everyone else out: that is what a profile is for
+  const [allowOthers, setAllowOthers] = useState(isNew ? false : stored.allowOthers);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
+  const [nameError, setNameError] = useState(null);
+  const [entryErrors, setEntryErrors] = useState({});
 
-  const isNew = editingProfile === "new";
+  const [initialContent] = useState(() => contentOf(formName, entries, allowOthers));
+  const dirty = contentOf(formName, entries, allowOthers) !== initialContent;
+  useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
 
-  const addRule = () => setFormRules((prev) => [...prev, makeRule()]);
+  const formRef = useRef(null);
+  // The field with a problem, or the entry that was just added
+  const focusSoon = (selector) =>
+    setTimeout(() => formRef.current?.querySelector(selector)?.focus());
 
-  const removeRule = (idx) =>
-    setFormRules((prev) => prev.filter((_, i) => i !== idx));
-
-  const updateRule = (idx, field, value) =>
-    setFormRules((prev) => prev.map((r, i) => (i === idx ? { ...r, [field]: value } : r)));
-
-  const handleToggleAccess = (idx, allow) => {
-    updateRule(idx, "access", allow);
+  const addEntry = () => {
+    const entry = makeEntry();
+    setEntries((prev) => [...prev, entry]);
+    focusSoon(`[data-entry="${entry._id}"]`);
   };
 
-  const handleAddressChange = (idx, value) => {
-    updateRule(idx, "address", value);
+  const removeEntry = (id) => {
+    setEntries((prev) => prev.filter((entry) => entry._id !== id));
+    focusSoon("#add-address");
   };
 
-  const handleSave = async () => {
-    if (!formName.trim()) { setError("Profile name is required."); return; }
-    const badRule = formRules.find((r) => !isValidAddress(r.address));
-    if (badRule) {
-      const idx = formRules.indexOf(badRule) + 1;
-      setError(`Rule ${idx}: "${badRule.address}" is not a valid IP address or CIDR range.`);
+  const updateEntry = (id, field, value) => {
+    setEntries((prev) => prev.map((entry) => (entry._id === id ? { ...entry, [field]: value } : entry)));
+    setEntryErrors(({ [id]: _, ...rest }) => rest);
+  };
+
+  const handleSave = async (e) => {
+    e.preventDefault();
+    if (saving) return;
+
+    const problems = {};
+    entries.forEach(({ _id, address }) => {
+      if (!address.trim()) problems[_id] = "Enter an address, or remove this line.";
+      else if (!isValidAddress(address.trim())) {
+        problems[_id] = `"${address}" is not a valid IP address or range.`;
+      }
+    });
+    const nameProblem = formName.trim() ? null : "Profile name is required.";
+    setNameError(nameProblem);
+    setEntryErrors(problems);
+    setError(null);
+    if (nameProblem || Object.keys(problems).length > 0) {
+      focusSoon('[aria-invalid="true"]');
       return;
     }
+
     setSaving(true);
-    setError(null);
     try {
-      const payload = { name: formName.trim(), rules: formRules.map(({ _id, ...rest }) => rest) };
-      const uuid = isNew ? null : editingProfile.uuid;
-      await onSave(uuid, payload);
+      const rules = joinEntries(
+        entries.map(({ _id, ...rest }) => ({ ...rest, address: rest.address.trim() })),
+        allowOthers
+      );
+      await onSave(isNew ? null : editingProfile.uuid, { name: formName.trim(), rules });
     } catch (err) {
       setError(toErrorString(err, "Failed to save profile"));
     } finally {
@@ -91,8 +122,10 @@ function AclProfileForm({ editingProfile, onSave, onCancel, initialName, initial
     }
   };
 
+  const isOpenToAll = allowOthers && !entries.some((entry) => entry.address && !entry.access);
+
   return (
-    <div className="acl-form">
+    <form className="acl-form" onSubmit={handleSave} noValidate ref={formRef}>
       {error && (
         <div className="form-message" role="alert">
           {error}
@@ -100,55 +133,69 @@ function AclProfileForm({ editingProfile, onSave, onCancel, initialName, initial
       )}
       <Input
         label="Profile name"
+        id="acl-profile-name"
         value={formName}
-        onChange={(e) => setFormName(e.target.value)}
-        placeholder="e.g. Home Network Only"
+        onChange={(e) => {
+          setFormName(e.target.value);
+          setNameError(null);
+        }}
+        placeholder="Home network only"
+        error={nameError}
+        autoFocus
+        autoComplete="off"
         required
       />
 
-      <div className="acl-rules-section">
-        <div className="acl-rules-header">
-          <div>
-            <h3>IP rules</h3>
-            <p className="form-help">Checked from top to bottom. The first match wins.</p>
-          </div>
-          <Button type="button" variant="secondary" size="small" onClick={addRule} icon={<FiPlus />}>
-            Add rule
+      <section className="acl-entries" aria-labelledby="acl-entries-title">
+        <div>
+          <h3 id="acl-entries-title">Who can open it</h3>
+          <p className="form-help">Checked from top to bottom. The first line that fits a visitor decides.</p>
+        </div>
+
+        {entries.map((entry, index) => (
+          <AclRuleRow
+            key={entry._id}
+            index={index}
+            entry={entry}
+            error={entryErrors[entry._id]}
+            onToggleAccess={(allow) => updateEntry(entry._id, "access", allow)}
+            onAddressChange={(value) => updateEntry(entry._id, "address", value)}
+            onRemove={() => removeEntry(entry._id)}
+          />
+        ))}
+
+        <div>
+          <Button id="add-address" variant="secondary" size="small" onClick={addEntry} icon={<FiPlus />}>
+            Add address
           </Button>
         </div>
 
-        {formRules.length === 0 ? (
-          <div className="acl-rules-empty">No rules yet, so everyone is allowed.</div>
-        ) : (
-          <div className="acl-rules-list">
-            {formRules.map((rule, idx) => (
-              <AclRuleRow
-                key={rule._id}
-                index={idx}
-                rule={rule}
-                totalRules={formRules.length}
-                onToggleAccess={handleToggleAccess}
-                onAddressChange={handleAddressChange}
-                onRemove={removeRule}
-              />
-            ))}
-          </div>
-        )}
+        <div className="acl-others">
+          <AccessSwitch label="Everyone else" allow={allowOthers} onChange={setAllowOthers} />
+          <span>Everyone else</span>
+        </div>
 
-        <p className="form-help">
-          To block everyone else, end with a Deny rule and leave its address empty.
+        <p className={isOpenToAll ? "acl-result acl-result-open" : "acl-result"} role="status">
+          {describeAccess(entries, allowOthers)}
         </p>
-      </div>
+
+        {stored.unreachable > 0 && (
+          <p className="form-help">
+            {stored.unreachable === 1 ? "1 line" : `${stored.unreachable} lines`} below "everyone" never applied.
+            Saving removes {stored.unreachable === 1 ? "it" : "them"}.
+          </p>
+        )}
+      </section>
 
       <div className="acl-form-actions">
-        <Button variant="primary" onClick={handleSave} loading={saving}>
+        <Button type="submit" variant="primary" loading={saving}>
           {isNew ? "Create profile" : "Save changes"}
         </Button>
         <Button variant="secondary" onClick={onCancel}>
           Cancel
         </Button>
       </div>
-    </div>
+    </form>
   );
 }
 
@@ -159,6 +206,7 @@ AclProfileForm.propTypes = {
   ]).isRequired,
   onSave: PropTypes.func.isRequired,
   onCancel: PropTypes.func.isRequired,
+  onDirtyChange: PropTypes.func,
   initialName: PropTypes.string.isRequired,
   initialRules: PropTypes.array.isRequired,
 };

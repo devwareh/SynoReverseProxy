@@ -33,3 +33,22 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+/* A whole address is worth a second line, and a finger needs room to hit it. */
+@media (max-width: 699px) {
+  .address-host {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .address {
+    flex-wrap: wrap;
+  }
+}
+
+@media (pointer: coarse) {
+  .address-link {
+    align-items: center;
+    min-height: 36px;
+  }
+}

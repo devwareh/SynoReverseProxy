@@ -2,67 +2,58 @@ import React from "react";
 import PropTypes from "prop-types";
 import { FiTrash2 } from "react-icons/fi";
 import { Button } from "../../common";
+import AccessSwitch from "./AccessSwitch";
 
-function AclRuleRow({ index, rule, totalRules, onToggleAccess, onAddressChange, onRemove }) {
-  const placeholder =
-    index === totalRules - 1 && rule.address === ""
-      ? "empty = catch-all"
-      : "192.168.1.0/24 or 10.0.0.1";
+function AclRuleRow({ index, entry, error, onToggleAccess, onAddressChange, onRemove }) {
+  const number = index + 1;
+  const errorId = `acl-address-error-${entry._id}`;
 
   return (
-    <div className="acl-rule-row">
-      <span className="acl-rule-num">{index + 1}</span>
-      <div className="acl-seg" role="group" aria-label={`Rule ${index + 1} access`}>
-        <button
-          type="button"
-          className={`acl-seg-btn acl-seg-allow${rule.access ? " active" : ""}`}
-          aria-pressed={rule.access}
-          onClick={() => onToggleAccess(index, true)}
-        >
-          Allow
-        </button>
-        <button
-          type="button"
-          className={`acl-seg-btn acl-seg-deny${!rule.access ? " active" : ""}`}
-          aria-pressed={!rule.access}
-          onClick={() => onToggleAccess(index, false)}
-        >
-          Deny
-        </button>
-      </div>
+    <div className={error ? "acl-rule-row acl-rule-row-invalid" : "acl-rule-row"}>
+      <AccessSwitch label={`Address ${number}: allow or deny`} allow={entry.access} onChange={onToggleAccess} />
       <input
         type="text"
-        className="form-input acl-address-input"
-        value={rule.address}
-        onChange={(e) => onAddressChange(index, e.target.value)}
-        placeholder={placeholder}
-        aria-label={`Rule ${index + 1} address`}
+        className={error ? "form-input form-input-error acl-address-input" : "form-input acl-address-input"}
+        value={entry.address}
+        onChange={(e) => onAddressChange(e.target.value)}
+        placeholder="192.168.1.0/24"
+        aria-label={`Address ${number}`}
+        aria-invalid={error ? "true" : "false"}
+        aria-describedby={error ? errorId : undefined}
+        autoCapitalize="none"
+        autoComplete="off"
+        spellCheck="false"
+        data-entry={entry._id}
       />
       <Button
         variant="icon"
         className="btn-delete"
-        onClick={() => onRemove(index)}
-        disabled={totalRules === 1}
-        ariaLabel={`Remove rule ${index + 1}`}
-        title="Remove rule"
+        onClick={onRemove}
+        ariaLabel={`Remove address ${number}`}
+        title="Remove"
       >
         <FiTrash2 />
       </Button>
+      {error && (
+        <div id={errorId} className="form-error" role="alert">
+          {error}
+        </div>
+      )}
     </div>
   );
 }
 
 AclRuleRow.propTypes = {
   index: PropTypes.number.isRequired,
-  rule: PropTypes.shape({
+  entry: PropTypes.shape({
+    _id: PropTypes.string.isRequired,
     access: PropTypes.bool.isRequired,
     address: PropTypes.string.isRequired,
   }).isRequired,
-  totalRules: PropTypes.number.isRequired,
+  error: PropTypes.string,
   onToggleAccess: PropTypes.func.isRequired,
   onAddressChange: PropTypes.func.isRequired,
   onRemove: PropTypes.func.isRequired,
 };
 
 export default AclRuleRow;
-

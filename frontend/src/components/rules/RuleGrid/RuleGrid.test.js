@@ -44,5 +44,17 @@ test("a row lists only the settings that differ from the defaults", () => {
   expect(within(screen.getByRole("row", { name: "Plain" })).queryByRole("list")).not.toBeInTheDocument();
   const special = within(screen.getByRole("row", { name: "Special" }));
   expect(special.getByText("1 header")).toBeInTheDocument();
-  expect(special.getByText("60/600/60 s")).toBeInTheDocument();
+  expect(special.getByText("Timeouts 60/600/60 s")).toBeInTheDocument();
+});
+
+test("a rule open to a few says which profile it has, and plain HTTP is named", () => {
+  renderGrid({
+    rules: [
+      rule("a", "Limited", { frontend: { protocol: 1, port: 443, fqdn: "a.example.com", acl: "p1" } }),
+      rule("b", "Plain", { frontend: { protocol: 0, port: 80, fqdn: "b.example.com" } }),
+    ],
+    profileNames: { p1: "Home network" },
+  });
+  expect(within(screen.getByRole("row", { name: "Limited" })).getByText("Home network")).toBeInTheDocument();
+  expect(within(screen.getByRole("row", { name: "Plain" })).getByText("Not encrypted")).toBeInTheDocument();
 });

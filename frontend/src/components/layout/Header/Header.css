@@ -1,6 +1,5 @@
 .app-header {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: 4px 12px;
   padding: 12px 0;
@@ -12,22 +11,8 @@
   font-size: 15px;
 }
 
-.header-user {
-  color: var(--muted);
-}
-
 .header-actions {
   display: flex;
   gap: 4px;
   margin-right: -10px; /* line the last button's text up with the page edge */
-}
-
-@media (max-width: 699px) {
-  .header-title {
-    width: 100%;
-  }
-
-  .header-user {
-    margin-right: auto;
-  }
 }

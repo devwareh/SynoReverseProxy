@@ -2,6 +2,7 @@
   display: grid;
   place-items: center;
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 /* List on the left; the rule form docks beside it when there is room. */
@@ -30,6 +31,8 @@
     top: 0;
     /* Less the page header, so Save is on screen before any scrolling. */
     height: calc(100vh - var(--control) - 25px);
+    height: calc(100dvh - var(--control) - 25px);
+    scroll-padding: 16px 0 calc(var(--control) + 33px); /* the bar with Save */
     overflow-y: auto;
     border-left: 1px solid var(--line);
   }
@@ -70,7 +73,6 @@
 .selection-count {
   margin-right: 4px;
   color: var(--muted);
-  white-space: nowrap;
 }
 
 /* Rules heading, and the controls that replace column headers when narrow */
@@ -83,8 +85,15 @@
 }
 
 .rules-bar h2 {
-  margin-right: auto;
   font-size: 14px;
+}
+
+.rules-bar h2:focus {
+  outline: none; /* a place for the focus, not a control */
+}
+
+.rules-refresh {
+  margin: -4px auto -4px -12px;
 }
 
 .rules-sort {
@@ -107,12 +116,19 @@
   }
 }
 
+@media (max-width: 699px), (pointer: coarse) {
+  .search-input {
+    font-size: 16px; /* iOS zooms the page into smaller inputs */
+  }
+}
+
 @media (max-width: 699px) {
   .search-box {
     max-width: none;
   }
 
-  .search-input {
-    font-size: 16px; /* iOS zooms the page into smaller inputs */
+  /* The form has its own bar at the bottom */
+  .workspace-editing {
+    scroll-padding-bottom: calc(var(--control) + 33px);
   }
 }

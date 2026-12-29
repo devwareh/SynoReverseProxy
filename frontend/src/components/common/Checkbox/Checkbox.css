@@ -17,11 +17,29 @@
   cursor: pointer;
 }
 
+.checkbox-hit {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: var(--control);
+  margin-left: -4px;
+  cursor: pointer;
+}
+
+.checkbox-hit .checkbox-input {
+  margin: 0;
+}
+
 @media (pointer: coarse) {
   .checkbox-input {
     width: 22px;
     height: 22px;
     margin-top: -1px;
+  }
+
+  .checkbox-hit {
+    width: 44px;
+    margin-left: -11px; /* the box itself stays on the page edge */
   }
 }
 

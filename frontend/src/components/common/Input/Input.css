@@ -11,19 +11,6 @@
   font-size: 13px;
 }
 
-.input-wrapper {
-  position: relative;
-}
-
-.input-icon {
-  position: absolute;
-  top: 50%;
-  left: 10px;
-  display: inline-flex;
-  color: var(--faint);
-  transform: translateY(-50%);
-}
-
 .form-input,
 .form-select,
 .form-textarea {
@@ -40,10 +27,6 @@
   padding: 8px 10px;
   font: 13px/1.5 var(--mono);
   resize: vertical;
-}
-
-.form-input-with-icon {
-  padding-left: 32px;
 }
 
 .form-input::placeholder,
@@ -87,10 +70,20 @@
   color: var(--ok);
 }
 
-@media (max-width: 699px) {
+@media (max-width: 699px), (pointer: coarse) {
   .form-input,
   .form-select,
   .form-textarea {
     font-size: 16px; /* iOS zooms the page into smaller inputs */
   }
+}
+
+/* An action inside a sentence */
+.link-button {
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }

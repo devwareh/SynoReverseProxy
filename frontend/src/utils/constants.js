@@ -1,29 +1,27 @@
-// Common header presets. `help` explains what each one is for; it is never sent to the NAS.
+// Common header presets: a button that adds one or more headers. `help` explains what each one is for; it is never sent to the NAS.
 export const HEADER_PRESETS = [
   {
     name: "X-Forwarded-For",
-    value: "$remote_addr",
+    headers: [{ name: "X-Forwarded-For", value: "$remote_addr" }],
     help: "Tells the app the visitor's real IP address. Without it, every visit seems to come from the NAS.",
   },
   {
     name: "X-Real-IP",
-    value: "$remote_addr",
+    headers: [{ name: "X-Real-IP", value: "$remote_addr" }],
     help: "The visitor's real IP address too, under the name that some apps look for instead.",
   },
   {
     name: "X-Forwarded-Proto",
-    value: "$scheme",
+    headers: [{ name: "X-Forwarded-Proto", value: "$scheme" }],
     help: "Tells the app whether the visitor used http or https. It fixes endless redirects and http links on https pages.",
   },
   {
-    name: "Upgrade",
-    value: "$http_upgrade",
-    help: "Needed for WebSockets, which live pages like Home Assistant or Portainer use. Add it together with Connection.",
-  },
-  {
-    name: "Connection",
-    value: "$connection_upgrade",
-    help: "Needed for WebSockets. Add it together with Upgrade.",
+    name: "WebSocket",
+    headers: [
+      { name: "Upgrade", value: "$http_upgrade" },
+      { name: "Connection", value: "$connection_upgrade" },
+    ],
+    help: "Adds Upgrade and Connection. Pages that update live need both, like Home Assistant or Portainer.",
   },
 ];
 
@@ -43,7 +41,8 @@ export const HTTP_VERSION_OPTIONS = [
 export const DEFAULT_RULE_FIELDS = {
   description: "",
   backend_fqdn: "",
-  backend_port: 5000,
+  // Empty on purpose: DSM's own login page answers on port 5000
+  backend_port: "",
   frontend_fqdn: "",
   frontend_port: 443,
   backend_protocol: 0,

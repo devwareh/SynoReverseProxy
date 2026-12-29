@@ -1,40 +1,22 @@
+/* Lies over the page: a list that moves while you use it makes you hit the wrong row. */
 .operations-panel {
-  padding: 8px 0;
-  border-top: 1px solid var(--line);
-}
-
-.operations-header {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 16px;
-  min-height: 32px;
-}
-
-.operations-header h3 {
-  font-size: 14px;
-}
-
-.operations-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  margin-right: auto;
-  color: var(--muted);
-  font-size: 13px;
-}
-
-/* A bulk delete can queue dozens; the list must stay within reach. */
-.operations-list {
-  max-height: 184px;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 50vh;
   overflow-y: auto;
 }
 
-.operation-row {
+.operation {
   display: flex;
-  align-items: center;
+  flex: none;
+  align-items: flex-start;
   gap: 10px;
-  min-height: 36px;
+  padding: 10px 8px 10px 12px;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius);
+  background: var(--raised);
+  box-shadow: var(--shadow-small);
   transition: opacity 0.3s;
 }
 
@@ -42,35 +24,34 @@
   opacity: 0;
 }
 
-.operation-main {
-  display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 12px;
-  min-width: 0;
-}
-
-.operation-target {
-  overflow-wrap: anywhere;
-}
-
-.operation-status-icon {
+.operation-icon {
   display: inline-flex;
-  color: var(--accent);
+  margin-top: 3px;
+  color: var(--muted);
 }
 
-.operation-failed .operation-status-icon {
+.operation-failed .operation-icon {
   color: var(--danger);
 }
 
-.operation-succeeded .operation-status-icon {
-  color: var(--ok);
+.operation-main {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
-.operation-attempts,
 .operation-error {
   color: var(--muted);
-  font-size: 13px;
-  overflow-wrap: anywhere;
+}
+
+.operation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 2px;
+}
+
+.operation > .btn-icon {
+  flex: none;
+  margin: -3px 0;
 }

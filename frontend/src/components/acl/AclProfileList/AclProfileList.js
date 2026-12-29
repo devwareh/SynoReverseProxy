@@ -3,8 +3,15 @@ import PropTypes from "prop-types";
 import { FiPlus, FiTrash2, FiEdit2 } from "react-icons/fi";
 import { Button } from "../../common";
 import ConfirmDialog from "../../modals/ConfirmDialog/ConfirmDialog";
+import { describeAccess, isOffProfile, rulesUsing, splitEntries } from "../../../utils/accessProfiles";
 
-function AclProfileList({ profiles, loading, onEdit, onDelete, onNew }) {
+const listNames = (names) => {
+  if (names.length > 4) return `${names.slice(0, 3).join(", ")} and ${names.length - 3} more rules`;
+  if (names.length < 2) return names.join("");
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+};
+
+function AclProfileList({ profiles, rules = [], loading, onEdit, onDelete, onNew }) {
   const [deletingId, setDeletingId] = useState(null);
   const [confirmDialog, setConfirmDialog] = useState(null);
 
@@ -24,6 +31,12 @@ function AclProfileList({ profiles, loading, onEdit, onDelete, onNew }) {
     }
   };
 
+  const describeDelete = ({ uuid, name }) => {
+    const users = rulesUsing(rules, uuid);
+    if (users.length === 0) return `No rule uses "${name}". This cannot be undone.`;
+    return `${listNames(users)} will be open to everyone without "${name}". This cannot be undone.`;
+  };
+
   if (loading) {
     return <div className="acl-loading">Loading profiles…</div>;
   }
@@ -31,9 +44,9 @@ function AclProfileList({ profiles, loading, onEdit, onDelete, onNew }) {
   if (profiles.length === 0) {
     return (
       <div className="acl-empty">
-        <p className="acl-empty-title">No access control profiles</p>
-        <p className="acl-empty-hint">A profile limits a rule to the IP addresses or subnets you choose.</p>
-        <Button variant="primary" onClick={onNew}>
+        <p className="acl-empty-title">No access profiles yet</p>
+        <p className="acl-empty-hint">A profile limits who can open a rule, for example to your home network.</p>
+        <Button id="new-profile" variant="primary" onClick={onNew}>
           Create your first profile
         </Button>
       </div>
@@ -44,26 +57,34 @@ function AclProfileList({ profiles, loading, onEdit, onDelete, onNew }) {
     <>
       <ul className="acl-profile-list">
         {profiles.map((profile) => {
-          const hasRules = (profile.rules?.length || 0) > 0;
+          const { entries, allowOthers } = splitEntries(profile.rules || []);
+          const users = rulesUsing(rules, profile.UUID);
+          // Belongs to this app: it blocks the rules that are turned off
+          const isOwn = isOffProfile(profile);
           return (
             <li key={profile.UUID} className="acl-profile">
               <div className="acl-profile-main">
                 <span className="acl-profile-name">{profile.name}</span>
-                {hasRules ? (
+                <span className="acl-profile-access">
+                  {isOwn ? "This app uses it for the rules you turned off." : describeAccess(entries, allowOthers)}
+                </span>
+                {entries.length > 2 && !isOwn && (
                   <ol className="acl-profile-rules">
-                    {profile.rules.map((r, i) => (
-                      <li key={`${profile.UUID}-${r.access ? "allow" : "deny"}-${r.address || "all"}-${i}`}>
-                        <span className="acl-access">{r.access ? "Allow" : "Deny"}</span>
-                        <span className="acl-address">{r.address || "All"}</span>
+                    {entries.map((entry, i) => (
+                      <li key={`${entry.address}-${i}`}>
+                        <span className="acl-access">{entry.access ? "Allow" : "Deny"}</span>
+                        <span className="acl-address">{entry.address}</span>
                       </li>
                     ))}
                   </ol>
-                ) : (
-                  <span className="form-help">No rules, so everyone is allowed</span>
+                )}
+                {!isOwn && (
+                  <span className="form-help">{users.length > 0 ? `Used by ${listNames(users)}` : "Not used by any rule"}</span>
                 )}
               </div>
-              <div className="acl-profile-actions">
+              {!isOwn && <div className="acl-profile-actions">
                 <Button
+                  id={`edit-profile-${profile.UUID}`}
                   variant="icon"
                   onClick={() => onEdit(profile)}
                   ariaLabel={`Edit ${profile.name}`}
@@ -81,13 +102,13 @@ function AclProfileList({ profiles, loading, onEdit, onDelete, onNew }) {
                 >
                   <FiTrash2 />
                 </Button>
-              </div>
+              </div>}
             </li>
           );
         })}
       </ul>
       <div className="acl-list-footer">
-        <Button variant="secondary" onClick={onNew} icon={<FiPlus />}>
+        <Button id="new-profile" variant="secondary" onClick={onNew} icon={<FiPlus />}>
           New profile
         </Button>
       </div>
@@ -97,7 +118,7 @@ function AclProfileList({ profiles, loading, onEdit, onDelete, onNew }) {
           onClose={() => setConfirmDialog(null)}
           onConfirm={confirmDeleteAction}
           title="Delete profile"
-          message={`Rules that use "${confirmDialog.name}" will be open to everyone.`}
+          message={describeDelete(confirmDialog)}
           variant="danger"
           confirmText="Delete profile"
         />
@@ -108,6 +129,7 @@ function AclProfileList({ profiles, loading, onEdit, onDelete, onNew }) {
 
 AclProfileList.propTypes = {
   profiles: PropTypes.array.isRequired,
+  rules: PropTypes.array,
   loading: PropTypes.bool.isRequired,
   onEdit: PropTypes.func.isRequired,
   onDelete: PropTypes.func.isRequired,

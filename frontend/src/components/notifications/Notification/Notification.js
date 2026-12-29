@@ -10,7 +10,7 @@ const Notification = ({ message, type = "success", className = "" }) => {
   const classes = `notification notification-${type} ${className}`.trim();
 
   return (
-    <div className={classes} role="alert" aria-live="polite">
+    <div className={classes} role={type === "error" ? "alert" : "status"}>
       <span className="notification-icon" aria-hidden="true">{icon}</span>
       <span className="notification-message">{message}</span>
     </div>

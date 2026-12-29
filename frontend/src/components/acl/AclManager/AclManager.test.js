@@ -73,7 +73,7 @@ describe("AclManager — loading and list states", () => {
   test("renders empty state when no profiles exist", async () => {
     aclAPI.getAll.mockResolvedValue({ data: { data: { entries: [] } } });
     renderAclManager();
-    expect(await screen.findByText(/no access control profiles/i)).toBeInTheDocument();
+    expect(await screen.findByText(/no access profiles yet/i)).toBeInTheDocument();
   });
 
   test("shows error banner when fetch fails", async () => {
@@ -102,7 +102,8 @@ describe("AclManager — create flow", () => {
     await screen.findByText("Home Network");
     await userEvent.click(screen.getByRole("button", { name: /new profile/i }));
     await userEvent.click(screen.getByRole("button", { name: /create profile/i }));
-    expect(screen.getByRole("alert")).toHaveTextContent(/profile name is required/i);
+    expect(screen.getByText(/profile name is required/i)).toHaveAttribute("role", "alert");
+    expect(screen.getByLabelText("Profile name")).toHaveAttribute("aria-invalid", "true");
   });
 
   test("calls aclAPI.create with correct payload and refreshes list", async () => {
@@ -111,6 +112,7 @@ describe("AclManager — create flow", () => {
     await screen.findByText("Home Network");
     await userEvent.click(screen.getByRole("button", { name: /new profile/i }));
     await userEvent.type(screen.getByPlaceholderText(/home network only/i), "New Profile");
+    await userEvent.type(screen.getByLabelText("Address 1"), "10.0.0.1");
     await userEvent.click(screen.getByRole("button", { name: /create profile/i }));
     await waitFor(() => expect(aclAPI.create).toHaveBeenCalledWith(
       expect.objectContaining({ name: "New Profile" })
@@ -170,7 +172,7 @@ describe("AclManager — validation", () => {
     await userEvent.click(screen.getByRole("button", { name: /new profile/i }));
     await userEvent.type(screen.getByPlaceholderText(/home network only/i), "Test Profile");
     // Type an invalid IP into the address input
-    const addressInput = screen.getByPlaceholderText(/empty = catch-all/i);
+    const addressInput = screen.getByLabelText("Address 1");
     await userEvent.type(addressInput, "999.999.999.999");
     await userEvent.click(screen.getByRole("button", { name: /create profile/i }));
     const alert = screen.getAllByRole("alert");
@@ -212,5 +214,26 @@ describe("AclManager — delete flow", () => {
     await userEvent.click(screen.getByRole("button", { name: /delete home network/i }));
     await userEvent.click(screen.getByRole("button", { name: /cancel/i }));
     expect(aclAPI.delete).not.toHaveBeenCalled();
+  });
+});
+
+describe("AclManager — leaving the form", () => {
+  beforeEach(() => {
+    aclAPI.getAll.mockResolvedValue({ data: { data: { entries: SAMPLE_PROFILES } } });
+  });
+
+  test("Escape asks before it throws changes away, and then goes back to the list", async () => {
+    renderAclManager();
+    await userEvent.click(await screen.findByRole("button", { name: /edit home network/i }));
+    expect(screen.getByLabelText("Profile name")).toHaveFocus();
+    await userEvent.type(screen.getByLabelText("Profile name"), " 2");
+    await userEvent.keyboard("{Escape}");
+    expect(screen.getByTestId("confirm-title")).toHaveTextContent("Discard changes?");
+    await userEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+    expect(screen.getByText("Office")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /edit home network/i })).toHaveFocus();
+    expect(mockOnClose).not.toHaveBeenCalled();
+    await userEvent.keyboard("{Escape}");
+    expect(mockOnClose).toHaveBeenCalled();
   });
 });

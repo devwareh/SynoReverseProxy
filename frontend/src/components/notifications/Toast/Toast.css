@@ -6,7 +6,7 @@
   border: 1px solid var(--edge);
   border-radius: var(--radius);
   background: var(--raised);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--shadow-small);
   animation: toast-in 0.16s ease-out;
 }
 
@@ -26,14 +26,16 @@
   color: var(--danger);
 }
 
-.toast-warning .toast-icon {
-  color: var(--warn);
-}
-
 .toast-message {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.toast-message .btn {
+  display: flex;
+  margin-top: 8px;
 }
 
 .toast-close {
@@ -53,6 +55,14 @@
 .toast-close:hover {
   background: var(--hover);
   color: var(--text);
+}
+
+@media (pointer: coarse) {
+  .toast-close {
+    width: var(--control);
+    height: var(--control);
+    margin: -11px -8px -11px 0;
+  }
 }
 
 @keyframes toast-in {

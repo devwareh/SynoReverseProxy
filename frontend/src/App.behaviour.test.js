@@ -62,6 +62,12 @@ const setUp = ({ loggedIn = true, setupRequired = () => false } = {}) => {
 const card = (name) => screen.getByRole("row", { name });
 const group = (name) => within(screen.getByRole("group", { name }));
 const typeInto = (element, value) => fireEvent.change(element, { target: { value } });
+const question = () => screen.findByRole("alertdialog");
+const answer = async (name) => fireEvent.click(within(await question()).getByRole("button", { name }));
+const fromMenu = (name) => {
+  fireEvent.click(screen.getByRole("button", { name: /open menu/i }));
+  fireEvent.click(screen.getByRole("button", { name }));
+};
 const pressEscape = () => fireEvent.keyDown(document.body, { key: "Escape" });
 
 beforeEach(() => {
@@ -225,6 +231,7 @@ describe("the rule form", () => {
     const loginAs = async (username) => {
       act(() => { window.dispatchEvent(new CustomEvent("auth:logout")); });
       typeInto(await screen.findByLabelText("Username"), username);
+      expect(screen.getByText(/your session ended/i)).toBeInTheDocument();
       typeInto(screen.getByLabelText("Password"), "correct horse");
       authAPI.checkAuth.mockResolvedValue({ data: { success: true, username } });
       authAPI.login.mockResolvedValue({ data: { success: true, username } });
@@ -237,13 +244,28 @@ describe("the rule form", () => {
     await waitFor(() => expect(screen.queryByDisplayValue("Half typed")).not.toBeInTheDocument());
   });
 
-  test.each(["[null]", '[{"name": 5, "value": "x"}]', "[1]"])("odd JSON in the headers doesn't break it: %s", async (json) => {
+  const typeHeaders = async (json) => {
     setUp();
     await screen.findByText("Photos");
     fireEvent.click(within(card("Photos")).getByRole("button", { name: "Duplicate rule" }));
     fireEvent.click(await screen.findByRole("button", { name: "Edit as JSON" }));
     typeInto(screen.getByLabelText("Custom headers as JSON"), json);
     fireEvent.click(screen.getByRole("button", { name: "Edit as list" }));
+    fireEvent.submit(screen.getByRole("button", { name: "Create rule" }));
+  };
+
+  test("a header with a number for a name doesn't break the form", async () => {
+    await typeHeaders('[{"name": 5, "value": "x"}]');
+    await waitFor(() => expect(rulesAPI.validate).toHaveBeenCalled());
+  });
+
+  test.each(["[null]", "[1]", '{"a": 1}', "[{"])("header text that can't be used stays, with the reason: %s", async (json) => {
+    await typeHeaders(json);
+    const box = screen.getByLabelText("Custom headers as JSON");
+    expect(box).toHaveValue(json);
+    expect(box).toHaveAccessibleDescription(/list of objects|isn't valid JSON/);
+    expect(rulesAPI.validate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Undo my changes" }));
     fireEvent.submit(screen.getByRole("button", { name: "Create rule" }));
     await waitFor(() => expect(rulesAPI.validate).toHaveBeenCalled());
   });
@@ -257,12 +279,77 @@ describe("the rule form", () => {
     expect(screen.getByRole("button", { name: "Create rule" })).toBeInTheDocument();
   });
 
+  test("a refused rule says so beside the field, and nothing entered is lost", async () => {
+    setUp();
+    await screen.findByText("Photos");
+    rulesAPI.validate.mockResolvedValue({
+      data: {
+        valid: false,
+        errors: ["Backend port must be between 1 and 65535", "The NAS is busy."],
+        conflicts: [{ description: "Photos", frontend: "photos.example.com:5001" }],
+      },
+    });
+    fireEvent.click(within(card("Photos")).getByRole("button", { name: "Duplicate rule" }));
+    fireEvent.submit(await screen.findByRole("button", { name: "Create rule" }));
+    const host = group("Frontend").getByLabelText("Host");
+    await waitFor(() => expect(host).toHaveAccessibleDescription('"Photos" already uses this host and port.'));
+    expect(host).toHaveFocus();
+    expect(group("Backend").getByLabelText("Port")).toHaveAccessibleDescription("The port must be between 1 and 65535.");
+    expect(screen.getByText("The NAS is busy.")).toBeInTheDocument();
+  });
+
+  test("a rule that the NAS refuses later can be corrected", async () => {
+    setUp();
+    await screen.findByText("Photos");
+    rulesAPI.create.mockRejectedValue({ response: { status: 409, data: { detail: { message: "Name is taken." } } } });
+    fireEvent.click(screen.getByRole("button", { name: "New rule" }));
+    typeInto(await screen.findByLabelText("Name"), "Wiki");
+    typeInto(group("Frontend").getByLabelText("Host"), "wiki.example.com");
+    typeInto(group("Backend").getByLabelText("Host"), "http://10.0.0.5:3000/start");
+    fireEvent.submit(screen.getByRole("button", { name: "Create rule" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Open the form again: Wiki" }));
+    expect(await screen.findByLabelText("Name")).toHaveValue("Wiki");
+    // The pasted address was taken apart
+    expect(group("Backend").getByLabelText("Host")).toHaveValue("10.0.0.5");
+    expect(group("Backend").getByLabelText("Port")).toHaveValue(3000);
+    expect(screen.getByText("Name is taken.")).toBeInTheDocument();
+  });
+
+  test("Edit on another rule asks before it replaces unsaved work", async () => {
+    setUp();
+    await screen.findByText("Photos");
+    fireEvent.click(within(card("Photos")).getByRole("button", { name: "Edit rule" }));
+    expect(await screen.findByRole("heading", { name: "Edit Photos" })).toBeInTheDocument();
+    expect(card("Photos")).toHaveAttribute("aria-current", "true");
+    typeInto(screen.getByLabelText("Name"), "Pictures");
+    fireEvent.click(within(card("Plain site")).getByRole("button", { name: "Edit rule" }));
+    await answer("Keep editing");
+    expect(screen.getByLabelText("Name")).toHaveValue("Pictures");
+    // Typed back to what it was: nothing to lose, so no question
+    typeInto(screen.getByLabelText("Name"), "Photos");
+    fireEvent.click(within(card("Plain site")).getByRole("button", { name: "Edit rule" }));
+    expect(await screen.findByRole("heading", { name: "Edit Plain site" })).toBeInTheDocument();
+  });
+
+  test("the usual port follows the protocol, and a port can be emptied", async () => {
+    setUp();
+    await screen.findByText("Photos");
+    fireEvent.click(screen.getByRole("button", { name: "New rule" }));
+    await screen.findByLabelText("Name");
+    const port = group("Frontend").getByLabelText("Port");
+    typeInto(group("Frontend").getByLabelText("Protocol"), "0");
+    expect(port).toHaveValue(80);
+    expect(screen.getByRole("checkbox", { name: /HSTS/ })).toBeDisabled();
+    typeInto(port, "");
+    expect(port).toHaveValue(null);
+  });
+
   test("Escape closes the window in front, not the form behind it", async () => {
     setUp();
     await screen.findByText("Plain site");
     fireEvent.click(screen.getByRole("button", { name: "New rule" }));
     typeInto(await screen.findByLabelText("Name"), "Half typed");
-    fireEvent.click(screen.getByRole("button", { name: "Change password" }));
+    fromMenu("Change password");
     await screen.findByRole("dialog");
 
     pressEscape();
@@ -270,6 +357,7 @@ describe("the rule form", () => {
     expect(screen.getByLabelText("Name")).toHaveValue("Half typed");
 
     pressEscape();
+    await answer("Discard changes");
     await waitFor(() => expect(screen.queryByLabelText("Name")).not.toBeInTheDocument());
   });
 
@@ -330,8 +418,7 @@ describe("the list", () => {
     // One rule is selected and one is visible, but they aren't the same one
     fireEvent.click(screen.getByRole("checkbox", { name: "Select all rules" }));
     fireEvent.click(screen.getByRole("button", { name: "Delete 2 rules" }));
-    const dialog = await screen.findByRole("dialog");
-    expect(dialog).toHaveTextContent("Your search is hiding 1 of them.");
+    expect(await question()).toHaveTextContent("Your search is hiding 1 of them.");
   });
 
   test("turning a rule off asks first, turning it on doesn't", async () => {
@@ -345,8 +432,39 @@ describe("the list", () => {
 
     fireEvent.click(within(card("Plain site")).getByRole("button", { name: "Turn rule off" }));
     expect(rulesAPI.setEnabled).toHaveBeenCalledTimes(1);
-    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Turn off rule" }));
+    await answer("Turn off rule");
     await waitFor(() => expect(rulesAPI.setEnabled).toHaveBeenCalledWith(["r-http"], false));
+  });
+
+  test("warns before the address of this page is turned off", async () => {
+    setUp();
+    rulesAPI.getAll.mockResolvedValue({
+      data: { data: { entries: [{ ...RULES[1], frontend: { ...RULES[1].frontend, fqdn: "localhost" } }] } },
+    });
+    await screen.findByText("Photos");
+    fireEvent.click(within(card("Photos")).getByRole("button", { name: "Turn rule off" }));
+    expect(await question()).toHaveTextContent("You will lose access to this page.");
+  });
+
+  test("a rule opens without freezing the rest of the list", async () => {
+    setUp();
+    await screen.findByText("Photos");
+    rulesAPI.getById.mockReturnValue(new Promise(() => {}));
+    fireEvent.click(within(card("Photos")).getByRole("button", { name: "Edit rule" }));
+    expect(within(card("Plain site")).getByRole("button", { name: "Edit rule" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "New rule" })).toBeEnabled();
+  });
+
+  test("a finished change is announced, and an empty list offers a start", async () => {
+    setUp();
+    await screen.findByText("Photos");
+    rulesAPI.delete.mockResolvedValue({ data: { success: true } });
+    rulesAPI.getAll.mockResolvedValue({ data: { data: { entries: [] } } });
+    fireEvent.click(within(card("Photos")).getByRole("button", { name: "Delete rule" }));
+    await answer("Delete rule");
+    expect(await screen.findByText("Deleted: Photos")).toHaveAttribute("role", "status");
+    expect(await screen.findByText("No rules yet")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Import rules" })).toBeInTheDocument();
   });
 
   test("import can be started from the keyboard and names what failed", async () => {
@@ -362,6 +480,9 @@ describe("the list", () => {
     const file = new File([], "rules.json", { type: "application/json" });
     file.text = async () => JSON.stringify([{ description: "a" }, { description: "Wiki" }]);
     fireEvent.change(screen.getByTestId("import-file"), { target: { files: [file] } });
+    expect(await question()).toHaveTextContent("Wiki");
+    expect(rulesAPI.import).not.toHaveBeenCalled();
+    await answer("Import 2 rules");
     expect(await screen.findByText(/Wiki: Backend port must be between 1 and 65535/)).toBeInTheDocument();
   });
 });
@@ -389,7 +510,7 @@ describe("changing the password", () => {
   test("leads to the login page, because every session has ended", async () => {
     setUp();
     await screen.findByText("Photos");
-    fireEvent.click(screen.getByRole("button", { name: "Change password" }));
+    fromMenu("Change password");
     const dialog = await screen.findByRole("dialog");
     typeInto(within(dialog).getByLabelText("Current password"), "old-password");
     typeInto(within(dialog).getByLabelText("New password"), "new-password");

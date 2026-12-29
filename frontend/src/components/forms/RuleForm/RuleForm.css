@@ -14,7 +14,6 @@
 }
 
 .rule-form-group {
-  position: relative;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -30,11 +29,18 @@
   margin-top: -4px;
 }
 
-/* Protocol, host and port sit in one line, in the order of a URL. */
+/*
+ * Protocol, host and port, in the order of a URL. One line on a wide screen. On a phone
+ * the host gets the space, because its end is where the mistakes are.
+ */
 .rule-form-address {
   display: grid;
-  grid-template-columns: 92px minmax(0, 1fr) 80px;
-  gap: 8px;
+  grid-template-columns: minmax(0, 1fr) 80px;
+  gap: 12px 8px;
+}
+
+.rule-form-address > :first-child {
+  grid-column: 1 / span 2;
 }
 
 .rule-form-address .form-input,
@@ -58,16 +64,85 @@
   gap: 8px;
 }
 
-.rule-form-toggle {
-  position: absolute;
-  top: 0;
-  right: 0;
-}
-
 .header-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--control);
+  grid-template:
+    "name  remove"
+    "value value" / minmax(0, 1fr) var(--control);
   gap: 8px;
+}
+
+.header-name {
+  grid-area: name;
+}
+
+.header-value {
+  grid-area: value;
+}
+
+.header-row .btn-delete {
+  grid-area: remove;
+}
+
+.header-row + .header-row {
+  margin-top: 4px;
+}
+
+/* Settings most rules leave alone */
+.rule-form-section {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.rule-form-section + .rule-form-section {
+  margin-top: -12px;
+}
+
+.rule-form-section > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--control);
+  cursor: pointer;
+  list-style: none;
+}
+
+.rule-form-section > summary::-webkit-details-marker {
+  display: none;
+}
+
+.rule-form-section > summary::before {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin: 0 4px 0 2px;
+  border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0;
+  content: "";
+  transform: rotate(-45deg);
+}
+
+.rule-form-section[open] > summary::before {
+  transform: rotate(45deg);
+}
+
+.rule-form-section > .rule-form-group {
+  padding-top: 8px;
+}
+
+.rule-form-section-title {
+  flex: none;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.rule-form-section-summary {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--faint);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .header-presets {
@@ -78,13 +153,6 @@
 
 .header-presets .btn-quiet {
   padding: 0 6px;
-}
-
-.header-presets-label {
-  align-self: center;
-  margin-left: 4px;
-  color: var(--faint);
-  font-size: 13px;
 }
 
 .header-help {
@@ -115,9 +183,27 @@
   bottom: 0;
   display: flex;
   gap: 8px;
-  padding: 12px 0;
+  padding: 12px 0 calc(12px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
   background: var(--bg);
+}
+
+@media (min-width: 700px) {
+  .rule-form-address {
+    grid-template-columns: 92px minmax(0, 1fr) 80px;
+  }
+
+  .rule-form-address > :first-child {
+    grid-column: auto;
+  }
+
+  .header-row {
+    grid-template: "name value remove" / minmax(0, 2fr) minmax(0, 3fr) var(--control);
+  }
+
+  .header-row + .header-row {
+    margin-top: 0;
+  }
 }
 
 @media (min-width: 1100px) {
@@ -133,7 +219,7 @@
   }
 }
 
-@media (max-width: 699px) {
+@media (max-width: 699px), (pointer: coarse) {
   .rule-form-address .form-input,
   .header-row .form-input {
     font-size: 16px;

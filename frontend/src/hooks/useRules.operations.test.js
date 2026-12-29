@@ -382,8 +382,18 @@ describe("useRules async mutation operations", () => {
     await waitFor(() => expect(rulesAPI.getAll).toHaveBeenCalled());
     rulesAPI.getAll.mockResolvedValue({ data: { data: { entries: [{ UUID: "new" }] } } });
     rulesAPI.import.mockRejectedValue({ response: { status: 504, data: "<html>" } });
-    await act(async () => { await result.current.importRules([{}]); });
+    let outcome;
+    await act(async () => { outcome = await result.current.importRules([{}]); });
     expect(result.current.rules).toEqual([{ UUID: "new" }]);
-    expect(result.current.error).toBeTruthy();
+    expect(outcome.error).toBeTruthy();
+  });
+
+  test("a change of several rules is busy with each of them", async () => {
+    const { result } = renderHook(() => useRules());
+    await waitFor(() => expect(rulesAPI.getAll).toHaveBeenCalled());
+    rulesAPI.bulkDelete.mockReturnValue(new Promise(() => {}));
+    act(() => { result.current.bulkDeleteRules(["a", "b"], { background: true }); });
+    expect(Object.keys(result.current.operationStateByRuleId)).toEqual(["a", "b"]);
+    expect(result.current.operationStateByRuleId.b).toMatchObject({ kind: "bulk-delete", status: "running" });
   });
 });

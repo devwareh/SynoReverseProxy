@@ -16,19 +16,15 @@
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--raised);
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.45);
+  box-shadow: var(--shadow-large);
+}
+
+.modal-content:focus {
+  outline: none; /* it only holds the focus until there is a control to take it */
 }
 
 .modal-small {
   max-width: 420px;
-}
-
-.modal-large {
-  max-width: 640px;
-}
-
-.modal-full {
-  max-width: 960px;
 }
 
 .modal-header {

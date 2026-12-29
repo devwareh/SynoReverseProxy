@@ -32,6 +32,7 @@
 
 @media (max-width: 699px) {
   .skeleton-row {
+    height: 108px; /* a rule on a phone takes three lines */
     padding: 0 0 0 28px;
   }
 }

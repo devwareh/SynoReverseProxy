@@ -3,7 +3,6 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import App from "./App";
 
 const mockRetryOperation = jest.fn();
-const mockClearCompletedOperations = jest.fn();
 
 jest.mock("./utils/api", () => ({
   authAPI: {
@@ -66,12 +65,10 @@ jest.mock("./hooks/useRules", () => () => ({
       errorMessage: "Timeout",
     },
   ],
-  operationSummary: { queued: 0, running: 0, verifying: 0, failed: 1, succeeded: 0 },
   retryOperation: mockRetryOperation,
   dismissOperation: jest.fn(),
-  clearCompletedOperations: mockClearCompletedOperations,
   operationStateByRuleId: {
-    "rule-1": { status: "failed", operationId: "op-failed", recoverable: true, message: "Timeout" },
+    "rule-1": { kind: "update", status: "failed", operationId: "op-failed" },
   },
 }));
 
@@ -84,14 +81,13 @@ jest.mock("./hooks/useNotifications", () => () => ({
 describe("App async operation integration", () => {
   beforeEach(() => {
     mockRetryOperation.mockClear();
-    mockClearCompletedOperations.mockClear();
   });
 
   test("renders operations panel and wires retry action", () => {
     render(<App />);
 
-    expect(screen.getByText("Operations")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: /retry operation op-failed/i }));
+    expect(screen.getByText("Not saved")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Try again: Plex" }));
     expect(mockRetryOperation).toHaveBeenCalledWith("op-failed");
   });
 });

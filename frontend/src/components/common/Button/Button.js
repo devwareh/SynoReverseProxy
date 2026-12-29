@@ -10,6 +10,7 @@ const Button = ({
   iconPosition = "left",
   disabled = false,
   loading = false,
+  unavailable = false,
   type = "button",
   onClick,
   className = "",
@@ -32,9 +33,10 @@ const Button = ({
       type={type}
       className={classes}
       disabled={disabled || loading}
-      onClick={onClick}
+      onClick={unavailable ? undefined : onClick}
+      aria-disabled={unavailable || undefined}
       aria-label={ariaLabel || (icon && !children ? "Button" : undefined)}
-      aria-busy={loading}
+      aria-busy={loading || undefined}
       {...props}
     >
       {loading && <span className="spinner" aria-hidden="true"></span>}
@@ -53,6 +55,8 @@ Button.propTypes = {
   iconPosition: PropTypes.oneOf(["left", "right"]),
   disabled: PropTypes.bool,
   loading: PropTypes.bool,
+  /** For the moment out of use, but it keeps the keyboard focus, unlike `disabled`. */
+  unavailable: PropTypes.bool,
   type: PropTypes.oneOf(["button", "submit", "reset"]),
   onClick: PropTypes.func,
   className: PropTypes.string,

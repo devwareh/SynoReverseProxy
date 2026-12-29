@@ -9,6 +9,7 @@ function FirstLoginModal({
   isReauth,
   otpCode,
   onOtpChange,
+  error,
   loading,
   onCancel,
   onSubmit,
@@ -17,7 +18,7 @@ function FirstLoginModal({
     <Modal
       isOpen={isOpen}
       onClose={onCancel}
-      title={isReauth ? "Reconnect to your NAS" : "Enter your NAS one-time code"}
+      title={isReauth ? "Connect to your NAS" : "Enter your NAS one-time code"}
       size="small"
       footer={
         <>
@@ -30,14 +31,14 @@ function FirstLoginModal({
             loading={loading}
             disabled={loading || otpCode.trim().length === 0}
           >
-            {isReauth ? "Reconnect" : "Continue"}
+            {isReauth ? "Connect" : "Continue"}
           </Button>
         </>
       }
     >
       <p>
         {isReauth
-          ? "Your NAS session has ended. Enter the current code from your authenticator app to reconnect."
+          ? "Your NAS asks for a one-time code. Enter the current one from your authenticator app."
           : "Your Synology account uses two-factor authentication. Enter the current code from your authenticator app. You need to do this only once."}
       </p>
       <Input
@@ -49,10 +50,10 @@ function FirstLoginModal({
         pattern="[0-9]{6}"
         required
         value={otpCode}
-        onChange={(e) => onOtpChange(e.target.value)}
+        onChange={(e) => onOtpChange(e.target.value.replace(/\D/g, "").slice(0, 6))}
+        error={error}
         autoComplete="one-time-code"
-        maxLength={6}
-        onKeyPress={(e) => {
+        onKeyDown={(e) => {
           if (e.key === "Enter" && !loading && otpCode.trim().length > 0) {
             onSubmit();
           }
@@ -67,6 +68,7 @@ FirstLoginModal.propTypes = {
   isReauth: PropTypes.bool.isRequired,
   otpCode: PropTypes.string.isRequired,
   onOtpChange: PropTypes.func.isRequired,
+  error: PropTypes.string,
   loading: PropTypes.bool.isRequired,
   onCancel: PropTypes.func.isRequired,
   onSubmit: PropTypes.func.isRequired,

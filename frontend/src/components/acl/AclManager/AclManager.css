@@ -5,20 +5,9 @@
   padding-top: 4px;
 }
 
-.acl-manager-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  margin-right: -8px;
-}
-
-.acl-manager-header h2 {
-  font-size: 16px;
-}
-
 .acl-back-btn {
-  margin-left: -10px;
+  align-self: flex-start;
+  margin: -4px 0 -4px -10px;
 }
 
 .acl-loading,
@@ -69,8 +58,14 @@
   margin: -4px -8px 0 0;
 }
 
+.acl-profile-access {
+  display: block;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
 .acl-profile-rules {
-  margin-top: 4px;
+  margin: 4px 0;
   list-style: none;
 }
 
@@ -101,51 +96,54 @@
   gap: 20px;
 }
 
-.acl-rules-section {
+.acl-entries {
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
-.acl-rules-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.acl-rules-header h3 {
+.acl-entries h3 {
   font-size: 14px;
 }
 
-.acl-rules-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
+/* On a phone the address gets a line of its own, so all of it can be read. */
 .acl-rule-row {
-  display: flex;
-  align-items: center;
+  display: grid;
+  grid-template:
+    "access  remove"
+    "address address"
+    "error   error" / auto var(--control);
+  justify-content: space-between;
   gap: 8px;
 }
 
-.acl-rule-num {
-  width: 16px;
-  color: var(--faint);
-  font-variant-numeric: tabular-nums;
+.acl-rule-row .acl-seg {
+  grid-area: access;
+}
+
+.acl-address-input {
+  grid-area: address;
+  font-family: var(--mono);
+}
+
+.acl-rule-row .btn-delete {
+  grid-area: remove;
+}
+
+.acl-rule-row .form-error {
+  grid-area: error;
 }
 
 .acl-seg {
   display: flex;
-  flex: none;
+  width: fit-content;
   border: 1px solid var(--field-line);
   border-radius: var(--radius);
 }
 
 .acl-seg-btn {
   min-height: calc(var(--control) - 2px);
-  padding: 0 10px;
+  padding: 0 12px;
   border: 0;
   border-radius: 5px;
   background: none;
@@ -153,21 +151,38 @@
   cursor: pointer;
 }
 
-.acl-seg-btn.active {
-  background: var(--accent-tint);
+.acl-seg-btn:hover {
   color: var(--text);
 }
 
-.acl-seg-deny.active {
-  background: var(--danger-tint);
-  color: var(--danger);
+/* The chosen side is filled: this decides who gets in. */
+.acl-seg-allow.active {
+  background: var(--text);
+  color: var(--bg);
+  font-weight: 500;
 }
 
-.acl-address-input {
-  flex: 1;
-  min-width: 0;
-  font-family: var(--mono);
-  font-size: 13px;
+.acl-seg-deny.active {
+  background: var(--danger-fill);
+  color: var(--on-danger);
+  font-weight: 500;
+}
+
+.acl-others {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.acl-result {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.acl-result-open {
+  color: var(--warn);
 }
 
 .acl-form-actions {
@@ -175,8 +190,29 @@
   gap: 8px;
 }
 
-@media (max-width: 479px) {
-  .acl-rule-num {
-    display: none;
+@media (min-width: 480px) {
+  .acl-rule-row {
+    grid-template:
+      "access address remove"
+      ".      error   error" / auto minmax(0, 1fr) var(--control);
+    row-gap: 4px;
+  }
+
+  .acl-rule-row:not(.acl-rule-row-invalid) {
+    row-gap: 0;
+  }
+}
+
+@media (min-width: 700px) and (pointer: fine) {
+  .acl-address-input {
+    font-size: 13px;
+  }
+}
+
+/* High-contrast modes drop backgrounds */
+@media (forced-colors: active) {
+  .acl-seg-btn.active {
+    outline: 2px solid;
+    outline-offset: -4px;
   }
 }

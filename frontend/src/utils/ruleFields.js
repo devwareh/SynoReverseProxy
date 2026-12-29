@@ -56,11 +56,32 @@ export const fieldsToPayload = (fields) => ({
   frontend_protocol: Number(fields.frontend_protocol),
   backend_protocol: Number(fields.backend_protocol),
   proxy_http_version: Number(fields.proxy_http_version),
+  // While the user types, these are text: a number field can be empty for a moment
+  frontend_port: Number(fields.frontend_port),
+  backend_port: Number(fields.backend_port),
+  proxy_connect_timeout: Number(fields.proxy_connect_timeout) || DEFAULT_RULE_FIELDS.proxy_connect_timeout,
+  proxy_read_timeout: Number(fields.proxy_read_timeout) || DEFAULT_RULE_FIELDS.proxy_read_timeout,
+  proxy_send_timeout: Number(fields.proxy_send_timeout) || DEFAULT_RULE_FIELDS.proxy_send_timeout,
   // Rows that were added but never filled in
   customize_headers: (fields.customize_headers || []).filter(
     (header) => String(header?.name ?? "").trim() || String(header?.value ?? "").trim()
   ),
 });
+
+/** Whether the form holds something that would be lost. */
+export const isSameRule = (fields, otherFields) =>
+  JSON.stringify(fieldsToPayload(fields)) === JSON.stringify(fieldsToPayload(otherFields));
+
+/** Take apart an address that was pasted into a host field. Null for anything else. */
+export const parseAddress = (text) => {
+  const match = /^\s*(https?):\/\/([^\s/:?#]+)(?::(\d{1,5}))?(?:[/?#]\S*)?\s*$/i.exec(text);
+  if (!match) return null;
+  const protocol = match[1].toLowerCase() === "https" ? 1 : 0;
+  return { protocol, fqdn: match[2], port: match[3] ? Number(match[3]) : getUsualPort(protocol) };
+};
+
+/** The port a browser uses when the address doesn't name one. */
+export const getUsualPort = (protocol) => (Number(protocol) === 1 ? 443 : 80);
 
 /** The address a rule answers on, with the port when it isn't the usual one. */
 export const getRuleUrl = (rule) => {

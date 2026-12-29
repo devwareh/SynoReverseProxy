@@ -28,7 +28,7 @@ const RuleAddress = ({ protocol, fqdn, port, href, warnIfPlain = false }) => {
         href={href}
         target="_blank"
         rel="noopener noreferrer"
-        title={`Open ${full} in a new tab${isPlain ? ". This address is not encrypted" : ""}`}
+        title={`Open ${full} in a new tab`}
       >
         {parts}
       </a>

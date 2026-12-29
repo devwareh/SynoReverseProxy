@@ -5,7 +5,7 @@ import { getAclWhenOn, getRuleId } from '../utils/ruleFields';
 
 const AMBIGUOUS_ERROR_CODES = new Set([117, 4154]);
 const ASYNC_MUTATION_UX_ENABLED = process.env.REACT_APP_ASYNC_MUTATION_UX !== 'false';
-const AUTO_CLEAR_COMPLETED_MS = 12000;
+const AUTO_CLEAR_COMPLETED_MS = 5000;
 const AUTO_CLEAR_EXIT_ANIM_MS = 450;
 
 // Operations of one group overwrite each other
@@ -205,11 +205,13 @@ function useRules({ enabled = true } = {}) {
 
   const fetchRules = useCallback(async (options = {}) => {
     const silent = options.silent === true;
+    // A look in the background, for changes made in DSM. If it fails, nothing changes.
+    const quiet = options.quiet === true;
     latestFetchRef.current += 1;
     const fetchId = latestFetchRef.current;
     const isLatest = () => fetchId === latestFetchRef.current;
-    if (!silent) setLoading(true);
-    setError(null);
+    if (!silent && !quiet) setLoading(true);
+    if (!quiet) setError(null);
     try {
       const res = await rulesAPI.getAll();
       const entries = res.data.data?.entries || [];
@@ -222,14 +224,14 @@ function useRules({ enabled = true } = {}) {
     } catch (err) {
       const errorMsg = toErrorString(err, 'Failed to load rules');
       const isFirstLogin = extractDetail(err)?.requires_first_login === true;
-      if (isLatest()) {
+      if (isLatest() && !quiet) {
         setLoadFailed(true);
         setRequiresFirstLogin(isFirstLogin);
         setError(errorMsg);
       }
       return { success: false, error: errorMsg, requiresAuth: err.response?.status === 401, requiresFirstLogin: isFirstLogin };
     } finally {
-      if (!silent) setLoading(false);
+      if (!silent && !quiet) setLoading(false);
     }
   }, []);
 
@@ -690,18 +692,13 @@ function useRules({ enabled = true } = {}) {
     completedTimersRef.current.clear();
   }, []);
 
+  // These two only read. The list stays usable meanwhile, and the caller says what went wrong.
   const getRuleById = useCallback(async (id) => {
-    setLoading(true);
-    setError(null);
     try {
       const res = await rulesAPI.getById(id);
       return { success: true, data: res.data.data?.entry };
     } catch (err) {
-      const errorMsg = toErrorString(err);
-      setError(errorMsg);
-      return { success: false, error: errorMsg };
-    } finally {
-      setLoading(false);
+      return { success: false, error: toErrorString(err) };
     }
   }, []);
 
@@ -718,17 +715,11 @@ function useRules({ enabled = true } = {}) {
   }, []);
 
   const exportRules = useCallback(async () => {
-    setLoading(true);
-    setError(null);
     try {
       const res = await rulesAPI.export();
       return { success: true, data: res.data };
     } catch (err) {
-      const errorMsg = toErrorString(err);
-      setError(errorMsg);
-      return { success: false, error: errorMsg };
-    } finally {
-      setLoading(false);
+      return { success: false, error: toErrorString(err) };
     }
   }, []);
 
@@ -742,8 +733,7 @@ function useRules({ enabled = true } = {}) {
     } catch (err) {
       const errorMsg = toErrorString(err);
       // A long import can go on after the connection timed out
-      const refreshed = await fetchRules({ silent: true });
-      if (refreshed.success) setError(errorMsg);
+      await fetchRules({ silent: true });
       return { success: false, error: errorMsg };
     } finally {
       setLoading(false);
@@ -763,17 +753,14 @@ function useRules({ enabled = true } = {}) {
   const operationStateByRuleId = useMemo(() => {
     const state = {};
     operations.forEach((op) => {
-      if (!op.targetRuleId) return;
-      const existing = state[op.targetRuleId];
-      if (!existing || op.startedAt >= existing.startedAt) {
-        state[op.targetRuleId] = {
-          status: op.status,
-          operationId: op.id,
-          message: op.errorMessage || '',
-          recoverable: op.recoverable,
-          startedAt: op.startedAt,
-        };
-      }
+      // A change of several rules is busy with each of them
+      const ruleIds = op.targetRuleId ? [op.targetRuleId] : op.retryPayload?.ids || [];
+      ruleIds.forEach((ruleId) => {
+        const existing = state[ruleId];
+        if (!existing || op.startedAt >= existing.startedAt) {
+          state[ruleId] = { kind: op.kind, status: op.status, operationId: op.id, startedAt: op.startedAt };
+        }
+      });
     });
     return state;
   }, [operations]);

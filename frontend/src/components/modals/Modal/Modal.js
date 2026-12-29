@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useId, useRef } from "react";
 import PropTypes from "prop-types";
 import { FiX } from "react-icons/fi";
 import Button from "../../common/Button/Button";
@@ -24,8 +24,11 @@ const Modal = ({
   className = "",
   closeOnOverlayClick = true,
   closeOnEscape = true,
+  role = "dialog",
+  describedBy,
 }) => {
   const modalRef = useRef(null);
+  const titleId = useId();
 
   // Kept apart from the listener below, whose dependencies change on most renders:
   // adding the modal again each time would change the order of the stack.
@@ -43,15 +46,16 @@ const Modal = ({
     if (isOpen) {
       const previousFocus = document.activeElement;
 
-      // Start in the first field, or on the first button if there is no field. The
-      // close button comes last, so that Enter doesn't close what was just opened.
+      // Start in the first field, or on the first button if there is no field. Never on
+      // the close button, so that Enter doesn't close what was just opened.
       const timer = setTimeout(() => {
         const modal = modalRef.current;
         if (!modal || modal.contains(document.activeElement)) return;
-        const first = [".modal-body", ".modal-footer", ".modal-header"]
+        const first = [".modal-body", ".modal-footer"]
           .map((part) => modal.querySelector(part)?.querySelector(FOCUSABLE))
           .find(Boolean);
-        first?.focus();
+        // Nothing to start on yet, for example while the content loads
+        (first || modal).focus();
       }, 100);
 
       // Prevent body scroll
@@ -67,17 +71,29 @@ const Modal = ({
     return undefined;
   }, [isOpen]);
 
-  // Tab stays inside the modal: past the last control comes the first one.
-  const handleTab = (e) => {
-    if (e.key !== "Tab" || openModals[openModals.length - 1] !== stackKeyRef.current) return;
-    const controls = modalRef.current.querySelectorAll(FOCUSABLE);
-    if (controls.length === 0) return;
-    const edge = e.shiftKey ? controls[0] : controls[controls.length - 1];
-    if (document.activeElement === edge || !modalRef.current.contains(document.activeElement)) {
-      e.preventDefault();
-      controls[e.shiftKey ? controls.length - 1 : 0].focus();
-    }
-  };
+  // Tab stays inside the modal: past the last control comes the first one. Listens on
+  // the page, because focus can be lost when the content of the modal changes.
+  useEffect(() => {
+    if (!isOpen) return undefined;
+
+    const handleTab = (e) => {
+      if (e.key !== "Tab" || openModals[openModals.length - 1] !== stackKeyRef.current) return;
+      const controls = modalRef.current.querySelectorAll(FOCUSABLE);
+      if (controls.length === 0) {
+        e.preventDefault();
+        return;
+      }
+      const edge = e.shiftKey ? controls[0] : controls[controls.length - 1];
+      const active = document.activeElement;
+      if (active === edge || active === modalRef.current || !modalRef.current.contains(active)) {
+        e.preventDefault();
+        controls[e.shiftKey ? controls.length - 1 : 0].focus();
+      }
+    };
+
+    document.addEventListener("keydown", handleTab);
+    return () => document.removeEventListener("keydown", handleTab);
+  }, [isOpen]);
 
   useEffect(() => {
     if (!closeOnEscape || !isOpen) return undefined;
@@ -110,16 +126,16 @@ const Modal = ({
     <div
       className="modal-overlay"
       onClick={handleOverlayClick}
-      onKeyDown={handleTab}
-      role="dialog"
+      role={role}
       aria-modal="true"
-      aria-labelledby={title ? "modal-title" : undefined}
+      aria-labelledby={title ? titleId : undefined}
       aria-label={title ? undefined : ariaLabel}
+      aria-describedby={describedBy}
     >
-      <div className={classes} ref={modalRef}>
+      <div className={classes} ref={modalRef} tabIndex={-1}>
         {title && (
           <div className="modal-header">
-            <h2 id="modal-title">{title}</h2>
+            <h2 id={titleId}>{title}</h2>
             <Button variant="icon" className="modal-close" onClick={onClose} ariaLabel="Close modal">
               <FiX aria-hidden="true" />
             </Button>
@@ -139,10 +155,13 @@ Modal.propTypes = {
   ariaLabel: PropTypes.string,
   children: PropTypes.node.isRequired,
   footer: PropTypes.node,
-  size: PropTypes.oneOf(["small", "medium", "large", "full"]),
+  size: PropTypes.oneOf(["small", "medium"]),
   className: PropTypes.string,
   closeOnOverlayClick: PropTypes.bool,
   closeOnEscape: PropTypes.bool,
+  role: PropTypes.oneOf(["dialog", "alertdialog"]),
+  /** The id of the text that explains the question */
+  describedBy: PropTypes.string,
 };
 
 export default Modal;

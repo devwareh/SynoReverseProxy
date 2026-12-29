@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
+import PropTypes from 'prop-types';
 import { useAuth } from '../../../contexts/AuthContext';
 import Button from '../../common/Button/Button';
 import Input from '../../common/Input/Input';
 import Checkbox from '../../common/Checkbox/Checkbox';
 import '../auth.css';
 
-const Login = ({ onDefaultLogin }) => {
+const Login = ({ notice, onDefaultLogin }) => {
   const { login } = useAuth();
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -23,6 +24,7 @@ const Login = ({ onDefaultLogin }) => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loading) return;
     setError('');
     setLoading(true);
 
@@ -38,6 +40,7 @@ const Login = ({ onDefaultLogin }) => {
       if (!result.success) {
         setError(result.error || 'Login failed');
         setLoading(false);
+        document.getElementById('login-password')?.focus();
       } else {
         if (result.defaultLogin) onDefaultLogin?.();
         // Login successful - AuthContext will update state
@@ -54,7 +57,9 @@ const Login = ({ onDefaultLogin }) => {
   return (
     <main id="main-content" className="auth-page">
       <h1>Synology Reverse Proxy Manager</h1>
-      <p className="auth-lead">Log in to manage your rules.</p>
+      <p className="auth-lead" role={notice ? "status" : undefined}>
+        {notice || "Log in to manage your rules."}
+      </p>
 
       <form onSubmit={handleSubmit} className="auth-form">
         {error && (
@@ -70,7 +75,6 @@ const Login = ({ onDefaultLogin }) => {
           required
           autoComplete="username"
           autoCapitalize="none"
-          disabled={loading}
         />
         <Input
           label="Password"
@@ -80,14 +84,12 @@ const Login = ({ onDefaultLogin }) => {
           onChange={(e) => setPassword(e.target.value)}
           required
           autoComplete="current-password"
-          disabled={loading}
         />
         <Checkbox
           id="remember-me"
           checked={rememberMe}
           onChange={(e) => setRememberMe(e.target.checked)}
           label="Remember me"
-          disabled={loading}
         />
         <Button type="submit" className="btn-full" loading={loading}>
           {loading ? 'Logging in' : 'Log in'}
@@ -95,6 +97,12 @@ const Login = ({ onDefaultLogin }) => {
       </form>
     </main>
   );
+};
+
+Login.propTypes = {
+  /** Why the user has to log in again */
+  notice: PropTypes.string,
+  onDefaultLogin: PropTypes.func,
 };
 
 export default Login;

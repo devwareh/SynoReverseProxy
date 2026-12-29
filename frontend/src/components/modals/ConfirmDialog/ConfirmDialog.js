@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useId } from "react";
 import PropTypes from "prop-types";
 import Modal from "../Modal/Modal";
 import Button from "../../common/Button/Button";
@@ -15,6 +15,8 @@ const ConfirmDialog = ({
   variant = "danger",
   loading = false,
 }) => {
+  const messageId = useId();
+
   const handleConfirm = () => {
     onConfirm();
   };
@@ -37,10 +39,12 @@ const ConfirmDialog = ({
       title={title}
       footer={footer}
       size="small"
+      role="alertdialog"
+      describedBy={messageId}
       closeOnOverlayClick={!loading}
       closeOnEscape={!loading}
     >
-      <p className="confirm-message">{message}</p>
+      <p id={messageId} className="confirm-message">{message}</p>
     </Modal>
   );
 };

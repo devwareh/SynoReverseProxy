@@ -1,37 +1,41 @@
-.toast-container {
+/* Reports about changes and messages share one corner, clear of the list and the form. */
+.status-dock {
   position: fixed;
-  z-index: 60;
+  bottom: 24px;
+  left: 24px;
+  z-index: 45;
   display: flex;
   flex-direction: column;
   gap: 8px;
-  width: 360px;
+  width: 380px;
   max-width: calc(100vw - 32px);
+  pointer-events: none;
 }
 
-.toast-container-bottom-left {
-  bottom: 24px;
-  left: 24px;
+.status-dock > * > * {
+  pointer-events: auto;
 }
 
-.toast-container-bottom-right {
-  right: 24px;
-  bottom: 24px;
-}
-
-.toast-container-top-left {
-  top: 24px;
-  left: 24px;
-}
-
-.toast-container-top-right {
-  top: 24px;
-  right: 24px;
+.toast-container {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 @media (max-width: 699px) {
-  .toast-container {
+  .status-dock {
     right: 16px;
+    bottom: calc(16px + env(safe-area-inset-bottom));
     left: 16px;
     width: auto;
+  }
+
+  /* Above the bar with Save and Cancel, or the one for selected rules */
+  .status-dock-raised {
+    bottom: calc(var(--control) + 40px + env(safe-area-inset-bottom));
+  }
+
+  .status-dock-raised-more {
+    bottom: calc(2 * var(--control) + 48px + env(safe-area-inset-bottom));
   }
 }

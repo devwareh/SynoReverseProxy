@@ -2,7 +2,8 @@ import React, { memo } from "react";
 import PropTypes from "prop-types";
 import { FiArrowUp, FiArrowDown } from "react-icons/fi";
 import Checkbox from "../../common/Checkbox/Checkbox";
-import { getRuleId } from "../../../utils/ruleFields";
+import useMediaQuery from "../../../hooks/useMediaQuery";
+import { getAclWhenOn, getRuleId } from "../../../utils/ruleFields";
 import RuleCard from "../RuleCard/RuleCard";
 import SkeletonLoader from "../../empty-states/SkeletonLoader/SkeletonLoader";
 import "./RuleGrid.css";
@@ -28,8 +29,11 @@ const RuleGrid = ({
   loading = false,
   skeletonCount = 3,
   operationStateByRuleId = {},
-  onRetryRuleOperation,
+  profileNames = {},
+  editingRuleId = null,
 }) => {
+  const isPhone = useMediaQuery("(max-width: 699px)");
+
   if (loading && rules.length === 0) {
     return <SkeletonLoader count={skeletonCount} />;
   }
@@ -92,7 +96,9 @@ const RuleGrid = ({
               onToggleEnabled={onToggleRuleEnabled}
               loading={loading}
               operationState={operationStateByRuleId[ruleId] || null}
-              onRetryRuleOperation={onRetryRuleOperation}
+              accessProfileName={profileNames[getAclWhenOn(rule)]}
+              isEditing={Boolean(ruleId) && ruleId === editingRuleId}
+              compact={isPhone}
             />
           );
         })}
@@ -116,7 +122,9 @@ RuleGrid.propTypes = {
   loading: PropTypes.bool,
   skeletonCount: PropTypes.number,
   operationStateByRuleId: PropTypes.object,
-  onRetryRuleOperation: PropTypes.func,
+  /** Names of the access profiles by ID */
+  profileNames: PropTypes.objectOf(PropTypes.string),
+  editingRuleId: PropTypes.string,
 };
 
 export default memo(RuleGrid);

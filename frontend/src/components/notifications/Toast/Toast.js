@@ -1,47 +1,50 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import PropTypes from "prop-types";
 import { FiX, FiCheck, FiAlertCircle } from "react-icons/fi";
+import Button from "../../common/Button/Button";
 import "./Toast.css";
 
+const ICONS = { success: FiCheck, error: FiAlertCircle };
+
 const Toast = ({ notification, onClose }) => {
-  const { id, message, type } = notification;
+  const { id, message, type, duration, action } = notification;
+  const [paused, setPaused] = useState(false);
 
+  // Waits while someone is on it, then starts again from the full time
   useEffect(() => {
-    if (notification.duration > 0) {
-      const timer = setTimeout(() => {
-        onClose(id);
-      }, notification.duration);
-      return () => clearTimeout(timer);
-    }
-  }, [id, notification.duration, onClose]);
+    if (!(duration > 0) || paused) return undefined;
+    const timer = setTimeout(() => onClose(id), duration);
+    return () => clearTimeout(timer);
+  }, [id, duration, paused, onClose]);
 
-  const getIcon = () => {
-    switch (type) {
-      case "success":
-        return <FiCheck className="toast-icon" aria-hidden="true" />;
-      case "error":
-        return <FiAlertCircle className="toast-icon" aria-hidden="true" />;
-      case "warning":
-        return <FiAlertCircle className="toast-icon" aria-hidden="true" />;
-      default:
-        return null;
-    }
-  };
+  const Icon = ICONS[type];
 
   return (
     <div
       className={`toast toast-${type}`}
-      role="alert"
-      aria-live="polite"
-      aria-atomic="true"
+      role={type === "error" ? "alert" : "status"}
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
     >
-      {getIcon()}
-      <span className="toast-message">{message}</span>
-      <button
-        className="toast-close"
-        onClick={() => onClose(id)}
-        aria-label="Close notification"
-      >
+      {Icon && <Icon className="toast-icon" aria-hidden="true" />}
+      <div className="toast-message">
+        {message}
+        {action && (
+          <Button
+            variant="secondary"
+            size="small"
+            onClick={() => {
+              onClose(id);
+              action.onSelect();
+            }}
+          >
+            {action.label}
+          </Button>
+        )}
+      </div>
+      <button type="button" className="toast-close" onClick={() => onClose(id)} aria-label="Close notification">
         <FiX aria-hidden="true" />
       </button>
     </div>
@@ -52,11 +55,11 @@ Toast.propTypes = {
   notification: PropTypes.shape({
     id: PropTypes.oneOfType([PropTypes.string, PropTypes.number]).isRequired,
     message: PropTypes.string.isRequired,
-    type: PropTypes.oneOf(["success", "error", "info", "warning"]),
+    type: PropTypes.oneOf(["success", "error", "info"]),
     duration: PropTypes.number,
+    action: PropTypes.shape({ label: PropTypes.string.isRequired, onSelect: PropTypes.func.isRequired }),
   }).isRequired,
   onClose: PropTypes.func.isRequired,
 };
 
 export default Toast;
-

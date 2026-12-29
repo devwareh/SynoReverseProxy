@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useId } from "react";
 import PropTypes from "prop-types";
 import "./Select.css";
 
@@ -16,7 +16,8 @@ const Select = ({
   className = "",
   ...props
 }) => {
-  const selectId = id || name;
+  const generatedId = useId();
+  const selectId = id || name || generatedId;
   const errorId = error ? `${selectId}-error` : undefined;
   const helpId = helpText ? `${selectId}-help` : undefined;
   const describedBy = [errorId, helpId].filter(Boolean).join(" ") || undefined;

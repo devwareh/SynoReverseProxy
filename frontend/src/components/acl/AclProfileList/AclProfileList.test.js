@@ -73,7 +73,7 @@ describe("AclProfileList — loading state", () => {
 describe("AclProfileList — empty state", () => {
   test("shows empty state when profiles array is empty", () => {
     renderList({ profiles: [] });
-    expect(screen.getByText(/no access control profiles/i)).toBeInTheDocument();
+    expect(screen.getByText(/no access profiles yet/i)).toBeInTheDocument();
   });
 
   test("empty state includes 'Create your first profile' button", () => {
@@ -93,15 +93,14 @@ describe("AclProfileList — profile list", () => {
     expect(screen.getByText("Office")).toBeInTheDocument();
   });
 
-  test("renders rule pills for profiles that have rules", () => {
+  test("says in a sentence who gets in", () => {
     renderList();
-    expect(screen.getByText("192.168.1.0/24")).toBeInTheDocument();
-    expect(screen.getByText("All")).toBeInTheDocument(); // empty address pill
+    expect(screen.getByText("Only 192.168.1.0/24 can open it.")).toBeInTheDocument();
   });
 
-  test("shows 'No rules' message for profiles without rules", () => {
+  test("a profile without lines lets everyone in", () => {
     renderList();
-    expect(screen.getByText(/no rules/i)).toBeInTheDocument();
+    expect(screen.getByText("Everyone can open it.")).toBeInTheDocument();
   });
 
   test("New Profile button calls onNew", async () => {
