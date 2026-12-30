@@ -50,7 +50,7 @@ jobs:
           fail_ci_if_error: false
 
   frontend-build:
-    name: Frontend Tests and Build
+    name: Frontend Build
     runs-on: ubuntu-latest
 
     steps:
