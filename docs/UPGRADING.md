@@ -37,7 +37,13 @@ Your rules, your web login and your NAS connection stay as they are. Things to k
 
 12. **An import refuses more.** A rule with a timeout of 0, or with an access profile that doesn't exist on this NAS, isn't imported. The older versions accepted a timeout of 0.
 
-13. **`POST /create` is gone.** Use `POST /rules`.
+13. **`POST /create` is gone.** It never worked: every call ended in an error. `POST /rules` adds a rule, as before.
+
+14. **Some API answers are different.** This only matters for scripts:
+    - Errors: `detail` is now an object with a readable `message`, instead of a text.
+    - Changing a rule that doesn't exist answers 404, before 400.
+    - When the NAS refuses to list the rules, the answer is 502, before 200 with `"success": false`.
+    - Refused with 422: port 0, a timeout of 0, a host with `http://` or a path, and headers without a `name` or with a number as `value`. An access profile that doesn't exist gets 400.
 
 ## Going back to 1.6.2
 
