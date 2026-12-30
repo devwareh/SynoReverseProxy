@@ -242,7 +242,7 @@ The frontend is HTTPS on port 443 and the backend HTTP, unless you say otherwise
 
 ## Help and support
 
-- Found a bug or have a question? [Issues](https://github.com/devwareh/SynoReverseProxy/issues) and [Discussions](https://github.com/devwareh/SynoReverseProxy/discussions)
+- Found a bug or have a question? Open an [issue](https://github.com/devwareh/SynoReverseProxy/issues)
 - Want to help? Read [CONTRIBUTING.md](CONTRIBUTING.md), star the repository, or [sponsor it](https://github.com/sponsors/Coder-Pranav)
 
 MIT License, see [LICENSE](LICENSE).

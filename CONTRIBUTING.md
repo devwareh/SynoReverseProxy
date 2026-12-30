@@ -146,7 +146,7 @@ If you discover a security vulnerability, please follow our [Security Policy](do
 
 ## Questions?
 
-Feel free to open a [Discussion](../../discussions) for questions or ideas that don't fit into issues.
+Feel free to open an [issue](../../issues), also for questions and ideas.
 
 ## Release Process
 
