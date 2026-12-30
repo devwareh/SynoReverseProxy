@@ -36,6 +36,9 @@ _TRY_AGAIN_AFTER = 20
 _QUIET_AFTER_RESTART = 60
 _LONGEST_QUIET = 300
 _MOST_RESTARTS = 3
+_DAY = 24 * 60 * 60
+# A change that waited longer isn't made by itself, because the rule may have been changed elsewhere since
+_ASK_AFTER = _DAY
 
 # Changes of one topic replace each other while they wait
 _TOPIC = {
@@ -82,6 +85,7 @@ class Change:
     status: str = WAITING
     error: Optional[str] = None
     attempts: int = 0
+    created_at: float = field(default_factory=time.time)  # When someone last asked for it
     started_at: Optional[float] = None
     finished_at: Optional[float] = None
     # A request waits for the outcome, so it can't go on hold and nobody can replace it
@@ -155,7 +159,7 @@ class SaveLine:
                 raise LineError("This change isn't one that failed.")
             self._check_deleted(change)
             self._changes.remove(change)
-            change.status, change.error, change.finished_at = WAITING, None, None
+            change.status, change.error, change.finished_at, change.created_at = WAITING, None, None, time.time()
             self._changes.append(change)
             self._changed()
             self._ensure_thread()
@@ -221,9 +225,11 @@ class SaveLine:
                 continue
             if topic is None:
                 if old.kind == new.kind and old.payload == new.payload and old.status == WAITING:
+                    old.created_at = new.created_at
                     return old  # The same new rule, sent twice
             elif topic == "delete":
                 if old.status == WAITING and _TOPIC.get(old.kind) == "delete" and ids <= set(old.ids):
+                    old.created_at = new.created_at
                     return old
                 if old.ids and set(old.ids) <= ids:
                     self._changes.remove(old)
@@ -235,6 +241,7 @@ class SaveLine:
         # Another address may only be free after what waits in between. Then the new edit goes last.
         if waits and (_address(waits) == _address(new) or self._is_last(waits)):
             waits.kind, waits.label, waits.payload, waits.group = new.kind, new.label, new.payload, new.group
+            waits.created_at = new.created_at
             return waits
         self._changes.append(new)
         return new
@@ -294,9 +301,28 @@ class SaveLine:
             self._thread.start()
         self._cond.notify_all()
 
+    def _stop_old(self, now: float) -> None:
+        """Leave it to the user whether a change that waited very long is still wanted.
+
+        It counts as failed, so it can be tried again or dismissed, and stops nothing else.
+        """
+        old = [c for c in self._changes
+               if c.status in (WAITING, CHECKING) and not c.awaited and now - c.created_at > _ASK_AFTER]
+        for change in old:
+            days = int((now - change.created_at) // _DAY)
+            change.error = (
+                f"This has waited for {days} {'day' if days == 1 else 'days'}. "
+                + ("It may already have been made. " if change.status == CHECKING else "")
+                + "Try again to make it now, even if you changed something since. Or dismiss it."
+            )
+            change.status, change.finished_at = FAILED, now
+        if old:
+            self._changed()
+
     def _next(self) -> List[Change]:
         """The changes to make now. Empty when the thread has to wait."""
         now = time.time()
+        self._stop_old(now)
         if self._quiet_until > now:
             return []
         on_hold = self._hold and (self._hold["until"] is None or self._hold["until"] > now)

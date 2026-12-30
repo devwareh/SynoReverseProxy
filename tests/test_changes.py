@@ -548,6 +548,75 @@ def test_a_change_that_stops_the_app_each_time_ends_as_failed(connected, nas, mo
     assert [c["status"] for c in line.snapshot()["changes"]] == ["failed"]
 
 
+def _start_with(monkeypatch, *changes):
+    """Start the app with these in its file."""
+    save_line.file.write_text(json.dumps({"changes": [{"label": "x", "payload": {}, **change} for change in changes]}))
+    return _restart(monkeypatch)
+
+
+@pytest.mark.parametrize("hours, is_made", [(23, True), (25, False)])
+def test_a_change_that_waited_over_a_day_isnt_made_by_itself(connected, nas, monkeypatch, hours, is_made):
+    """The rule may have been changed with DSM or an older version meanwhile."""
+    rule_id = nas.add_rule()
+    _start_with(monkeypatch, {"kind": "delete", "ids": [rule_id], "created_at": time.time() - hours * 3600})
+    _all_finished(connected)
+    assert (rule_id not in nas.rules) is is_made
+    if not is_made:
+        (change,) = _changes(connected)
+        assert change["status"] == "failed" and "waited for 1 day." in change["error"]
+
+
+def test_an_old_change_can_be_made_or_dropped(connected, nas, monkeypatch):
+    first, second = nas.add_rule(fqdn="a.example.com"), nas.add_rule(fqdn="b.example.com")
+    old = {"kind": "turn-off", "created_at": time.time() - 3 * 86400}
+    _start_with(monkeypatch, {**old, "id": "1", "ids": [first]}, {**old, "id": "2", "ids": [second]})
+    _all_finished(connected)
+    assert ["waited for 3 days." in change["error"] for change in _changes(connected)] == [True, True]
+    _restart(monkeypatch)
+    assert _statuses(connected) == ["failed", "failed"], "Another restart must not make them either"
+    assert connected.post("/changes/1/retry").status_code == 200
+    assert connected.delete("/changes/2").status_code == 200
+    _all_finished(connected)
+    assert _statuses(connected) == ["done"]
+    assert nas.rules[first]["frontend"]["acl"] and not nas.rules[second]["frontend"]["acl"]
+
+
+def test_an_old_change_that_was_cut_off_isnt_repeated_by_itself(connected, nas, monkeypatch):
+    """Looking whether the NAS has it isn't enough: a newer edit looks like a lost one."""
+    rule_id = nas.add_rule(fqdn="new.example.com")
+    then = time.time() - 2 * 86400
+    _start_with(monkeypatch, {"kind": "update", "ids": [rule_id], "payload": {"rule": _rule(backend_port=1111)},
+                              "status": "saving", "attempts": 1, "created_at": then, "started_at": then})
+    _all_finished(connected)
+    (change,) = _changes(connected)
+    assert change["status"] == "failed" and "may already have been made" in change["error"]
+    assert nas.rules[rule_id]["backend"]["port"] == 8080
+
+
+def test_a_new_change_goes_past_an_old_one(connected, nas, monkeypatch):
+    """An old delete must not stand in the way of an edit."""
+    rule_id = nas.add_rule(fqdn="new.example.com")
+    _start_with(monkeypatch, {"kind": "delete", "ids": [rule_id], "created_at": time.time() - 2 * 86400})
+    _all_finished(connected)
+    _add(connected, "update", rule_id, rule=_rule(backend_port=2222))
+    _until(lambda: nas.rules[rule_id]["backend"]["port"] == 2222)
+
+
+def test_a_day_without_a_nas_login_also_counts(connected, nas):
+    """The app ran all the time, but nobody connected it to the NAS again."""
+    rule_id = nas.add_rule()
+    nas.sessions.clear()
+    nas.login_error = 400
+    _add(connected, "delete", rule_id)
+    _until(lambda: connected.get("/changes").json()["hold"])
+    save_line.unfinished()[0].created_at -= 2 * 86400
+    nas.login_error = None
+    connected.post("/changes/resume")
+    _all_finished(connected)
+    assert _statuses(connected) == ["failed"]
+    assert rule_id in nas.rules
+
+
 def test_a_damaged_file_is_kept(connected, nas):
     save_line.file.write_text('{"changes": [{"ki')
     save_line.start()
