@@ -10,4 +10,4 @@
  * - MINOR: New features (backward compatible)
  * - PATCH: Bug fixes (backward compatible)
  */
-export const APP_VERSION = "1.6.2";
+export const APP_VERSION = "1.7.0";
