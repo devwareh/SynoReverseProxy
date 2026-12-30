@@ -32,3 +32,20 @@ Your rules, your web login and your NAS connection stay as they are. Things to k
 9. **`APP_SESSION_SECRET_KEY` is gone.** It never had an effect.
 
 10. **Changes are saved one after another, in the background.** The page doesn't wait for DSM any more. Changes that haven't been saved yet are kept in `data/changes.json`, and the app goes on with them after a restart. Scripts work as before: `POST /rules` and the like still answer when the change is saved. They now also wait for the changes before them, and the web server ends a request after 5 minutes. For many changes, use `POST /changes` or `POST /rules/import?background=true`, and ask `GET /changes` how it is going.
+
+11. **Update both images together.** With only the new web UI, the rules still load, but saving fails with "Not Found".
+
+12. **An import refuses more.** A rule with a timeout of 0, or with an access profile that doesn't exist on this NAS, isn't imported. The older versions accepted a timeout of 0.
+
+## Going back to 1.6.2
+
+Your rules and your web login keep working. Before you go back:
+
+1. **Turn your rules on again.** 1.6.2 doesn't know about rules that are off. They stay closed to visitors until you edit them and choose another access profile, or none.
+2. **Wait until every change is saved.** Changes that still wait stay in `data/changes.json`. The app would save them at your next upgrade, over anything you changed in the meantime.
+
+Then go back:
+
+1. Put back your old Compose file, or take [the one of 1.6.2](https://github.com/devwareh/SynoReverseProxy/blob/v1.6.2/docker-compose.yml). 1.6.2 doesn't work with the new file: every request ends in an error.
+2. In that file, set the version of both images to `1.6.2` instead of `latest`.
+3. Run `docker compose up -d`.

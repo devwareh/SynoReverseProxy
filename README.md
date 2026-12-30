@@ -7,17 +7,21 @@
 
 A web application for managing reverse proxy rules on Synology NAS. Designed for Docker deployment with Portainer and Synology Container Manager.
 
+![The list of rules](docs/assets/screenshots/dashboard.png)
+
 ## Features
 
 - Manage reverse proxy rules through a web interface
 - Secure authentication with device tokens (OTP only needed once)
-- First-run setup wizard (no default passwords)
+- You choose the login at the first start (no default password)
 - Full CRUD operations on proxy rules
 - Turn rules off and on without deleting them
+- Rules as a list or as cards
+- Changes are saved in the background, so you can keep working
 - Import/Export rules as JSON
-- Search and filter rules
-- Access Control Profiles — restrict rules to specific IPs/subnets via ACL
-- Responsive design for mobile and desktop
+- Search by name, host, port or access profile
+- Access profiles: limit rules to certain IP addresses or subnets
+- Works on phones and desktops, in light or dark like your device
 
 ## Why use SynoReverseProxy?
 
@@ -28,13 +32,27 @@ While Synology's built-in reverse proxy is powerful (powered by Nginx), the inte
 | :--- | :--- | :--- |
 | **Engine** | Nginx (Native) | Nginx (Uses Native API) |
 | **Ease of Access** | ❌ **Heavy:** Must log into full DSM Desktop (slow load). | ✅ **Instant:** Dedicated lightweight web app. Mobile friendly. |
-| **Navigation** | ❌ **Manual:** You must type URL yourself to test. | ✅ **One-Click:** Direct "Open App" clickable pills for every rule. |
-| **Search & Find** | ⚠️ **Basic:** Simple text filter. | ✅ **Smart:** Real-time filtering by Name, Frontend Domain, or Backend Target. |
+| **Navigation** | ❌ **Manual:** You must type URL yourself to test. | ✅ **One-Click:** The address of every rule is a link that opens it. |
+| **Search & Find** | ⚠️ **Basic:** Simple text filter. | ✅ **Smart:** Filters while you type, by name, host, port or access profile. |
 | **Backup/Restore** | ❌ **Full System Only:** Can only backup *all* DSM settings. | ✅ **Granular:** Export *just* your proxy rules to JSON. Restore anywhere. |
 | **Workflow Speed** | ❌ **Slow:** Create New -> Type all 6 fields manually. | ✅ **Fast:** "Duplicate" button to clone an existing rule. |
 | **Bulk Actions** | ❌ **One by One:** Delete one at a time. | ✅ **Batch:** Select multiple rules -> delete them, or turn them on or off. |
 | **User Safety** | ⚠️ **High Risk:** Requires full Admin access to the entire NAS. | ✅ **Scoped:** Give a user access *only* to this app, keeping your NAS settings safe. |
 | **Validation** | ⚠️ **Post-Submit:** Tells you it failed *after* you save. | ✅ **Pre-Flight:** Checks for port conflicts *before* you submit. |
+
+## Screenshots
+
+**Edit a rule** beside the list:
+
+![Editing a rule beside the list](docs/assets/screenshots/edit-rule.png)
+
+**Rules as cards**, if you prefer them to the list:
+
+![Rules as cards](docs/assets/screenshots/cards.png)
+
+**On a phone:**
+
+<img src="docs/assets/screenshots/phone.png" alt="The list of rules on a phone" width="300">
 
 ## Pro Features
 
@@ -56,9 +74,7 @@ DSM can only delete a rule. The power button on a rule turns it off instead: vis
 ### ⏳ Saves in the Background
 DSM can take a while to save a change: it redoes the certificate files of every active rule each time, about 2 seconds a rule on one NAS. So your changes go into a line on the server, and DSM gets one at a time. You can keep working, change or cancel what still waits, or close the page. Each rule says whether it waits, is being saved, is saved or failed, and a failed change can be tried again. The times shown are estimates from your last saves. The line is kept in `data/changes.json` and goes on after a restart.
 
-![Dashboard](docs/assets/screenshots/dashboard.png)
-
-![Edit Rule](docs/assets/screenshots/edit-rule.png)
+![One rule is being turned off and another one waits](docs/assets/screenshots/saves.png)
 
 ## Quick Start
 
@@ -190,14 +206,14 @@ networks:
 
 1. Wait 30 seconds for containers to start
 2. Open your browser and go to: `http://your-nas-ip:8889`
-3. You'll see a **Setup Wizard** on first visit
-4. Create your admin username and password
-5. Click **Complete Setup**
-6. Login with your new credentials
+3. On the first visit you'll see **Create your admin account**
+4. Choose a username and password
+5. Click **Create account**
+6. Log in with them
 
 **Step 6: Verify Everything Works**
 
-1. After logging in, you should see the dashboard
+1. After logging in, you should see the list of your rules
 2. Try creating a reverse proxy rule to test
 3. Check File Station - you should see files in `/docker/SynoReverseProxy/config/`
 4. If files are owned by your user (not root), PUID/PGID is working correctly! ✅
@@ -249,7 +265,7 @@ docker compose logs -f
 
 ## First-Time Setup
 
-When you first access the web UI, you'll see a setup wizard:
+When you open the web UI for the first time:
 
 1. **Create Admin Account**: Set your username and password for the web interface
 2. **Synology Authentication**: The app will authenticate with your NAS using the credentials from environment variables
@@ -401,16 +417,16 @@ Saving can take longer than a script wants to wait. `POST /changes` puts a chang
 You can back up your reverse proxy rules to a JSON file and restore them later.
 
 ### Export (Backup)
-1. Click **Export** at the top of the page
+1. Click **Export** at the top of the page. On a phone, it is in the menu under your username
 2. A JSON file containing all your rules will be downloaded
 
 The file refers to access control profiles by their ID, but doesn't contain the profiles.
 
 ### Import (Restore)
-1. Click **Import** at the top of the page
+1. Click **Import** at the top of the page. On a phone, it is in the menu under your username
 2. Choose the JSON file
 
-**Note:** The import process is **additive**. It will create new rules but will **skip** any rules that conflict with existing ones (same hostname and port). It acts as a "merge" operation and will not delete or overwrite your existing rules. A rule whose access control profile doesn't exist on this NAS is refused, so that a restricted rule never becomes open to everyone.
+**Note:** The import process is **additive**. It will create new rules but will **skip** any rules that conflict with existing ones (same hostname and port). It acts as a "merge" operation and will not delete or overwrite your existing rules. A rule whose access control profile doesn't exist on this NAS is refused, so that a restricted rule never becomes open to everyone. A rule with a timeout of 0 is refused too.
 
 ## Troubleshooting
 

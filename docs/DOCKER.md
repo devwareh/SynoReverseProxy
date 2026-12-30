@@ -191,7 +191,7 @@ Portainer is a popular Docker management UI for NAS devices. Here's how to deplo
 The application uses three folders:
 
 - `./config` → `/app/config` - Stores the web login, and a `.env` file if you put one there
-- `./data` → `/app/data` - Stores sessions, encryption keys, and which rules are turned off
+- `./data` → `/app/data` - Stores sessions, encryption keys, which rules are turned off, and changes that aren't saved yet
 - `./logs` → `/app/logs` - Stores application logs
 
 They keep their content when the containers are replaced. Include `config` and `data` in your backups. Without `data/disabled_rules.json`, the app can't tell which access profile a turned-off rule had before, and asks you to choose one.
