@@ -10,7 +10,7 @@ RUN apt-get update && \
     gosu nobody true
 
 # Copy requirements first for better caching
-COPY requirements.txt .
+COPY requirements.txt constraints.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app/ ./app/

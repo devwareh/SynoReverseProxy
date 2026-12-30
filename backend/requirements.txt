@@ -1,3 +1,4 @@
+-c constraints.txt
 fastapi>=0.104.0
 # 0.31 is the first version that accepts networks in FORWARDED_ALLOW_IPS
 uvicorn[standard]>=0.31.0
