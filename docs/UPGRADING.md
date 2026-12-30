@@ -37,6 +37,8 @@ Your rules, your web login and your NAS connection stay as they are. Things to k
 
 12. **An import refuses more.** A rule with a timeout of 0, or with an access profile that doesn't exist on this NAS, isn't imported. The older versions accepted a timeout of 0.
 
+13. **`POST /create` is gone.** Use `POST /rules`.
+
 ## Going back to 1.6.2
 
 Your rules and your web login keep working. Before you go back:
