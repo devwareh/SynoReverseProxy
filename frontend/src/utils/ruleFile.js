@@ -24,15 +24,19 @@ export const readRulesFile = async (file) => {
   }
 };
 
-/** What to say about the rules in a file that won't be added. Null when all of them will. */
+/**
+ * What to say about the rules in a file that won't be added. Null when all of them will.
+ * It stays on screen until it is closed, so it promises nothing about the others: the panel in
+ * the corner tells how they are doing.
+ */
 export const describeImport = ({ queued = 0, failed = 0, skipped = 0, errors = [], skipped_rules: skippedRules = [] }) => {
   if (skipped === 0 && failed === 0) return null;
-  const lines = [queued > 0 ? `${countRules(queued)} will be added.` : "No rules to add."];
+  const lines = queued > 0 ? [] : ["No rules to add."];
   if (skipped > 0) {
     const names = skippedRules.slice(0, 5).map(({ rule }) => rule).join(", ");
-    lines.push(`${skipped} skipped, because the address is already in use${names ? `: ${names}` : ""}${skipped > 5 && names ? " and more" : ""}.`);
+    lines.push(`${countRules(skipped)} skipped, because the address is already in use${names ? `: ${names}` : ""}${skipped > 5 && names ? " and more" : ""}.`);
   }
-  if (failed > 0) lines.push(`${failed} can't be imported.`);
+  if (failed > 0) lines.push(`${countRules(failed)} can't be imported.`);
   errors.forEach(({ rule, error }) => lines.push(`${rule}: ${error}`.replace(/\bFQDN\b/g, "host")));
   return lines.join("\n");
 };
