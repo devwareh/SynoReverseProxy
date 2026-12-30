@@ -15,9 +15,10 @@ def _load_env_file(path) -> None:
 
     Compose passes every variable it knows to the container, blank when it isn't
     set, so a blank variable counts as unset here and the file's value is used.
-    ``$`` is taken literally: passwords may contain it.
+    ``${NAME}`` is replaced by that variable, also in single quotes. Any other ``$`` is
+    taken literally: passwords may contain it.
     """
-    for name, value in dotenv_values(path, interpolate=False).items():
+    for name, value in dotenv_values(path).items():
         if value and not os.environ.get(name):
             os.environ[name] = value
 

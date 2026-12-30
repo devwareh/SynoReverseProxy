@@ -111,6 +111,8 @@ Docker Compose reads that file by itself, but not when you name files with `-f`,
 
 **Special characters**: in `.env`, put a value in single quotes, for example `SYNOLOGY_PASSWORD='pa$$word #1'`. Written directly into a Compose file, a `$` has to be doubled: `$$`.
 
+**Variables**: `${NAME}` is replaced by the value of `NAME`, for example `SYNOLOGY_NAS_URL=http://${NAS_IP}:5000`. In `config/.env` that also happens in single quotes, so a password that contains `${` doesn't work there. Set such a password in the `.env` next to `docker-compose.yml`, in single quotes.
+
 **HTTPS**: to open the web UI with `https://`, create a reverse proxy rule for it in DSM (to `localhost:8889`) and set `APP_USE_HTTPS=true`.
 
 ## Deployment Methods

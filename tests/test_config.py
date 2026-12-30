@@ -32,17 +32,31 @@ def test_blank_and_broken_numbers_use_the_default(monkeypatch):
 
 
 def test_env_file(monkeypatch, tmp_path):
-    """Values are taken literally, and a blank variable doesn't hide the file."""
+    """A blank variable doesn't hide the file."""
     env_file = tmp_path / ".env"
-    env_file.write_text("SYNOLOGY_PASSWORD='pa$HOME ${USER}#*'\nSYNOLOGY_USERNAME=from-file\nSYNOLOGY_OTP_CODE=\n")
+    env_file.write_text("SYNOLOGY_PASSWORD='pa$HOME $$(id) `id`#*'\nSYNOLOGY_USERNAME=from-file\nSYNOLOGY_OTP_CODE=\n")
     monkeypatch.setenv("SYNOLOGY_PASSWORD", "")
     monkeypatch.setenv("SYNOLOGY_USERNAME", "from-environment")
     monkeypatch.setenv("SYNOLOGY_OTP_CODE", "")
     config._load_env_file(env_file)
     settings = Settings()
-    assert settings.synology_password == "pa$HOME ${USER}#*"
+    assert settings.synology_password == "pa$HOME $$(id) `id`#*"
     assert settings.synology_username == "from-environment"
     assert settings.synology_otp_code is None
+
+
+def test_env_file_fills_in_variables(monkeypatch, tmp_path):
+    """${NAME} works as it did up to 1.6.2. Nothing is ever run."""
+    env_file = tmp_path / ".env"
+    env_file.write_text("NAS_IP=192.168.1.5\nSYNOLOGY_NAS_URL=http://${NAS_IP}:${NAS_PORT}\nSYNOLOGY_PASSWORD='$(id)${NAS_IP}'\n")
+    monkeypatch.setenv("NAS_PORT", "5000")
+    monkeypatch.setenv("NAS_IP", "")
+    monkeypatch.setenv("SYNOLOGY_NAS_URL", "")
+    monkeypatch.setenv("SYNOLOGY_PASSWORD", "")
+    config._load_env_file(env_file)
+    settings = Settings()
+    assert settings.synology_nas_url == "http://192.168.1.5:5000"
+    assert settings.synology_password == "$(id)192.168.1.5", "Also in single quotes"
 
 
 def test_missing_nas_login(monkeypatch):
