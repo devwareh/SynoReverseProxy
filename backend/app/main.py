@@ -69,7 +69,7 @@ if is_development:
         "http://127.0.0.1:18888",
     ]
     # Also allow local network IP addresses using regex.
-    # This allows access from other devices on the same network (e.g., 192.168.0.210:8889)
+    # This allows access from other devices on the same network (e.g., 192.168.1.50:8889)
     # Pattern: http:// or https:// followed by private IP, then allowed ports
     allow_origin_regex = r"https?://(192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2[0-9]|3[01])\.\d+\.\d+|localhost|127\.0\.0\.1|0\.0\.0\.0):(3000|3001|8888|8889|8890|18888)"
 
