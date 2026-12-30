@@ -136,6 +136,7 @@ class SaveLine:
         waits, because saving both would only take twice as long.
         """
         with self._cond:
+            self._stop_old(time.time())  # A new change must not bring an old one back
             for change in new:
                 self._check_deleted(change)
             added = [self._join(change) for change in new]
@@ -229,7 +230,8 @@ class SaveLine:
                     return old  # The same new rule, sent twice
             elif topic == "delete":
                 if old.status == WAITING and _TOPIC.get(old.kind) == "delete" and ids <= set(old.ids):
-                    old.created_at = new.created_at
+                    if ids == set(old.ids):
+                        old.created_at = new.created_at
                     return old
                 if old.ids and set(old.ids) <= ids:
                     self._changes.remove(old)
@@ -309,6 +311,10 @@ class SaveLine:
         old = [c for c in self._changes
                if c.status in (WAITING, CHECKING) and not c.awaited and now - c.created_at > _ASK_AFTER]
         for change in old:
+            later = self._changes[self._changes.index(change) + 1:]
+            if any(not c.is_finished and _is_about_the_same(c, change) for c in later):
+                self._changes.remove(change)  # Trying it again would undo the newer one
+                continue
             days = int((now - change.created_at) // _DAY)
             change.error = (
                 f"This has waited for {days} {'day' if days == 1 else 'days'}. "

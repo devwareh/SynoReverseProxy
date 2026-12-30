@@ -617,6 +617,57 @@ def test_a_day_without_a_nas_login_also_counts(connected, nas):
     assert rule_id in nas.rules
 
 
+@pytest.fixture
+def on_hold(connected):
+    """Everything waits, as after a refused NAS login, until the returned function is called."""
+    save_line._hold = {"reason": "login", "message": "", "until": None}
+
+    def go_on():
+        connected.post("/changes/resume")
+        _all_finished(connected)
+    return go_on
+
+
+def _make_older(hours):
+    for change in save_line.unfinished():
+        change.created_at -= hours * 3600
+
+
+@pytest.mark.parametrize("kind", ["create", "update", "delete"])
+def test_asking_for_the_same_again_counts_from_then(connected, nas, on_hold, kind):
+    rule_id = nas.add_rule(fqdn="a.example.com")
+    ids = [] if kind == "create" else [rule_id]
+    body = {} if kind == "delete" else {"rule": _rule("b.example.com" if kind == "create" else "a.example.com")}
+    _add(connected, kind, *ids, **body)
+    _make_older(20)
+    _add(connected, kind, *ids, **body)
+    _make_older(20)
+    on_hold()
+    assert [(c["kind"], c["status"]) for c in _changes(connected)] == [(kind, "done")]
+
+
+def test_a_new_delete_doesnt_bring_back_an_old_bigger_one(connected, nas, on_hold):
+    first, second = nas.add_rule(fqdn="a.example.com"), nas.add_rule(fqdn="b.example.com")
+    _add(connected, "delete", first, second)
+    _make_older(48)
+    _add(connected, "delete", first)
+    on_hold()
+    assert first not in nas.rules and second in nas.rules
+
+
+def test_an_old_edit_doesnt_stay_beside_a_newer_one(connected, nas, on_hold):
+    """Trying the old one again would undo the newer one."""
+    rule_id, other = nas.add_rule(fqdn="a.example.com"), nas.add_rule(fqdn="b.example.com")
+    _add(connected, "update", rule_id, rule=_rule("a.example.com", backend_port=1111))
+    _add(connected, "update", other, rule=_rule("b.example.com", backend_port=1))
+    _make_older(20)
+    _add(connected, "update", rule_id, rule=_rule("c.example.com", backend_port=2222))
+    _make_older(10)
+    on_hold()
+    assert nas.rules[rule_id]["backend"]["port"] == 2222
+    assert [c["ids"] for c in _changes(connected) if c["status"] == "failed"] == [[other]]
+
+
 def test_a_damaged_file_is_kept(connected, nas):
     save_line.file.write_text('{"changes": [{"ki')
     save_line.start()
