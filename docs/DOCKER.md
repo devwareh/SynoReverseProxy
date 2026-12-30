@@ -81,7 +81,7 @@ Docker Compose reads that file by itself, but not when you name files with `-f`,
 | Variable | Description | Default |
 | -------- | ----------- | ------- |
 | `APP_USERNAME` | Pre-set web UI username. The setup wizard then only asks for the password | - |
-| `APP_PASSWORD` | Pre-set web UI password (skips setup wizard) | - |
+| `APP_PASSWORD` | Pre-set web UI password (skips setup wizard). Changing it here also changes the login | - |
 | `APP_DISABLE_AUTH` | No web login at all. Only use this when something else keeps strangers out | `false` |
 | `APP_SESSION_EXPIRY_SECS` | Web session lifetime in seconds | `3600` (1 hour) |
 | `APP_REMEMBER_ME_EXPIRY_SECS` | "Remember me" session lifetime in seconds | `2592000` (30 days) |
@@ -142,6 +142,15 @@ Docker Compose reads that file by itself, but not when you name files with `-f`,
    docker compose down
    ```
 
+### Installing Portainer
+
+1. In Container Manager, open **Registry**, search for `portainer` and download `portainer/portainer-ce`.
+2. Open **Container > Create** and set:
+   - Container name: `portainer`
+   - Port: `9000:9000`
+   - Volume: `/var/run/docker.sock:/var/run/docker.sock`
+3. Start the container and open `http://your-nas-ip:9000`.
+
 ### Method 2: Portainer
 
 Portainer is a popular Docker management UI for NAS devices. Here's how to deploy using Portainer:
@@ -195,6 +204,14 @@ The application uses three folders:
 - `./logs` → `/app/logs` - Stores application logs
 
 They keep their content when the containers are replaced. Include `config` and `data` in your backups. Without `data/disabled_rules.json`, the app can't tell which access profile a turned-off rule had before, and asks you to choose one.
+
+## File Ownership (PUID/PGID)
+
+Without `PUID` and `PGID`, the backend runs as root, and its files belong to root. With them, the files belong to you, so you can edit and back them up in File Station, and the app has fewer rights.
+
+1. Run `id` on the NAS, for example over SSH. It shows something like `uid=1026(you) gid=100(users)`.
+2. Set `PUID=1026` and `PGID=100` with your own numbers.
+3. Run `docker compose up -d`.
 
 ## Network Configuration
 

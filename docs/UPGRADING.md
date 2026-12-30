@@ -31,7 +31,7 @@ Your rules, your web login and your NAS connection stay as they are. Things to k
 
 9. **`APP_SESSION_SECRET_KEY` is gone.** It never had an effect.
 
-10. **Changes are saved one after another, in the background.** The page doesn't wait for DSM any more. Changes that haven't been saved yet are kept in `data/changes.json`, and the app goes on with them after a restart. Scripts work as before: `POST /rules` and the like still answer when the change is saved. They now also wait for the changes before them, and the web server ends a request after 5 minutes. For many changes, use `POST /changes` or `POST /rules/import?background=true`, and ask `GET /changes` how it is going.
+10. **Changes are saved one after another, in the background.** The page doesn't wait for DSM any more. Changes that haven't been saved yet are kept in `data/changes.json`, and the app goes on with them after a restart. Scripts work as before: `POST /rules` and the like still answer when the change is saved. They now also wait for the changes before them, and the web server ends a request after 5 minutes. For many changes, use `POST /changes` or `POST /rules/import?background=true`, and ask `GET /changes` how it is going. A change that has waited for more than a day isn't made by itself: the page asks you to try it again or dismiss it.
 
 11. **Update both images together.** With only the new web UI, the rules still load, but saving fails with "Not Found".
 
@@ -42,7 +42,7 @@ Your rules, your web login and your NAS connection stay as they are. Things to k
 Your rules and your web login keep working. Before you go back:
 
 1. **Turn your rules on again.** 1.6.2 doesn't know about rules that are off. They stay closed to visitors until you edit them and choose another access profile, or none.
-2. **Wait until every change is saved.** Changes that still wait stay in `data/changes.json`. The app would save them at your next upgrade, over anything you changed in the meantime.
+2. **Wait until every change is saved.** Changes that still wait stay in `data/changes.json`. If you upgrade again within a day, the app makes them, over anything you changed in the meantime. After a day, it asks you first.
 
 Then go back:
 
