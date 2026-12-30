@@ -1,10 +1,28 @@
-// Common header presets
+// Common header presets: a button that adds one or more headers. `help` explains what each one is for; it is never sent to the NAS.
 export const HEADER_PRESETS = [
-  { name: "X-Forwarded-For", value: "$remote_addr" },
-  { name: "X-Real-IP", value: "$remote_addr" },
-  { name: "X-Forwarded-Proto", value: "$scheme" },
-  { name: "Upgrade", value: "$http_upgrade" },
-  { name: "Connection", value: "$connection_upgrade" },
+  {
+    name: "X-Forwarded-For",
+    headers: [{ name: "X-Forwarded-For", value: "$remote_addr" }],
+    help: "Tells the app the visitor's real IP address. Without it, every visit seems to come from the NAS.",
+  },
+  {
+    name: "X-Real-IP",
+    headers: [{ name: "X-Real-IP", value: "$remote_addr" }],
+    help: "The visitor's real IP address too, under the name that some apps look for instead.",
+  },
+  {
+    name: "X-Forwarded-Proto",
+    headers: [{ name: "X-Forwarded-Proto", value: "$scheme" }],
+    help: "Tells the app whether the visitor used http or https. It fixes endless redirects and http links on https pages.",
+  },
+  {
+    name: "WebSocket",
+    headers: [
+      { name: "Upgrade", value: "$http_upgrade" },
+      { name: "Connection", value: "$connection_upgrade" },
+    ],
+    help: "Adds Upgrade and Connection. Pages that update live need both, like Home Assistant or Portainer.",
+  },
 ];
 
 // Protocol options
@@ -23,7 +41,8 @@ export const HTTP_VERSION_OPTIONS = [
 export const DEFAULT_RULE_FIELDS = {
   description: "",
   backend_fqdn: "",
-  backend_port: 5000,
+  // Empty on purpose: DSM's own login page answers on port 5000
+  backend_port: "",
   frontend_fqdn: "",
   frontend_port: 443,
   backend_protocol: 0,
@@ -37,17 +56,4 @@ export const DEFAULT_RULE_FIELDS = {
   proxy_intercept_errors: false,
   acl: null,
 };
-
-// Keyboard shortcuts
-export const KEYBOARD_SHORTCUTS = {
-  NEW_RULE: { key: 'n', ctrl: true, label: 'Create new rule' },
-  SEARCH: { key: 'f', ctrl: true, label: 'Focus search' },
-  EXPORT: { key: 'e', ctrl: true, shift: true, label: 'Export rules' },
-  IMPORT: { key: 'i', ctrl: true, shift: true, label: 'Import rules' },
-  COMMAND_PALETTE: { key: 'k', ctrl: true, label: 'Open command palette' },
-  ESCAPE: { key: 'Escape', label: 'Close modal/dialog' },
-};
-
-// Re-export version info
-export { APP_VERSION, VERSION_INFO } from './version';
 

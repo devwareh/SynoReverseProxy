@@ -1,27 +1,13 @@
-import React from "react";
-import PropTypes from "prop-types";
-import { FiShield } from "react-icons/fi";
 import { Button, Input } from "../../common";
 import Modal from "../../modals/Modal/Modal";
+import "./FirstLoginModal.css";
 
-function FirstLoginModal({
-  isOpen,
-  isReauth,
-  otpCode,
-  onOtpChange,
-  loading,
-  onCancel,
-  onSubmit,
-}) {
+function FirstLoginModal({ otpCode, onOtpChange, error, loading, onCancel, onSubmit }) {
   return (
     <Modal
-      isOpen={isOpen}
       onClose={onCancel}
-      title={
-        <>
-          <FiShield /> {isReauth ? "Re-authenticate with NAS" : "2FA Authentication Required"}
-        </>
-      }
+      title="Connect to your NAS"
+      size="small"
       footer={
         <>
           <Button variant="secondary" onClick={onCancel} disabled={loading}>
@@ -31,31 +17,28 @@ function FirstLoginModal({
             variant="primary"
             onClick={onSubmit}
             loading={loading}
-            disabled={loading || otpCode.trim().length === 0}
+            disabled={otpCode.length !== 6}
           >
-            {isReauth ? "Re-authenticate" : "Authenticate"}
+            Connect
           </Button>
         </>
       }
     >
-      <p>
-        {isReauth
-          ? "Your NAS session has expired. Please enter the current OTP code from your authenticator app to reconnect."
-          : "Your Synology account has two-factor authentication enabled. Please enter the current OTP code from your authenticator app to complete setup."}
-      </p>
+      <p>Your NAS asks for a one-time code. Enter the current one from your authenticator app.</p>
       <Input
-        label="OTP Code"
+        label="6-digit code"
+        className="otp-field"
         id="otp-code"
         type="text"
         inputMode="numeric"
         pattern="[0-9]{6}"
         required
         value={otpCode}
-        onChange={(e) => onOtpChange(e.target.value)}
-        placeholder="Enter 6-digit OTP code"
-        maxLength={6}
-        onKeyPress={(e) => {
-          if (e.key === "Enter" && !loading && otpCode.trim().length > 0) {
+        onChange={(e) => onOtpChange(e.target.value.replace(/\D/g, "").slice(0, 6))}
+        error={error}
+        autoComplete="one-time-code"
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !loading && otpCode.length === 6) {
             onSubmit();
           }
         }}
@@ -63,16 +46,6 @@ function FirstLoginModal({
     </Modal>
   );
 }
-
-FirstLoginModal.propTypes = {
-  isOpen: PropTypes.bool.isRequired,
-  isReauth: PropTypes.bool.isRequired,
-  otpCode: PropTypes.string.isRequired,
-  onOtpChange: PropTypes.func.isRequired,
-  loading: PropTypes.bool.isRequired,
-  onCancel: PropTypes.func.isRequired,
-  onSubmit: PropTypes.func.isRequired,
-};
 
 export default FirstLoginModal;
 

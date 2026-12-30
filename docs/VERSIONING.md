@@ -14,10 +14,11 @@ The project version is stored in the `VERSION` file at the project root:
 
 ### Backend
 - `backend/app/core/version.py` reads from `VERSION` file at runtime
+- The Docker image doesn't contain that file. The release workflow passes the version in as `APP_VERSION`
 - No manual updates needed
 
 ### Frontend
-- `frontend/package.json` version is manually synced
+- `frontend/package.json` and `package-lock.json` are updated by `bump-version.sh`
 - `frontend/src/utils/version.js` is auto-generated from `VERSION`
 - Build process automatically syncs version before building
 
@@ -43,9 +44,11 @@ Use the `bump-version.sh` script:
 
 This script will:
 1. Update the `VERSION` file
-2. Update `frontend/package.json`
+2. Update `frontend/package.json` and `package-lock.json`
 3. Regenerate `frontend/src/utils/version.js`
-4. Show you the next steps (commit, tag, push)
+4. Commit, create the tag, and push both after you confirm
+
+It only runs on `main`, without uncommitted changes.
 
 ### Manual
 
@@ -53,23 +56,15 @@ If you need to update manually:
 
 1. Edit `VERSION` file
 2. Run `cd frontend && npm run sync-version`
-3. Update `frontend/package.json` version field
+3. Run `cd frontend && npm version X.Y.Z --no-git-tag-version`
 
 ## Docker Builds
 
-The Docker build process automatically syncs versions:
-
-- **Frontend Dockerfile**: Runs `npm run sync-version` before building
-- **Backend**: Reads `VERSION` file at container startup
+The release workflow reads `VERSION` and passes it to both images as the build argument `APP_VERSION`. An image that you build yourself with `docker-compose.build.yml` shows `dev` as the backend's version, unless you set `APP_VERSION`.
 
 ## CI/CD Integration
 
-When creating releases:
-
-1. Bump version: `./bump-version.sh minor`
-2. Commit changes: `git add -A && git commit -m "chore: Bump version to X.Y.Z"`
-3. Create tag: `git tag vX.Y.Z`
-4. Push: `git push && git push --tags`
+Run `./bump-version.sh minor` on `main` and confirm the push.
 
 The GitHub Actions workflow will automatically build and publish Docker images with the correct version tag.
 
@@ -77,4 +72,4 @@ The GitHub Actions workflow will automatically build and publish Docker images w
 
 - **Backend API**: `/` endpoint returns version info
 - **Frontend UI**: Footer displays version from `APP_VERSION`
-- **Docker Images**: Tagged with version from `VERSION` file
+- **Docker Images**: Tagged with the version of the Git tag, without the `v`

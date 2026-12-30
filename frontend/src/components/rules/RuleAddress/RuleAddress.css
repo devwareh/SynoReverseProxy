@@ -1,0 +1,43 @@
+/* As much of the address as differs from other rules. A long one takes a second line. */
+.address {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.address-frontend .address-port {
+  font-weight: 600;
+}
+
+.address-backend {
+  color: var(--muted);
+}
+
+.address-scheme-plain {
+  color: var(--warn);
+}
+
+.address-link {
+  color: var(--text);
+  text-decoration: none;
+}
+
+/* Opens the address, so it looks like something to press */
+.address-link .address-host {
+  text-decoration: underline;
+  text-decoration-color: var(--edge);
+  text-underline-offset: 3px;
+}
+
+.address-link:hover .address-host {
+  color: var(--accent);
+  text-decoration-color: currentColor;
+}
+
+/* A finger needs room to hit it */
+@media (pointer: coarse) {
+  .address-link {
+    display: inline-block;
+    padding: calc((var(--control) - 19px) / 2) 0;
+  }
+}

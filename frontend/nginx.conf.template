@@ -1,56 +1,75 @@
+# docker-entrypoint.sh fills in ${NGINX_PORT} and ${BACKEND_PORT}.
+
+# Headers are set once, for the whole server. An add_header inside a location would
+# silently drop all the ones from the server block. An empty value sends no header.
+map $uri $cache_control {
+    default                                "no-cache";
+    ~^/static/                             "public, max-age=31536000, immutable";
+    ~^/(auth|rules|acl|changes|version)(/|$)   "no-store";
+}
+
+map $uri $content_security_policy {
+    default                                "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'";
+    # FastAPI's documentation pages load their scripts from a CDN
+    ~^/(docs|redoc)(/|$)                   "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://fastapi.tiangolo.com https://cdn.redoc.ly; worker-src blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'";
+}
+
+# An open page asks for the waiting changes over and over, which would fill the log
+map "$request_method $uri" $is_logged {
+    default                                1;
+    "GET /changes"                         0;
+}
+
 server {
     listen ${NGINX_PORT};
     server_name _;
     root /usr/share/nginx/html;
     index index.html;
+    access_log /var/log/nginx/access.log combined if=$is_logged;
 
-    # Gzip compression
+    server_tokens off;
+
     gzip on;
     gzip_vary on;
     gzip_min_length 1024;
-    gzip_types text/plain text/css text/xml text/javascript application/x-javascript application/xml+rss application/json application/javascript;
+    gzip_types text/plain text/css text/xml text/javascript application/x-javascript application/xml+rss application/json application/javascript image/svg+xml;
 
-    # Security headers
+    # Strict-Transport-Security is left out on purpose. Browsers apply it to every port
+    # of a hostname, so it would lock people out of DSM on http://nas:5000.
+    add_header Content-Security-Policy $content_security_policy always;
     add_header X-Frame-Options "SAMEORIGIN" always;
     add_header X-Content-Type-Options "nosniff" always;
-    add_header X-XSS-Protection "1; mode=block" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Permissions-Policy "geolocation=(), microphone=(), camera=()" always;
+    # Without "always", so that an error is never cached for a year
+    add_header Cache-Control $cache_control;
 
-    # API Reverse Proxy
-    # This proxies API requests to the backend container, avoiding CORS issues.
-    # We match the top-level API routes directly, including ACL management.
-    location ~ ^/(auth|rules|acl|import-export|version|docs|openapi.json) {
+    # Room for a large import file, and an end for clients that never finish sending
+    client_max_body_size 10m;
+    client_header_timeout 30s;
+    client_body_timeout 30s;
+
+    # The API. The browser only ever talks to this address, so CORS isn't involved.
+    location ~ ^/(auth|rules|acl|changes|version|docs|redoc|openapi\.json)(/|$) {
         proxy_pass http://backend:${BACKEND_PORT};
         proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection 'upgrade';
-        proxy_set_header Host $host;
-        proxy_cache_bypass $http_upgrade;
+        proxy_set_header Host $http_host;
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
 
-        # Increase timeout for long-running imports/exports
+        proxy_connect_timeout 10s;
+        # Importing many rules takes a while
         proxy_read_timeout 300s;
-        proxy_connect_timeout 300s;
         proxy_send_timeout 300s;
     }
 
-    # Cache static assets
-    location ~* \.(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2|ttf|eot)$ {
-        expires 1y;
-        add_header Cache-Control "public, immutable";
+    # File names in /static/ change with their content
+    location /static/ {
+        try_files $uri =404;
     }
 
-    # Handle React Router (SPA routing)
     location / {
         try_files $uri $uri/ /index.html;
     }
-
-    # Don't cache index.html
-    location = /index.html {
-        add_header Cache-Control "no-cache, no-store, must-revalidate";
-        add_header Pragma "no-cache";
-        add_header Expires "0";
-    }
 }
-

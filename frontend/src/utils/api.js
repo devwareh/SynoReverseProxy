@@ -20,16 +20,6 @@ const api = axios.create({
   withCredentials: true, // Include cookies in requests
 });
 
-// Request interceptor
-api.interceptors.request.use(
-  (config) => {
-    return config;
-  },
-  (error) => {
-    return Promise.reject(error);
-  }
-);
-
 // Response interceptor for error handling
 api.interceptors.response.use(
   (response) => response,
@@ -56,9 +46,9 @@ api.interceptors.response.use(
       // probe in App.js and must not log the user out of the web UI.
       //
       // Contract note: requires_first_login is set on 401s from the rules API
-      // (dependencies.py). The /auth/first-login endpoint currently returns 400
-      // for 2FA errors and sets requires_otp — a separate field on a different
-      // HTTP status code. If that contract changes, both paths need to be revisited.
+      // (dependencies.py). The /auth/first-login endpoint returns 400 for 2FA
+      // errors and sets requires_otp — a separate field on a different HTTP
+      // status code. If that contract changes, both paths need to be revisited.
       const isWebAuthRequired =
         errorDetail &&
         typeof errorDetail === 'object' &&
@@ -67,6 +57,9 @@ api.interceptors.response.use(
 
       if (isWebAuthRequired) {
         window.dispatchEvent(new CustomEvent('auth:logout'));
+      } else if (errorDetail?.requires_first_login === true && error.config?.method !== 'get') {
+        // Loading the list shows its own message; a save or a delete has none
+        window.dispatchEvent(new CustomEvent('nas:login-required'));
       }
     }
     return Promise.reject(error);
@@ -76,16 +69,13 @@ api.interceptors.response.use(
 // API methods
 export const rulesAPI = {
   getAll: () => api.get('/rules'),
-  getById: (id) => api.get(`/rules/${id}`),
-  create: (data) => api.post('/rules', data),
-  update: (id, data) => api.put(`/rules/${id}`, data),
-  delete: (id) => api.delete(`/rules/${id}`),
-  bulkDelete: (ids) => api.post('/rules/bulk-delete', ids),
+  getById: (id) => api.get(`/rules/${encodeURIComponent(id)}`),
   export: () => api.get('/rules/export'),
-  import: (rules) => api.post('/rules/import', { rules }),
+  /** Puts the rules in the line of changes. The answer says which ones can't be imported. */
+  import: (rules) => api.post('/rules/import', { rules }, { params: { background: true } }),
   validate: (data, excludeId = null) => {
-    const url = excludeId ? `/rules/validate?exclude_rule_id=${excludeId}` : '/rules/validate';
-    return api.post(url, data);
+    const params = excludeId ? { exclude_rule_id: excludeId } : undefined;
+    return api.post('/rules/validate', data, { params });
   },
 };
 
@@ -98,28 +88,29 @@ export const aclAPI = {
    * @returns {Promise<import('axios').AxiosResponse>}
    */
   getAll: () => api.get('/acl'),
+};
 
+/**
+ * Everything that changes the NAS. It takes the NAS a while to save, so changes wait in a
+ * line on the server. Each of these answers at once, with the line as it is then.
+ */
+export const changesAPI = {
+  getAll: () => api.get('/changes'),
   /**
-   * Create a new ACL profile.
-   * @param {Object} data - The ACL profile data.
-   * @returns {Promise<import('axios').AxiosResponse>}
+   * @param {Object} change
+   * @param {string} change.kind - create, update, delete, turn-on, turn-off,
+   *   profile-create, profile-update or profile-delete.
+   * @param {string[]} [change.ids] - The rules, or the access profile.
+   * @param {Object} [change.names] - Their names by ID, to report how it goes.
+   * @param {Object} [change.rule] - What the rule should be.
+   * @param {Object} [change.profile] - What the access profile should be.
    */
-  create: (data) => api.post('/acl', data),
-
-  /**
-   * Update an existing ACL profile.
-   * @param {string} uuid - The unique identifier of the ACL profile.
-   * @param {Object} data - The updated ACL profile data.
-   * @returns {Promise<import('axios').AxiosResponse>}
-   */
-  update: (uuid, data) => api.put(`/acl/${uuid}`, data),
-
-  /**
-   * Delete an ACL profile.
-   * @param {string} uuid - The unique identifier of the ACL profile.
-   * @returns {Promise<import('axios').AxiosResponse>}
-   */
-  delete: (uuid) => api.delete(`/acl/${uuid}`),
+  add: (change) => api.post('/changes', change),
+  retry: (id) => api.post(`/changes/${encodeURIComponent(id)}/retry`),
+  /** Cancel a change that waits, or stop showing one that failed. */
+  remove: (id) => api.delete(`/changes/${encodeURIComponent(id)}`),
+  /** Try again after the NAS couldn't be reached. */
+  resume: () => api.post('/changes/resume'),
 };
 
 export const authAPI = {
@@ -140,6 +131,5 @@ export const authAPI = {
     api.post('/auth/change-password', { current_password: currentPassword, new_password: newPassword }),
 };
 
-export default api;
 export { API_BASE };
 

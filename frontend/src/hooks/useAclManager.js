@@ -10,7 +10,11 @@ export default function useAclManager() {
   const [showAclManager, setShowAclManager] = useState(false);
   const [aclVersion, setAclVersion] = useState(0);
 
-  const openAclManager = useCallback(() => {
+  const [profileDraft, setProfileDraft] = useState(null);
+
+  /** With a draft, the window opens on the form with what was entered before. */
+  const openAclManager = useCallback((draft = null) => {
+    setProfileDraft(draft);
     setShowAclManager(true);
   }, []);
 
@@ -19,5 +23,5 @@ export default function useAclManager() {
     setAclVersion((v) => v + 1);
   }, []);
 
-  return { showAclManager, aclVersion, openAclManager, closeAclManager };
+  return { showAclManager, profileDraft, aclVersion, openAclManager, closeAclManager };
 }

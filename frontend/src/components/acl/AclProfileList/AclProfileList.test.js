@@ -1,22 +1,6 @@
-import React from "react";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import AclProfileList from "./AclProfileList";
-
-// Mock ConfirmDialog to avoid portal complexity
-jest.mock("../../modals/ConfirmDialog/ConfirmDialog", () => {
-  return function MockConfirmDialog({ isOpen, onConfirm, onClose, title, message, confirmText }) {
-    if (!isOpen) return null;
-    return (
-      <div data-testid="confirm-dialog">
-        <span data-testid="confirm-title">{title}</span>
-        <span data-testid="confirm-message">{message}</span>
-        <button onClick={onConfirm}>{confirmText || "Confirm"}</button>
-        <button onClick={onClose}>Cancel</button>
-      </div>
-    );
-  };
-});
 
 // ─── fixtures ────────────────────────────────────────────────────────────────
 
@@ -73,7 +57,7 @@ describe("AclProfileList — loading state", () => {
 describe("AclProfileList — empty state", () => {
   test("shows empty state when profiles array is empty", () => {
     renderList({ profiles: [] });
-    expect(screen.getByText(/no access control profiles/i)).toBeInTheDocument();
+    expect(screen.getByText(/no access profiles yet/i)).toBeInTheDocument();
   });
 
   test("empty state includes 'Create your first profile' button", () => {
@@ -93,15 +77,14 @@ describe("AclProfileList — profile list", () => {
     expect(screen.getByText("Office")).toBeInTheDocument();
   });
 
-  test("renders rule pills for profiles that have rules", () => {
+  test("says in a sentence who gets in", () => {
     renderList();
-    expect(screen.getByText("192.168.1.0/24")).toBeInTheDocument();
-    expect(screen.getByText("All")).toBeInTheDocument(); // empty address pill
+    expect(screen.getByText("Only 192.168.1.0/24 can open it.")).toBeInTheDocument();
   });
 
-  test("shows 'No rules' message for profiles without rules", () => {
+  test("a profile without lines lets everyone in", () => {
     renderList();
-    expect(screen.getByText(/no rules/i)).toBeInTheDocument();
+    expect(screen.getByText("Anyone who can reach your NAS can open it.")).toBeInTheDocument();
   });
 
   test("New Profile button calls onNew", async () => {
@@ -130,7 +113,7 @@ describe("AclProfileList — delete action", () => {
     const windowConfirmSpy = jest.spyOn(window, "confirm");
     renderList();
     await userEvent.click(screen.getByRole("button", { name: /delete home network/i }));
-    expect(screen.getByTestId("confirm-dialog")).toBeInTheDocument();
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
     expect(windowConfirmSpy).not.toHaveBeenCalled();
     windowConfirmSpy.mockRestore();
   });
@@ -138,15 +121,15 @@ describe("AclProfileList — delete action", () => {
   test("confirm dialog shows the correct profile name", async () => {
     renderList();
     await userEvent.click(screen.getByRole("button", { name: /delete home network/i }));
-    const dialog = screen.getByTestId("confirm-dialog");
-    expect(within(dialog).getByTestId("confirm-message")).toHaveTextContent("Home Network");
+    const dialog = screen.getByRole("alertdialog");
+    expect(dialog).toHaveTextContent("Home Network");
   });
 
   test("confirming delete calls onDelete with the correct uuid", async () => {
     const onDelete = jest.fn().mockResolvedValue(undefined);
     renderList({ onDelete });
     await userEvent.click(screen.getByRole("button", { name: /delete home network/i }));
-    const dialog = screen.getByTestId("confirm-dialog");
+    const dialog = screen.getByRole("alertdialog");
     await userEvent.click(within(dialog).getByRole("button", { name: /delete/i }));
     expect(onDelete).toHaveBeenCalledWith("uuid-1");
   });
@@ -157,26 +140,5 @@ describe("AclProfileList — delete action", () => {
     await userEvent.click(screen.getByRole("button", { name: /delete home network/i }));
     await userEvent.click(screen.getByRole("button", { name: /cancel/i }));
     expect(onDelete).not.toHaveBeenCalled();
-  });
-
-  test("delete button is disabled while delete is in progress", async () => {
-    // onDelete that never resolves simulates in-progress
-    const onDelete = jest.fn(() => new Promise(() => {}));
-    renderList({ onDelete });
-    await userEvent.click(screen.getByRole("button", { name: /delete home network/i }));
-    const dialog = screen.getByTestId("confirm-dialog");
-    await userEvent.click(within(dialog).getByRole("button", { name: /delete/i }));
-    expect(screen.getByRole("button", { name: /delete home network/i })).toBeDisabled();
-  });
-
-  test("delete button is re-enabled after delete completes", async () => {
-    const onDelete = jest.fn().mockResolvedValue(undefined);
-    renderList({ onDelete });
-    await userEvent.click(screen.getByRole("button", { name: /delete home network/i }));
-    const dialog = screen.getByTestId("confirm-dialog");
-    await userEvent.click(within(dialog).getByRole("button", { name: /delete/i }));
-    // Wait for the async delete to settle
-    await screen.findByRole("button", { name: /delete home network/i });
-    expect(screen.getByRole("button", { name: /delete home network/i })).not.toBeDisabled();
   });
 });

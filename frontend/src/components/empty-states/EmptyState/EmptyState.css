@@ -1,46 +1,19 @@
 .empty-state {
-  text-align: center;
-  padding: 60px 40px;
-  color: var(--empty-text-color);
-  font-size: 1.1rem;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 15px;
-}
-
-.empty-icon {
-  font-size: 3rem;
-  color: var(--empty-icon-color);
-  margin-bottom: 15px;
+  max-width: 440px;
+  padding: 48px 0;
 }
 
 .empty-title {
-  font-size: 1.5rem;
-  font-weight: 600;
-  color: var(--text-heading);
-  margin: 0;
+  font-size: 16px;
 }
 
 .empty-message {
-  margin: 0;
-  font-size: 1rem;
-  color: var(--text-secondary);
-  max-width: 400px;
+  margin-top: 4px;
+  color: var(--muted);
 }
 
 .empty-action {
-  margin-top: 10px;
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
 }
-
-/* Mobile & Tablet: up to 1023px */
-@media (max-width: 1023px) {
-  .empty-state {
-    padding: 40px 20px;
-  }
-
-  .empty-icon {
-    font-size: 2.5rem;
-  }
-}
-

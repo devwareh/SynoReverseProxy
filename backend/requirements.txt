@@ -1,9 +1,9 @@
+-c constraints.txt
 fastapi>=0.104.0
-uvicorn[standard]>=0.24.0
+# 0.31 is the first version that accepts networks in FORWARDED_ALLOW_IPS
+uvicorn[standard]>=0.31.0
 pydantic>=2.0.0
 requests>=2.31.0
 cryptography>=41.0.0
 python-dotenv>=1.0.0
 bcrypt>=4.0.0
-python-jose[cryptography]>=3.3.0
-

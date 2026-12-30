@@ -42,6 +42,13 @@ describe('getApiBase', () => {
         expect(getApiBase()).toBe('http://localhost:18888');
     });
 
+    test.each(['127.0.0.1', '192.168.1.20'])('should call the backend on the same host in development: %s', (hostname) => {
+        delete process.env.REACT_APP_API_URL;
+        process.env.NODE_ENV = 'development';
+        window.location = { hostname, port: '8889' };
+        expect(getApiBase()).toBe(`http://${hostname}:18888`);
+    });
+
     test('should return relative path if on localhost:8889 in production/docker', () => {
         delete process.env.REACT_APP_API_URL;
         process.env.NODE_ENV = 'production';

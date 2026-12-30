@@ -1,44 +1,30 @@
 .notification {
-  padding: 14px 20px;
-  border-radius: 10px;
-  margin-bottom: 20px;
   display: flex;
-  align-items: center;
-  gap: 12px;
-  animation: slideIn 0.3s ease-out;
-  box-shadow: 0 2px 8px var(--shadow-sm);
-  font-weight: 500;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
 }
 
 .notification-icon {
-  font-size: 1.2rem;
-  flex-shrink: 0;
+  display: inline-flex;
+  margin-top: 3px;
 }
 
 .notification-message {
   flex: 1;
+  overflow-wrap: anywhere;
 }
 
-.notification.success {
-  background: var(--success-bg);
-  color: var(--success-text);
-  border: 1px solid var(--success-border);
+.notification .btn {
+  flex: none;
+  margin: -4px 0;
+  color: var(--text);
 }
 
-.notification.error {
-  background: var(--error-bg);
-  color: var(--error-text);
-  border: 1px solid var(--error-border);
-}
-
-@keyframes slideIn {
-  from {
-    opacity: 0;
-    transform: translateY(-10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+.notification-error {
+  background: var(--danger-tint);
+  color: var(--danger);
 }
 

@@ -27,17 +27,23 @@ command_exists() {
     command -v "$1" >/dev/null 2>&1
 }
 
+# stop.sh reads the process IDs from here
+mkdir -p "$PROJECT_ROOT/logs"
+PID_FILE="$PROJECT_ROOT/logs/servers.pid"
+
+while read -r pid; do
+    case "$(ps -p "$pid" -o command= 2>/dev/null)" in
+        *"uvicorn app.main:app"*|*"npm start"*|*"react-scripts"*)
+            echo -e "${RED}Already running. Stop it first: ./scripts/stop.sh${NC}"
+            exit 1
+            ;;
+    esac
+done < <(cat "$PID_FILE" 2>/dev/null)
+
 # Function to cleanup on exit
 cleanup() {
     echo ""
-    echo -e "${YELLOW}Shutting down servers...${NC}"
-    if [ ! -z "$BACKEND_PID" ]; then
-        kill $BACKEND_PID 2>/dev/null || true
-    fi
-    if [ ! -z "$FRONTEND_PID" ]; then
-        kill $FRONTEND_PID 2>/dev/null || true
-    fi
-    echo -e "${GREEN}Cleanup complete.${NC}"
+    "$SCRIPT_DIR/stop.sh"
     exit 0
 }
 
@@ -82,35 +88,21 @@ fi
 echo ""
 
 
-# Function to get value from .env file
+# Read one value from the .env file. The file isn't executed as a shell script: a
+# password may contain $, spaces or &. The backend reads the rest of the file itself.
 get_env_value() {
     local key=$1
     local default_val=$2
-    local val=""
-    
-    if [ -f "config/.env" ]; then
-        val=$(grep "^${key}=" config/.env | cut -d '=' -f2-)
-    elif [ -f ".env" ]; then
-        val=$(grep "^${key}=" .env | cut -d '=' -f2-)
-    fi
-    
-    if [ -z "$val" ]; then
-        echo "$default_val"
-    else
-        echo "$val"
-    fi
-}
+    local file val=""
 
-# Source .env file if it exists to make variables available to child processes
-if [ -f "config/.env" ]; then
-    set -a
-    source config/.env
-    set +a
-elif [ -f ".env" ]; then
-    set -a
-    source .env
-    set +a
-fi
+    for file in config/.env .env; do
+        if [ -f "$file" ]; then
+            val=$(sed -n "s/^[[:space:]]*${key}[[:space:]]*=[[:space:]]*//p" "$file" | tail -n 1 | sed 's/[[:space:]]#.*//' | tr -d "\"' \r")
+            break
+        fi
+    done
+    echo "${val:-$default_val}"
+}
 
 # Get ports from env or use defaults (matching Docker configuration)
 BACKEND_PORT=$(get_env_value "BACKEND_PORT" "18888")
@@ -226,10 +218,14 @@ if [ ! -f "$PYTHON_EXEC" ]; then
     exit 1
 fi
 
+# Lets the web UI's development server, which has another port, use the API
+export ENVIRONMENT=development
+
 # Start uvicorn using the conda environment's python
 # Run from backend directory, use app.main:app as module path
-$PYTHON_EXEC -m uvicorn app.main:app --host 0.0.0.0 --port $BACKEND_PORT --reload > ../logs/backend.log 2>&1 &
+"$PYTHON_EXEC" -m uvicorn app.main:app --host 0.0.0.0 --port "$BACKEND_PORT" --reload > ../logs/backend.log 2>&1 &
 BACKEND_PID=$!
+echo "$BACKEND_PID" > "$PID_FILE"
 
 # Wait a moment for backend to start
 sleep 2
@@ -255,8 +251,9 @@ MACHINE_IP=$(ipconfig getifaddr en0 2>/dev/null || ipconfig getifaddr en1 2>/dev
 # Start React dev server bound to all interfaces (0.0.0.0) for network access
 # This allows access from other devices on the same network
 # Set PORT environment variable for React scripts
-PORT=$FRONTEND_PORT HOST=0.0.0.0 npm start > ../logs/frontend.log 2>&1 &
+REACT_APP_API_PORT=$BACKEND_PORT PORT=$FRONTEND_PORT HOST=0.0.0.0 npm start > ../logs/frontend.log 2>&1 &
 FRONTEND_PID=$!
+echo "$FRONTEND_PID" >> "$PID_FILE"
 
 # Wait a moment for frontend to start
 sleep 3
@@ -265,7 +262,7 @@ sleep 3
 if ! kill -0 $FRONTEND_PID 2>/dev/null; then
     echo -e "${RED}Error: Frontend server failed to start${NC}"
     echo -e "${RED}Check logs/frontend.log for details${NC}"
-    kill $BACKEND_PID 2>/dev/null || true
+    "$SCRIPT_DIR/stop.sh"
     exit 1
 fi
 

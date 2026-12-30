@@ -1,45 +1,63 @@
 .toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 30px;
-  gap: 20px;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 12px 0;
+  background: var(--bg);
 }
 
 .toolbar-left {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  flex-wrap: wrap;
+  flex: 1 1 180px;
+  min-width: 0;
 }
 
 .toolbar-right {
   display: flex;
-  gap: 10px;
-  align-items: center;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
-/* Mobile & Tablet: up to 1023px */
-@media (max-width: 1023px) {
+@media (max-width: 699px) {
   .toolbar {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 15px;
-    margin-bottom: 20px;
+    flex-wrap: nowrap;
+    gap: 8px;
   }
 
-  .toolbar-left,
   .toolbar-right {
-    width: 100%;
-    justify-content: stretch;
+    flex: none;
   }
 
-  .toolbar-left .btn,
-  .toolbar-right .btn {
-    flex: 1;
-    min-width: 0;
+  /* What to do with the selected rules stays under the thumb, wherever the list is */
+  .toolbar-selecting .toolbar-right {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 40;
+    padding: 8px 16px calc(12px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--edge);
+    background: var(--raised);
+  }
+
+  .toolbar-selecting .toolbar-right > .btn {
+    flex: 1 0 auto;
+  }
+
+  .toolbar-selecting .selection-count {
+    flex: 1 0 60%;
+  }
+
+  .toolbar-selecting .toolbar-right > .selection-clear {
+    flex: none;
+    margin-left: auto;
+  }
+
+  .toolbar-selecting ~ section {
+    padding-bottom: calc(2 * var(--control) + 32px);
   }
 }
-

@@ -27,7 +27,7 @@ def _fake_request():
 
 def _syno_err(code):
     """Helper: build a SynologyAuthError for a given Synology error code."""
-    return SynologyAuthError(error_code=code, raw_response={'success': False, 'error': {'code': code}})
+    return SynologyAuthError(code)
 
 
 @pytest.fixture(autouse=True)
@@ -369,9 +369,7 @@ class TestErrorClassificationLogic:
     def test_unknown_error_code_none_no_otp_returns_400(self, mock_load, mock_get):
         """Unknown error (code=None) with no OTP must return 400 with 'unknown' in message."""
         mock_load.return_value = None
-        mock_get.side_effect = SynologyAuthError(
-            error_code=None, raw_response={'success': False}
-        )
+        mock_get.side_effect = SynologyAuthError(None)
         with pytest.raises(HTTPException) as exc_info:
             first_login(FirstLoginRequest(otp_code=None), _fake_request())
         assert exc_info.value.status_code == 400

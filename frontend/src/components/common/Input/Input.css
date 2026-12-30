@@ -1,108 +1,83 @@
+/* Shared by Input, Select and the JSON text area. */
 .form-group {
   display: flex;
   flex-direction: column;
-  margin-bottom: 1rem;
+  gap: 6px;
+  min-width: 0;
 }
 
 .form-label {
-  margin-bottom: 8px;
-  font-weight: 500;
-  color: var(--text-label);
-  font-size: 0.95rem;
+  color: var(--muted);
+  font-size: 13px;
 }
 
-.required-indicator {
-  color: var(--error-text);
-  margin-left: 4px;
-}
-
-.input-wrapper {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-
-.input-icon {
-  position: absolute;
-  left: 15px;
-  color: var(--text-muted);
-  font-size: 1.1rem;
-  pointer-events: none;
-  z-index: 1;
-}
-
-.form-input {
+.form-input,
+.form-select,
+.form-textarea {
+  display: block;
   width: 100%;
-  padding: 12px 15px;
-  border: 2px solid var(--border-color);
-  border-radius: 8px;
-  font-size: 1rem;
-  transition: all 0.3s;
-  background: var(--bg-input);
-  color: var(--text-primary);
-  font-family: inherit;
+  min-height: var(--control);
+  padding: 0 10px;
+  border: 1px solid var(--field-line);
+  border-radius: var(--radius);
+  background: var(--field);
 }
 
-.form-input-with-icon {
-  padding-left: 45px;
+.form-textarea {
+  padding: 8px 10px;
+  font: 13px/1.5 var(--mono);
+  resize: vertical;
 }
 
-.form-input:hover:not(:disabled) {
-  border-color: var(--border-hover);
+.form-input::placeholder,
+.form-textarea::placeholder {
+  color: var(--faint);
+  opacity: 1;
 }
 
-.form-input:focus {
-  outline: none;
-  border-color: var(--accent-primary);
-  box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.2);
-  transform: translateY(-1px);
-}
-
-.form-input:disabled {
-  opacity: 0.6;
+.form-input:disabled,
+.form-select:disabled {
+  border-color: var(--line);
+  color: var(--muted);
   cursor: not-allowed;
 }
 
 .form-input-error {
-  border-color: var(--error-text);
-}
-
-.form-input-error:focus {
-  border-color: var(--error-text);
-  box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.2);
-}
-
-.form-error {
-  margin-top: 6px;
-  color: var(--error-text);
-  font-size: 0.875rem;
-  display: flex;
-  align-items: center;
-  gap: 4px;
+  border-color: var(--danger);
 }
 
 .form-help {
-  display: block;
-  margin-top: 6px;
-  color: var(--text-muted);
-  font-size: 0.85rem;
+  color: var(--faint);
+  font-size: 13px;
 }
 
-/* Mobile & Tablet: up to 1023px */
-@media (max-width: 1023px) {
-  .form-input {
-    font-size: 16px; /* Prevents zoom on iOS */
-    padding: 14px 15px;
-  }
+.form-error {
+  color: var(--danger);
+  font-size: 13px;
+}
 
-  .form-input-with-icon {
-    padding-left: 45px;
-  }
+/* A message about the whole form, above its fields. */
+.form-message {
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: var(--danger-tint);
+  color: var(--danger);
+}
 
-  .form-select {
-    font-size: 16px; /* Prevents zoom on iOS */
-    padding: 14px 15px;
-    padding-right: 40px;
+@media (max-width: 699px), (pointer: coarse) {
+  .form-input,
+  .form-select,
+  .form-textarea {
+    font-size: 16px; /* iOS zooms the page into smaller inputs */
   }
 }
 
+/* An action inside a sentence */
+.link-button {
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}

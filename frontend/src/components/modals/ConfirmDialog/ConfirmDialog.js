@@ -1,61 +1,45 @@
-import React from "react";
-import PropTypes from "prop-types";
+import { useId } from "react";
 import Modal from "../Modal/Modal";
 import Button from "../../common/Button/Button";
 import "./ConfirmDialog.css";
 
+/** `warning` is what the user must not miss. It comes first. */
 const ConfirmDialog = ({
-  isOpen,
   onClose,
   onConfirm,
-  title = "Confirm Action",
+  title,
   message,
-  confirmText = "Confirm",
+  warning,
+  confirmText,
   cancelText = "Cancel",
   variant = "danger",
-  loading = false,
 }) => {
-  const handleConfirm = () => {
-    onConfirm();
-  };
-
-  const footer = (
-    <>
-      <Button variant="secondary" onClick={onClose} disabled={loading}>
-        {cancelText}
-      </Button>
-      <Button variant={variant} onClick={handleConfirm} loading={loading}>
-        {confirmText}
-      </Button>
-    </>
-  );
+  const messageId = useId();
 
   return (
     <Modal
-      isOpen={isOpen}
       onClose={onClose}
       title={title}
-      footer={footer}
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            {cancelText}
+          </Button>
+          <Button variant={variant} onClick={onConfirm}>
+            {confirmText}
+          </Button>
+        </>
+      }
       size="small"
-      closeOnOverlayClick={!loading}
-      closeOnEscape={!loading}
+      role="alertdialog"
+      describedBy={messageId}
     >
-      <p>{message}</p>
+      <div id={messageId}>
+        {warning && <p className="confirm-warning">{warning}</p>}
+        <p className="confirm-message">{message}</p>
+      </div>
     </Modal>
   );
 };
 
-ConfirmDialog.propTypes = {
-  isOpen: PropTypes.bool.isRequired,
-  onClose: PropTypes.func.isRequired,
-  onConfirm: PropTypes.func.isRequired,
-  title: PropTypes.string,
-  message: PropTypes.string.isRequired,
-  confirmText: PropTypes.string,
-  cancelText: PropTypes.string,
-  variant: PropTypes.oneOf(["primary", "secondary", "danger"]),
-  loading: PropTypes.bool,
-};
-
 export default ConfirmDialog;
-

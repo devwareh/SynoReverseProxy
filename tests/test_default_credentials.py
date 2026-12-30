@@ -1,213 +1,203 @@
-"""Tests for default credentials validation.
+"""First setup, the login from the environment, and the login file."""
+import json
+import stat
 
-These tests verify that default credentials are properly handled
-and that the application warns or prevents use of default passwords.
-"""
 import pytest
-from unittest.mock import patch, MagicMock
-import os
+import yaml
+
+from app.core import config, web_auth
+from app.core.setup import complete_setup, is_setup_required
 
 
-class TestDefaultCredentials:
-    """Test that default credentials are properly handled."""
-
-    def test_no_hardcoded_default_password_in_code(self):
-        """Test that default password is not hardcoded in the codebase.
-        
-        The default password should only be set via environment variables,
-        not hardcoded in the source code.
-        """
-        # Read the config file
-        with open('backend/app/core/config.py', 'r') as f:
-            content = f.read()
-        
-        # Check for hardcoded default password patterns
-        # The default should be None and only set via env var
-        
-        # Look for patterns like app_password = "admin" or 'admin'
-        import re
-        
-        # This pattern looks for assignments of string literals to password variables
-        password_patterns = [
-            r'app_password\s*=\s*["\']admin["\']',  # app_password = "admin"
-            r'app_password\s*=\s*["\']admin123["\']',  # app_password = "admin123"
-            r'password\s*=\s*["\']admin["\']',  # password = "admin"
-            r'password\s*=\s*["\']default["\']',  # password = "default"
-        ]
-        
-        for pattern in password_patterns:
-            matches = re.findall(pattern, content, re.IGNORECASE)
-            assert len(matches) == 0, (
-                f"Found hardcoded default password pattern: {pattern}. "
-                "Password should only be set via environment variables."
-            )
-
-    def test_default_username_not_in_production_code(self):
-        """Test that default username is not hardcoded for production.
-        
-        While 'admin' is a common default, the code should not assume
-        this username is always used. Authentication should verify credentials.
-        """
-        with open('backend/app/core/config.py', 'r') as f:
-            content = f.read()
-        
-        # Check if the default username is properly loaded from env var
-        # and not hardcoded as the only valid username
-        
-        # Look for the pattern where username is set from env var
-        assert "os.getenv('APP_USERNAME'" in content or 'os.getenv("APP_USERNAME"' in content, (
-            "APP_USERNAME should be loaded from environment variable. "
-            "Found: default username configuration."
-        )
-
-    def test_password_required_in_production(self):
-        """Test that password is required for production use.
-        
-        The application should require a strong password configuration
-        and not allow empty passwords.
-        """
-        with open('backend/app/core/config.py', 'r') as f:
-            content = f.read()
-        
-        # Check that there's validation for password being set
-        # The code should raise an error if password is not set in production
-        
-        # Look for validation patterns
-        validation_patterns = [
-            'if not self.app_password',  # Check for password validation
-            'if self.app_password is None',  # Explicit None check
-            'raise ValueError.*password',  # Raise error for missing password
-        ]
-        
-        has_validation = any(pattern in content for pattern in validation_patterns)
-        
-        # The app allows default 'admin' password for development convenience
-        # but should have a warning or validation for production use
-        if not has_validation:
-            # Check if there's at least a comment about production password
-            if 'admin' in content and ('production' in content.lower() or 'default' in content.lower()):
-                has_validation = True  # Has documentation about defaults
-        
-        assert has_validation, (
-            "Application should validate that password is set. "
-            "Add validation to ensure app_password is not empty in production."
-        )
-
-    def test_no_test_credentials_in_production(self):
-        """Test that test credentials are not accidentally used in production.
-        
-        Test credentials like 'admin/admin' should only be used in test mode,
-        not in production.
-        """
-        with open('backend/app/core/config.py', 'r') as f:
-            content = f.read()
-        
-        # Check that the default password fallback doesn't provide test credentials
-        # The code should require actual environment configuration for production
-        
-        import re
-        
-        # Look for patterns that would allow empty/default passwords
-        # Exclude comments and documentation
-        lines = content.split('\n')
-        dangerous_lines = []
-        
-        for line in lines:
-            # Skip comments
-            if line.strip().startswith('#'):
-                continue
-            # Check for hardcoded password assignments
-            if re.search(r'password\s*=\s*["\']admin["\']', line, re.IGNORECASE):
-                if 'os.getenv' not in line:
-                    dangerous_lines.append(line)
-        
-        assert len(dangerous_lines) == 0, (
-            f"Found potential test credential pattern. "
-            "Production should require proper credentials via environment variables."
-        )
+def _restart(monkeypatch, username=None, password=None):
+    """Start the app again with these variables."""
+    for name, value in (("APP_USERNAME", username), ("APP_PASSWORD", password)):
+        if value is None:
+            monkeypatch.delenv(name, raising=False)
+        else:
+            monkeypatch.setenv(name, value)
+    monkeypatch.setattr(config, "_settings", None)
+    return config.get_settings()
 
 
-class TestCredentialSecurity:
-    """Test credential handling security."""
+class TestSetup:
+    def test_first_visit(self, anonymous):
+        check = anonymous.get("/auth/setup/check").json()
+        assert check["setup_required"] and check["needs_username"]
+        assert check["default_username"] == "admin"
 
-    def test_credentials_not_logged(self):
-        """Test that credentials are not logged or exposed in error messages.
-        
-        Passwords and sensitive credentials should never appear in logs
-        or error messages.
-        """
-        # Check auth.py for error handling that might log passwords
-        with open('backend/app/api/routes/auth.py', 'r') as f:
-            content = f.read()
-        
-        # Look for error handling that might include password in message
-        import re
-        
-        # Patterns that would expose passwords in errors
-        dangerous_patterns = [
-            r'detail.*password',  # Password in error detail
-            r'message.*password',  # Password in message
-            r'f".*password',  # f-string with password
-            r'log.*password',  # Logging password
-        ]
-        
-        for pattern in dangerous_patterns:
-            # Be more lenient - we want to catch actual credential exposure
-            # Not just the word "password" appearing in valid contexts
-            pass  # This test is more of a code review item
-        
-        # Check for specific patterns where actual password values might be exposed
-        # Look for f-strings that concatenate password variable
-        fstring_password_pattern = r'f".*password'
-        fstring_matches = re.findall(fstring_password_pattern, content, re.IGNORECASE)
-        
-        # These should be reviewed manually - likely false positives but worth checking
-        assert len([m for m in fstring_matches if 'request.password' in m or 'password' in m]) == 0, (
-            "Password should not be included in error messages or logs."
-        )
+        def complete(**changes):
+            body = {"username": "pat", "password": "long enough", "confirm_password": "long enough", **changes}
+            return anonymous.post("/auth/setup/complete", json=body)
 
-    def test_session_secret_not_predictable(self):
-        """Test that session secret is cryptographically secure.
-        
-        The session secret should be generated using secrets.token_urlsafe
-        or similar secure random generation.
-        """
-        with open('backend/app/core/config.py', 'r') as f:
-            content = f.read()
-        
-        # Check that session secret uses secure generation
-        assert 'secrets.token_urlsafe' in content or 'secrets.token_hex' in content, (
-            "Session secret should be generated using cryptographically secure method. "
-            "Use secrets.token_urlsafe(32) or similar."
-        )
+        assert complete(confirm_password="different").status_code == 400
+        assert complete(username=" a ").status_code == 400
+        assert complete(password="x" * 100, confirm_password="x" * 100).status_code == 400
+        # The login page trims the name, so a trailing blank must not be stored
+        assert complete(username=" pat ").status_code == 200
+        assert web_auth.verify_web_credentials("pat", "long enough")
+        assert complete().status_code == 400, "A second setup must not replace the login"
 
-    def test_no_weak_session_secret(self):
-        """Test that session secret is not hardcoded or weak.
-        
-        Session secret must be randomly generated, not hardcoded.
-        """
-        with open('backend/app/core/config.py', 'r') as f:
-            content = f.read()
-        
-        # Look for hardcoded session secret patterns
-        import re
-        
-        # Patterns that would indicate hardcoded secret (excluding file paths and variable names)
-        dangerous_patterns = [
-            r'session_secret\s*=\s*["\'][^"\'"]+["\']',  # Hardcoded session_secret
-            r'secret_key\s*=\s*["\'][^"\'"]+["\']',  # Hardcoded secret key
-            r'SECRET_KEY\s*=\s*["\'][^"\'"]+["\']',  # Hardcoded SECRET_KEY
-        ]
-        
-        for pattern in dangerous_patterns:
-            matches = re.findall(pattern, content, re.IGNORECASE)
-            # Filter out false positives like file paths and variable names
-            filtered_matches = [
-                m for m in matches 
-                if not any(fp in m.lower() for fp in ['_file', '_dir', '_path', 'file', 'dir', 'path']) 
-                and 'os.getenv' not in m
-            ]
-            assert len(filtered_matches) == 0, (
-                "Session secret should not be hardcoded. "
-                "Generate using secrets.token_urlsafe(32)."
-            )
+    def test_later_visits_dont_reveal_the_username(self, client):
+        client.cookies.clear()
+        assert "pat" not in client.get("/auth/setup/check").text
+
+    def test_only_a_username_in_the_environment(self, monkeypatch):
+        monkeypatch.setenv("APP_USERNAME", "chris")
+        assert is_setup_required() == {
+            "required": True, "needs_username": False, "needs_password": True, "env_username": "chris"
+        }
+        assert complete_setup(None, "long enough")
+        assert web_auth.verify_web_credentials("chris", "long enough")
+
+
+class TestDamagedLoginFile:
+    """A file that can't be read must not look like a first start."""
+
+    @pytest.mark.parametrize("content", [b"", b"{", b"[]", b'{"username": "pat"}'])
+    def test_setup_stays_closed(self, anonymous, content):
+        web_auth.WEB_AUTH_FILE.write_bytes(content)
+        assert anonymous.get("/auth/setup/check").status_code == 503
+        answer = anonymous.post("/auth/setup/complete", json={
+            "username": "attacker", "password": "long enough", "confirm_password": "long enough"
+        })
+        assert answer.status_code == 503
+        assert web_auth.WEB_AUTH_FILE.read_bytes() == content
+        login = anonymous.post("/auth/login", json={"username": "pat", "password": "x"})
+        assert login.status_code == 503
+        assert "Password recovery" in login.json()["detail"]["message"]
+
+    def test_a_login_from_the_environment_repairs_it(self, monkeypatch):
+        web_auth.WEB_AUTH_FILE.write_bytes(b"")
+        _restart(monkeypatch, "pat", "from the env")
+        assert web_auth.verify_web_credentials("pat", "from the env")
+
+    def test_a_full_disk_keeps_the_old_file(self, monkeypatch):
+        web_auth.save_web_auth("pat", "hash")
+        before = web_auth.WEB_AUTH_FILE.read_bytes()
+
+        def disk_full(_):
+            raise OSError(28, "No space left on device")
+
+        monkeypatch.setattr("app.utils.files.os.fsync", disk_full)
+        with pytest.raises(OSError):
+            web_auth.save_web_auth("pat", "other")
+        assert web_auth.WEB_AUTH_FILE.read_bytes() == before
+        assert not list(web_auth.CONFIG_DIR.glob("*.tmp")), "No half-written copy stays behind"
+
+    def test_only_the_owner_can_read_it(self):
+        web_auth.save_web_auth("pat", "hash")
+        assert stat.S_IMODE(web_auth.WEB_AUTH_FILE.stat().st_mode) == 0o600
+
+
+class TestLoginFromTheEnvironment:
+    def test_first_start_and_later_changes(self, monkeypatch):
+        _restart(monkeypatch, "pat", "first password")
+        assert web_auth.verify_web_credentials("pat", "first password")
+        session = web_auth.create_session("pat")
+
+        _restart(monkeypatch, "pat", "first password")
+        assert web_auth.get_session_username(session), "An ordinary restart keeps everyone logged in"
+
+        _restart(monkeypatch, "chris", "second password")
+        assert web_auth.verify_web_credentials("chris", "second password")
+        assert not web_auth.verify_web_credentials("pat", "first password")
+        assert not web_auth.get_session_username(session)
+
+    def test_a_password_changed_in_the_ui_survives_a_restart(self, monkeypatch):
+        _restart(monkeypatch, "pat", "from the env")
+        assert web_auth.update_password("from the env", "changed in the ui")
+        _restart(monkeypatch, "pat", "from the env")
+        assert web_auth.verify_web_credentials("pat", "changed in the ui")
+
+    def test_upgrade_keeps_the_saved_login(self, monkeypatch):
+        """Files from 1.6.2 don't say where the login came from."""
+        web_auth.WEB_AUTH_FILE.write_text(json.dumps({
+            "username": "pat", "password_hash": web_auth.hash_password("saved password"),
+            "created_at": 1.0, "updated_at": 1.0,
+        }))
+        _restart(monkeypatch, "pat", "something else")
+        assert web_auth.verify_web_credentials("pat", "saved password")
+        # From here on a change of the variable counts
+        _restart(monkeypatch, "pat", "changed again")
+        assert web_auth.verify_web_credentials("pat", "changed again")
+
+    def test_a_password_set_after_the_setup_page_counts(self, monkeypatch):
+        """Someone who forgot the password sets APP_PASSWORD."""
+        complete_setup("pat", "forgotten one")
+        _restart(monkeypatch, "pat", "from the env")
+        assert web_auth.verify_web_credentials("pat", "from the env")
+
+    @pytest.mark.parametrize("old_version", [True, False])
+    def test_only_a_password_keeps_the_username(self, monkeypatch, old_version):
+        if old_version:  # A file from 1.6.2 that has run without APP_PASSWORD since
+            web_auth.save_web_auth("pat", web_auth.hash_password("forgotten one"))
+            _restart(monkeypatch)
+        else:
+            complete_setup("pat", "forgotten one")
+        _restart(monkeypatch, None, "from the env")
+        assert web_auth.verify_web_credentials("pat", "from the env")
+        _restart(monkeypatch, None, "from the env")
+        assert web_auth.verify_web_credentials("pat", "from the env")
+
+    def test_the_old_default_never_replaces_a_login(self, monkeypatch):
+        """The compose file of 1.6.2 passes admin/admin when nobody chose anything."""
+        complete_setup("pat", "long enough")
+        _restart(monkeypatch, "admin", "admin")
+        assert web_auth.verify_web_credentials("pat", "long enough")
+
+        web_auth.WEB_AUTH_FILE.write_bytes(b"{")
+        _restart(monkeypatch, "admin", "admin")
+        assert web_auth.WEB_AUTH_FILE.read_bytes() == b"{", "Stays locked"
+
+    def test_an_unreadable_file_isnt_replaced(self, monkeypatch):
+        web_auth.save_web_auth("pat", "hash")
+        before = web_auth.WEB_AUTH_FILE.read_bytes()
+
+        def denied(_):
+            raise web_auth.WebAuthFileError("unreadable")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(web_auth, "load_web_auth", lambda: denied(None))
+            _restart(patch, "pat", "from the env")
+        assert web_auth.WEB_AUTH_FILE.read_bytes() == before
+
+    def test_a_read_only_config_folder_doesnt_stop_the_start(self, monkeypatch):
+        web_auth.WEB_AUTH_FILE.write_text(json.dumps({
+            "username": "pat", "password_hash": web_auth.hash_password("saved password")
+        }))
+
+        def read_only(*_):
+            raise PermissionError(13, "Permission denied")
+
+        monkeypatch.setattr(web_auth, "write_private_file", read_only)
+        _restart(monkeypatch, "admin", "admin")
+        assert web_auth.verify_web_credentials("pat", "saved password")
+
+    def test_a_reset_ends_the_old_sessions(self, monkeypatch):
+        session = web_auth.create_session("pat", remember_me=True)
+        complete_setup("pat", "long enough")
+        assert web_auth.get_session_username(session) is None
+
+    def test_upgrade_without_variables(self, monkeypatch):
+        web_auth.WEB_AUTH_FILE.write_text(json.dumps({
+            "username": "pat", "password_hash": web_auth.hash_password("saved password")
+        }))
+        _restart(monkeypatch)
+        assert not is_setup_required()["required"]
+        assert web_auth.verify_web_credentials("pat", "saved password")
+
+
+class TestDefaultLogin:
+    def test_compose_file_has_no_default_login(self):
+        environment = yaml.safe_load(open("docker-compose.yml"))["services"]["backend"]["environment"]
+        assert "APP_USERNAME=${APP_USERNAME:-}" in environment
+        assert "APP_PASSWORD=${APP_PASSWORD:-}" in environment
+
+    def test_an_installation_that_still_has_admin_admin_is_warned(self, anonymous):
+        web_auth.save_web_auth("admin", web_auth.hash_password("admin"))
+        answer = anonymous.post("/auth/login", json={"username": "admin", "password": "admin"})
+        assert answer.json()["default_login"] is True
+        web_auth.save_web_auth("admin", web_auth.hash_password("something else"))
+        answer = anonymous.post("/auth/login", json={"username": "admin", "password": "something else"})
+        assert answer.json()["default_login"] is False

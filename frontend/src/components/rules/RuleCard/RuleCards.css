@@ -1,0 +1,81 @@
+/*
+ * Rules as cards: the facts under each other with their labels, and the actions in words
+ * along the bottom. Every card has the same parts in the same place, so the eye can jump
+ * from name to name.
+ */
+.rules-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 12px;
+}
+
+.rules-cards .rule {
+  grid-template:
+    "select  name" minmax(var(--control), auto)
+    "select  facts" 1fr
+    "actions actions" auto / 32px minmax(0, 1fr);
+  gap: 0;
+  align-items: start;
+  padding: 8px 0 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.rules-cards .rule-select,
+.rules-cards .rule-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  min-height: var(--control);
+}
+
+/* Every other card says "Turn off", so the state has to stand out from that. */
+.rules-cards .rule-off:not(.rule-selected, .rule-editing) {
+  background: var(--off);
+}
+
+.rules-cards .rule-off-label {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.rules-cards .rule-name {
+  padding-right: 12px;
+}
+
+.rules-cards .rule-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.rules-cards .rule-actions {
+  justify-content: flex-start;
+  margin: 4px 0 0 -12px;
+  padding: 4px;
+}
+
+/* Copy and delete stand apart from the two that are used most */
+.rules-cards .rule-actions .btn-duplicate {
+  margin-left: auto;
+}
+
+.rules-cards .rule-editing {
+  border-color: var(--edge);
+}
+
+.rules-cards .rule-selected {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+}
+
+/* Only the name and the buttons do something, so the card itself doesn't light up. */
+@media (hover: hover) {
+  .rules-cards .rule:not(.rule-selected, .rule-editing, .rule-off):hover {
+    background: none;
+  }
+
+  .rules-cards .rule-off:not(.rule-selected, .rule-editing):hover {
+    background: var(--off);
+  }
+}

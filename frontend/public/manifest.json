@@ -1,6 +1,6 @@
 {
-  "short_name": "synoreverseproxy",
-  "name": "synoreverseproxy",
+  "short_name": "Reverse Proxy",
+  "name": "Synology Reverse Proxy Manager",
   "icons": [
     {
       "src": "favicon.ico",
@@ -20,6 +20,6 @@
   ],
   "start_url": ".",
   "display": "standalone",
-  "theme_color": "#000000",
-  "background_color": "#ffffff"
+  "theme_color": "#1a1c1e",
+  "background_color": "#1a1c1e"
 }

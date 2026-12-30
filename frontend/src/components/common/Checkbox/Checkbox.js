@@ -1,5 +1,4 @@
-import React from "react";
-import PropTypes from "prop-types";
+import { useId } from "react";
 import "./Checkbox.css";
 
 const Checkbox = ({
@@ -10,27 +9,31 @@ const Checkbox = ({
   label,
   disabled = false,
   indeterminate = false,
-  className = "",
   ...props
 }) => {
-  const checkboxId = id || name || `checkbox-${Math.random().toString(36).substr(2, 9)}`;
+  const generatedId = useId();
+  const checkboxId = id || name || generatedId;
+
+  const box = (
+    <input
+      type="checkbox"
+      id={checkboxId}
+      name={name}
+      checked={checked}
+      onChange={onChange}
+      disabled={disabled}
+      ref={(el) => {
+        if (el) el.indeterminate = indeterminate;
+      }}
+      className="checkbox-input"
+      {...props}
+    />
+  );
 
   return (
-    <div className={`checkbox-group ${className}`}>
-      <input
-        type="checkbox"
-        id={checkboxId}
-        name={name}
-        checked={checked}
-        onChange={onChange}
-        disabled={disabled}
-        ref={(el) => {
-          if (el) el.indeterminate = indeterminate;
-        }}
-        className="checkbox-input"
-        aria-checked={indeterminate ? "mixed" : checked}
-        {...props}
-      />
+    <div className="checkbox-group">
+      {/* Without a text beside it, the box gets a larger area to tap. */}
+      {label ? box : <label className="checkbox-hit">{box}</label>}
       {label && (
         <label htmlFor={checkboxId} className="checkbox-label">
           {label}
@@ -40,16 +43,4 @@ const Checkbox = ({
   );
 };
 
-Checkbox.propTypes = {
-  id: PropTypes.string,
-  name: PropTypes.string,
-  checked: PropTypes.bool.isRequired,
-  onChange: PropTypes.func.isRequired,
-  label: PropTypes.node,
-  disabled: PropTypes.bool,
-  indeterminate: PropTypes.bool,
-  className: PropTypes.string,
-};
-
 export default Checkbox;
-

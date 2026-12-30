@@ -1,23 +1,22 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useAuth } from '../../../contexts/AuthContext';
 import Button from '../../common/Button/Button';
 import Input from '../../common/Input/Input';
 import Modal from '../../modals/Modal/Modal';
 import './ChangePassword.css';
 
-const ChangePassword = ({ isOpen, onClose }) => {
+const ChangePassword = ({ onClose, onChanged }) => {
   const { changePassword } = useAuth();
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loading) return;
     setError('');
-    setSuccess('');
 
     // Validation
     if (!currentPassword || !newPassword || !confirmPassword) {
@@ -41,109 +40,65 @@ const ChangePassword = ({ isOpen, onClose }) => {
     }
 
     setLoading(true);
-
     const result = await changePassword(currentPassword, newPassword);
-    
-    if (result.success) {
-      setSuccess(result.message || 'Password changed successfully');
-      // Clear form
-      setCurrentPassword('');
-      setNewPassword('');
-      setConfirmPassword('');
-      // Close modal after 2 seconds
-      setTimeout(() => {
-        onClose();
-        setSuccess('');
-      }, 2000);
-    } else {
-      setError(result.error || 'Password change failed');
-    }
-    
     setLoading(false);
+    if (result.success) onChanged();
+    else setError(result.error);
   };
 
   const handleClose = () => {
-    setCurrentPassword('');
-    setNewPassword('');
-    setConfirmPassword('');
-    setError('');
-    setSuccess('');
-    onClose();
+    if (!loading) onClose(); // otherwise the answer decides where to go next
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={handleClose} title="Change Password">
+    <Modal onClose={handleClose} title="Change password">
       <form onSubmit={handleSubmit} className="change-password-form">
         {error && (
-          <div className="change-password-error" role="alert">
+          <div className="form-message" role="alert">
             {error}
           </div>
         )}
 
-        {success && (
-          <div className="change-password-success" role="alert">
-            {success}
-          </div>
-        )}
+        <Input
+          label="Current password"
+          id="current-password"
+          type="password"
+          value={currentPassword}
+          onChange={(e) => setCurrentPassword(e.target.value)}
+          required
+          autoComplete="current-password"
+          readOnly={loading}
+        />
 
-        <div className="form-group">
-          <label htmlFor="current-password">Current Password</label>
-          <Input
-            id="current-password"
-            type="password"
-            value={currentPassword}
-            onChange={(e) => setCurrentPassword(e.target.value)}
-            placeholder="Enter current password"
-            required
-            autoComplete="current-password"
-            disabled={loading}
-          />
-        </div>
+        <Input
+          label="New password"
+          id="new-password"
+          type="password"
+          value={newPassword}
+          onChange={(e) => setNewPassword(e.target.value)}
+          helpText="At least 8 characters"
+          required
+          autoComplete="new-password"
+          readOnly={loading}
+        />
 
-        <div className="form-group">
-          <label htmlFor="new-password">New Password</label>
-          <Input
-            id="new-password"
-            type="password"
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-            placeholder="Enter new password (min. 8 characters)"
-            required
-            autoComplete="new-password"
-            disabled={loading}
-          />
-        </div>
+        <Input
+          label="Confirm new password"
+          id="confirm-password"
+          type="password"
+          value={confirmPassword}
+          onChange={(e) => setConfirmPassword(e.target.value)}
+          required
+          autoComplete="new-password"
+          readOnly={loading}
+        />
 
-        <div className="form-group">
-          <label htmlFor="confirm-password">Confirm New Password</label>
-          <Input
-            id="confirm-password"
-            type="password"
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            placeholder="Confirm new password"
-            required
-            autoComplete="new-password"
-            disabled={loading}
-          />
-        </div>
-
-        <div className="form-actions">
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={handleClose}
-            disabled={loading}
-          >
+        <div className="change-password-actions">
+          <Button variant="secondary" onClick={handleClose} disabled={loading}>
             Cancel
           </Button>
-          <Button
-            type="submit"
-            variant="primary"
-            disabled={loading}
-            loading={loading}
-          >
-            {loading ? 'Changing...' : 'Change Password'}
+          <Button type="submit" variant="primary" loading={loading}>
+            {loading ? 'Changing' : 'Change password'}
           </Button>
         </div>
       </form>
@@ -152,13 +107,3 @@ const ChangePassword = ({ isOpen, onClose }) => {
 };
 
 export default ChangePassword;
-
-
-
-
-
-
-
-
-
-

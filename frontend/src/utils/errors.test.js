@@ -20,9 +20,21 @@ describe("toErrorString", () => {
     expect(toErrorString(err)).toBe("field required; invalid address");
   });
 
-  test("stringifies object detail", () => {
+  test("uses the message of an object detail", () => {
+    const err = {
+      response: { data: { detail: { error: "authentication_required", message: "Please log in." } } },
+    };
+    expect(toErrorString(err)).toBe("Please log in.");
+  });
+
+  test("uses the error label when an object detail has no message", () => {
     const err = { response: { data: { detail: { error: "unknown" } } } };
-    expect(toErrorString(err)).toBe('{"error":"unknown"}');
+    expect(toErrorString(err)).toBe("unknown");
+  });
+
+  test("stringifies an object detail without any text", () => {
+    const err = { response: { data: { detail: { error: { code: 4154 } } } } };
+    expect(toErrorString(err)).toBe('{"error":{"code":4154}}');
   });
 
   test("falls back to err.message", () => {
@@ -49,4 +61,11 @@ describe("toErrorString", () => {
     };
     expect(toErrorString(err)).toBe('{"loc":["body"],"type":"missing"}');
   });
+});
+
+test("explains a server that doesn't answer in plain words", () => {
+  expect(toErrorString({ code: "ERR_NETWORK", message: "Network Error" })).toMatch(/didn't answer/);
+  expect(toErrorString({ code: "ECONNABORTED", message: "timeout of 30000ms exceeded" })).toMatch(/took too long/);
+  expect(toErrorString({ message: "Request failed with status code 502", response: { status: 502, data: "<html>" } }, "Not saved"))
+    .toBe("Not saved (error 502)");
 });

@@ -28,14 +28,6 @@ try {
  * - PATCH: Bug fixes (backward compatible)
  */
 export const APP_VERSION = "${version}";
-
-/**
- * Version metadata
- */
-export const VERSION_INFO = {
-  version: APP_VERSION,
-  buildDate: process.env.REACT_APP_BUILD_DATE || new Date().toISOString().split('T')[0],
-};
 `;
 
     // Write to version.js

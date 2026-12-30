@@ -4,7 +4,18 @@
 
 set -e
 
+cd "$(dirname "${BASH_SOURCE[0]}")"
 VERSION_FILE="VERSION"
+
+# The script commits, tags and pushes main, so it has to start from there
+if [ "$(git branch --show-current)" != "main" ]; then
+  echo "Error: switch to the main branch first. A release is always made from main."
+  exit 1
+fi
+if ! git diff --quiet HEAD; then
+  echo "Error: commit or stash your changes first."
+  exit 1
+fi
 
 # Get current version
 CURRENT_VERSION=$(cat "$VERSION_FILE")
@@ -43,6 +54,11 @@ case "$1" in
     ;;
 esac
 
+if git rev-parse -q --verify "refs/tags/v$NEW_VERSION" > /dev/null; then
+  echo "Error: the tag v$NEW_VERSION already exists."
+  exit 1
+fi
+
 echo "Bumping version from $CURRENT_VERSION to $NEW_VERSION"
 
 # Update VERSION file
@@ -50,20 +66,18 @@ echo "$NEW_VERSION" > "$VERSION_FILE"
 
 # Sync to frontend
 echo "Syncing to frontend..."
-cd frontend
-npm run sync-version
-cd ..
-
-# Update frontend package.json
-echo "Updating frontend/package.json..."
-sed -i.bak "s/\"version\": \".*\"/\"version\": \"$NEW_VERSION\"/" frontend/package.json
-rm frontend/package.json.bak
+(
+  cd frontend
+  npm run sync-version
+  # Updates package.json and package-lock.json
+  npm version "$NEW_VERSION" --no-git-tag-version --allow-same-version > /dev/null
+)
 
 echo "✓ Version bumped to $NEW_VERSION"
 echo ""
 echo "Files updated:"
 echo "  - VERSION"
-echo "  - frontend/package.json"
+echo "  - frontend/package.json and package-lock.json"
 echo "  - frontend/src/utils/version.js"
 echo "  - backend/app/core/version.py (reads from VERSION at runtime)"
 echo ""
@@ -72,7 +86,7 @@ echo ""
 echo "Performing Git operations..."
 
 # Stage changes
-git add VERSION frontend/package.json frontend/src/utils/version.js
+git add VERSION frontend/package.json frontend/package-lock.json frontend/src/utils/version.js
 
 # Commit
 GIT_COMMIT_MSG="chore: bump version to $NEW_VERSION"

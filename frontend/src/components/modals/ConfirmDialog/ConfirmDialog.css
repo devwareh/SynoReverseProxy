@@ -1,2 +1,12 @@
-/* ConfirmDialog uses Modal styles, additional styles can be added here if needed */
+/* Messages list the affected rules on lines of their own. */
+.confirm-message {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
 
+.confirm-warning {
+  margin-bottom: 12px;
+  color: var(--warn);
+  font-weight: 500;
+}
